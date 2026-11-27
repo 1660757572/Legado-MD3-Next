@@ -9,9 +9,9 @@ import org.junit.Test
 
 class AppAdaptiveNavigationTest {
     @Test
-    fun autoPanesUse840DpBoundaryInEitherOrientation() {
-        assertFalse(shouldUseListDetail("auto", WindowSizeClass(839f, 1200f), portraitPx))
-        assertTrue(shouldUseListDetail("auto", WindowSizeClass(840f, 1200f), portraitPx))
+    fun autoPanesUse744DpBoundaryInEitherOrientation() {
+        assertFalse(shouldUseListDetail("auto", WindowSizeClass(743f, 1200f), portraitPx))
+        assertTrue(shouldUseListDetail("auto", WindowSizeClass(744f, 1200f), portraitPx))
         assertTrue(shouldUseListDetail("auto", expandedLandscape, landscapePx))
     }
 
@@ -28,7 +28,7 @@ class AppAdaptiveNavigationTest {
         assertFalse(shouldUseListDetail("always", WindowSizeClass(743f, 1000f), portraitPx))
         assertTrue(shouldUseListDetail("always", WindowSizeClass(744f, 1000f), portraitPx))
         assertTrue(shouldUseListDetail("always", tabletPortrait, portraitPx))
-        assertFalse(shouldUseListDetail("auto", tabletPortrait, portraitPx))
+        assertTrue(shouldUseListDetail("auto", tabletPortrait, portraitPx))
     }
 
     @Test

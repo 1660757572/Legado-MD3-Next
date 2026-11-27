@@ -40,11 +40,16 @@ class ReadButtonConfigDelegate(
             key = TITLE_BAR_ACTION_KEY,
             defaultEnabled = DEFAULT_TITLE_BAR_ACTION_IDS,
         )
+        val prefs = context.getSharedPreferences(TOOL_BUTTON_PREFS, Context.MODE_PRIVATE)
+        val leftButton = prefs.getString(TOOL_LEFT_BUTTON_KEY, DEFAULT_LEFT_BUTTON_ID).orEmpty()
+        val rightButton = prefs.getString(TOOL_RIGHT_BUTTON_KEY, DEFAULT_RIGHT_BUTTON_ID).orEmpty()
         host.updateMenuConfig {
             it.copy(
                 titleBarButtons = titleBarButtons.toImmutableList(),
                 bottomBarButtons = bottomBarButtons.toImmutableList(),
                 titleBarActions = titleBarActions.toImmutableList(),
+                bottomBarLeftButton = leftButton,
+                bottomBarRightButton = rightButton,
             )
         }
     }
@@ -59,6 +64,19 @@ class ReadButtonConfigDelegate(
         val normalized = normalizeButtonConfig(items)
         saveButtonConfig(TOOL_BUTTON_PREFS, TOOL_BUTTON_KEY, normalized)
         host.updateMenuConfig { it.copy(bottomBarButtons = normalized.toImmutableList()) }
+    }
+
+    /** 胶囊模式左右两个独立圆钮，各自保存一个按钮 id；空串表示关闭该侧。 */
+    fun saveBottomBarSideButton(left: Boolean, buttonId: String) {
+        val id = buttonId.takeIf { it in ReadMenuActionIds }.orEmpty()
+        context.getSharedPreferences(TOOL_BUTTON_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(if (left) TOOL_LEFT_BUTTON_KEY else TOOL_RIGHT_BUTTON_KEY, id)
+            .apply()
+        host.updateMenuConfig {
+            if (left) it.copy(bottomBarLeftButton = id)
+            else it.copy(bottomBarRightButton = id)
+        }
     }
 
     /** 保存顶栏按钮的顺序与开关。 */
@@ -93,7 +111,9 @@ class ReadButtonConfigDelegate(
             if (id != null && enabled != null) ReadBookButtonConfigItem(id, enabled) else null
         }.toMutableList()
         MoreActionIds.forEach { id ->
-            if (seen.add(id)) items.add(ReadBookButtonConfigItem(id, true))
+            if (seen.add(id)) {
+                items.add(ReadBookButtonConfigItem(id, true))
+            }
         }
         return items
     }
@@ -106,7 +126,9 @@ class ReadButtonConfigDelegate(
             item.takeIf { it.id in MoreActionIds && seen.add(it.id) }
         }.toMutableList()
         MoreActionIds.forEach { id ->
-            if (seen.add(id)) normalized.add(ReadBookButtonConfigItem(id, true))
+            if (seen.add(id)) {
+                normalized.add(ReadBookButtonConfigItem(id, true))
+            }
         }
         return normalized
     }
@@ -205,6 +227,10 @@ class ReadButtonConfigDelegate(
         const val TITLE_BAR_ICON_KEY = "icons"
         const val TOOL_BUTTON_PREFS = "tool_button_config"
         const val TOOL_BUTTON_KEY = "tool_buttons"
+        const val TOOL_LEFT_BUTTON_KEY = "bottom_left_button"
+        const val TOOL_RIGHT_BUTTON_KEY = "bottom_right_button"
+        const val DEFAULT_LEFT_BUTTON_ID = "more_actions"
+        const val DEFAULT_RIGHT_BUTTON_ID = "book_info"
         const val TITLE_BAR_ACTION_PREFS = "title_bar_actions"
         const val TITLE_BAR_ACTION_KEY = "actions"
         val DEFAULT_ENABLED_BUTTON_IDS = setOf(

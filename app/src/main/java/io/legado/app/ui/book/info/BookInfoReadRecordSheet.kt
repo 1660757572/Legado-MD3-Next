@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -37,6 +36,7 @@ import io.legado.app.utils.formatReadDuration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun BookReadRecordSheet(
@@ -75,7 +75,7 @@ fun BookReadRecordSummary(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
+            AppIcon(
                 imageVector = Icons.Default.Timeline,
                 contentDescription = null,
                 tint = LegadoTheme.colorScheme.primary,
@@ -105,6 +105,10 @@ fun BookReadRecordContent(
     timelineDays: List<ReadRecordTimelineDay>,
     modifier: Modifier = Modifier,
     showSummary: Boolean = true,
+    /** 横屏详情右栏给满剩余高度，避免 460dp 截断后在下方留下空白块。 */
+    fillAvailableHeight: Boolean = false,
+    /** 嵌在外层 LazyColumn 里使用时不要再自己限高/滚动，否则嵌套滚动会留下一块空白。 */
+    embeddedInParentScroll: Boolean = false,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (showSummary) {
@@ -121,12 +125,23 @@ fun BookReadRecordContent(
                 EmptyMessage(message = stringResource(R.string.empty))
             }
         } else {
-            // 会话条数有限，普通 Column 就够了；内嵌使用时靠外层限高 + 滚动。
+            // 会话条数有限，普通 Column 就够了。横屏详情靠外层限高 + 滚动；
+            // 竖屏详情嵌在外层 LazyColumn 的 item 里，自己再套一层限高滚动会出现
+            // “滚到底后整块空白”的嵌套滚动，所以这里交给外层列表。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .then(
+                        when {
+                            fillAvailableHeight -> Modifier.weight(1f)
+                            embeddedInParentScroll -> Modifier
+                            else -> Modifier.heightIn(max = 460.dp)
+                        }
+                    )
+                    .then(
+                        if (embeddedInParentScroll) Modifier
+                        else Modifier.verticalScroll(rememberScrollState())
+                    ),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 timelineDays.forEach { day ->

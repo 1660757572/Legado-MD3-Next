@@ -22,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -52,6 +51,10 @@ import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.widget.components.coui.AppCouiFloatingActionButton
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.widget.components.icon.AppIcon
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.FloatingActionButton as MiuixFloatingActionButton
@@ -138,7 +141,7 @@ private fun FloatingActionButtonByEngine(
                     tint = containerColor ?: LegadoTheme.colorScheme.primaryContainer
                 )
             } else {
-                Icon(
+                AppIcon(
                     imageVector = icon,
                     contentDescription = tooltipText,
                 )
@@ -307,7 +310,7 @@ fun AppFloatingActionButtonMenu(
                                 else Icons.AutoMirrored.Filled.MenuOpen
                             }
                         }
-                        Icon(
+                        AppIcon(
                             imageVector = imageVector,
                             contentDescription = stringResource(R.string.menu),
                             modifier = Modifier.animateIcon({ checkedProgress }),
@@ -321,7 +324,7 @@ fun AppFloatingActionButtonMenu(
                             action()
                             onExpandedChange(false)
                         },
-                        icon = { Icon(icon, contentDescription = null) },
+                        icon = { AppIcon(icon, contentDescription = null) },
                         text = { Text(text = label) }
                     )
                 }

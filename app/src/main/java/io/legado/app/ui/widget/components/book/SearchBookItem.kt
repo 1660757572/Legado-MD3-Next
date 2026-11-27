@@ -30,11 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.data.entities.SearchBook
@@ -273,6 +275,13 @@ fun SearchBookGridItem(
     sharedCoverKey: String? = null,
     qualityMasked: Boolean = false,
     adaptCoverAspectRatio: Boolean = false,
+    coverCornerRadius: Dp = 4.dp,
+    showTitle: Boolean = true,
+    titleCenter: Boolean = true,
+    titleSmallFont: Boolean = false,
+    titleMaxLines: Int = 2,
+    coverShadow: Boolean = false,
+    coverShadowStrength: Int = 40,
 ) {
     // 语义与 SearchBookListItem 一致；网格列宽随屏宽变化，不套用列表的
     // 80~140dp 高度 clamp，瀑布流里条目宽高比直接取原图比例
@@ -287,10 +296,11 @@ fun SearchBookGridItem(
             }
         )
     }
+    val itemShape = RoundedCornerShape(coverCornerRadius)
     Column(
         modifier = modifier
             .width(IntrinsicSize.Min)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(itemShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick?.let { cb -> { cb(book, sharedCoverKey) } }
@@ -299,6 +309,16 @@ fun SearchBookGridItem(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (coverShadow) {
+                        Modifier.shadow(
+                            elevation = (2f + coverShadowStrength.coerceIn(0, 100) / 100f * 12f).dp,
+                            shape = itemShape,
+                            clip = false,
+                        )
+                    } else Modifier
+                )
+                .clip(itemShape)
                 .aspectRatio(
                     if (allowCoverRatioAdapt) coverAspectRatioState.floatValue
                     else DEFAULT_SEARCH_BOOK_COVER_ASPECT_RATIO
@@ -360,19 +380,24 @@ fun SearchBookGridItem(
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp)
-        ) {
-            AppText(
-                text = book.name,
-                style = LegadoTheme.typography.bodySmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                minLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (showTitle) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            ) {
+                AppText(
+                    text = book.name,
+                    style = if (titleSmallFont) LegadoTheme.typography.labelSmall
+                    else LegadoTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = if (titleCenter) TextAlign.Center else TextAlign.Start,
+                    maxLines = titleMaxLines.coerceIn(1, 3),
+                    minLines = titleMaxLines.coerceIn(1, 3),
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
@@ -35,12 +36,13 @@ data class StatItem(val label: String, val value: String, val fullWidth: Boolean
 fun StatsGridCard(
     title: String,
     items: List<StatItem>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp? = null,
 ) {
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .adaptiveHorizontalPadding(vertical = 8.dp)
+            .adaptiveHorizontalPadding(vertical = 8.dp, horizontal = horizontalPadding)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -71,7 +71,9 @@ import io.legado.app.model.BookCover
 import io.legado.app.utils.ChineseUtils
 import io.legado.app.utils.FirebaseManager
 import io.legado.app.utils.LogUtils
+import io.legado.app.domain.gateway.LabSettingsGateway
 import io.legado.app.utils.getPrefBoolean
+import ui.feice.mochi.theme.MochiHdr
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.isDebuggable
 import kotlinx.coroutines.Dispatchers.Main
@@ -96,6 +98,7 @@ class App : Application(), SingletonImageLoader.Factory {
     private val otherGateway get() = get<OtherSettingsGateway>()
     private val backupGateway get() = get<BackupSettingsGateway>()
     private val readGateway get() = get<ReadSettingsGateway>()
+    private val labGateway get() = get<LabSettingsGateway>()
 
     override fun newImageLoader(context: Context): ImageLoader {
         return get()
@@ -117,6 +120,7 @@ class App : Application(), SingletonImageLoader.Factory {
             androidContext(this@App)
             modules(appDatabaseModule, appModule, mangaEngineModule)
         }
+        MochiHdr.enabled = labGateway.currentSettings.hdrHighlight
         @Suppress("DEPRECATION")
         AppConfig.initialize(
             shellGateway = get(),

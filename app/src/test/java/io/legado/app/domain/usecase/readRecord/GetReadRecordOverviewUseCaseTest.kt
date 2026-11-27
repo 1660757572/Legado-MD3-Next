@@ -22,7 +22,8 @@ class GetReadRecordOverviewUseCaseTest {
             ReadRecord("", "book", "author", readTime = 800_000L, lastRead = 0L)
         )
 
-        val state = useCase(ReadPeriod.ALL, LocalDate.of(2026, 1, 3), details, records, emptyList())
+        val state =
+            useCase(ReadPeriod.ALL, LocalDate.of(2026, 1, 3), details, records, emptyList(), emptyList(), 0)
 
         // 与阅读记录页/首页的总时长同源：100_000 + 200_000 + 遗留 500_000。
         assertEquals(800_000L, state.totalTime)
@@ -39,7 +40,7 @@ class GetReadRecordOverviewUseCaseTest {
         )
 
         val state =
-            useCase(ReadPeriod.MONTH, LocalDate.of(2026, 1, 15), details, records, emptyList())
+            useCase(ReadPeriod.MONTH, LocalDate.of(2026, 1, 15), details, records, emptyList(), emptyList(), 0)
 
         // 周期视图没有日期的旧版时长无法归属，仍按详情统计。
         assertEquals(100_000L, state.totalTime)

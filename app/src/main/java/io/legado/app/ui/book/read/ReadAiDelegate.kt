@@ -174,6 +174,32 @@ class ReadAiDelegate(
         )
     }
 
+    /** 划词「问 AI」：把选中文本作为预填问题带进阅读页 AI sheet。 */
+    fun openAiChatAboutSelection(
+        text: String,
+        chapterIndex: Int,
+        chapterPosition: Int,
+        emitEffect: (ReadBookEffect) -> Unit,
+    ) {
+        val book = ReadBook.book ?: return
+        val normalized = text.trim()
+        if (normalized.isBlank()) {
+            host.showToast(context.getString(R.string.ai_text_clean_empty_selection))
+            return
+        }
+        host.closeReadMenu()
+        emitEffect(
+            ReadBookEffect.OpenAiChat(
+                bookUrl = book.bookUrl,
+                bookName = book.name,
+                bookAuthor = book.author,
+                chapterIndex = chapterIndex,
+                chapterTitle = host.chapterName,
+                initialInput = context.getString(R.string.ai_ask_selection_prompt, normalized),
+            )
+        )
+    }
+
     fun openChapterSummary() {
         val book = ReadBook.book ?: return
         val chapterIndex = ReadBook.durChapterIndex

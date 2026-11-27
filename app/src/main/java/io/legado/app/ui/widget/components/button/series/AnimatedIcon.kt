@@ -5,10 +5,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun AnimatedIcon(
@@ -24,7 +24,7 @@ fun AnimatedIcon(
         },
         label = "IconTransition"
     ) { targetIcon ->
-        Icon(
+        AppIcon(
             imageVector = targetIcon,
             contentDescription = contentDescription,
             modifier = modifier

@@ -325,9 +325,17 @@ class HomepageViewModel(
                         if (json != null) {
                             val map = mutableMapOf<String, String>()
                             json.forEach { (k, v) ->
-                                map["layout_$k"] = when (v) {
+                                val key = k?.toString() ?: return@forEach
+                                val value = when (v) {
                                     is Double -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
                                     else -> v.toString()
+                                }
+                                // 模块源里的 layoutConfig 既可能写 "columns"，也可能写
+                                // "layout_columns"。两种都登记，模板读取 layout_columns 时
+                                // 才不会永远落回默认 2 列；同时保留原键供编辑对话框回显。
+                                map[key] = value
+                                if (!key.startsWith("layout_")) {
+                                    map["layout_$key"] = value
                                 }
                             }
                             cache[module.id] = map

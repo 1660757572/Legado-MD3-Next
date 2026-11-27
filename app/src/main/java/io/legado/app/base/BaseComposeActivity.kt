@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -31,10 +32,12 @@ import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.domain.model.settings.diffFrom
 import io.legado.app.help.config.ThemeConfigStore
 import io.legado.app.ui.book.read.eyeProtectionColorFilter
+import io.legado.app.ui.book.read.eyeProtectionPaperOverlay
 import io.legado.app.ui.book.read.rememberEyeProtectionActive
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.AppTheme
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalMochiThemeRevealState
 import io.legado.app.utils.LogUtils
 import io.legado.app.utils.disableAutoFill
 import io.legado.app.utils.isNightMode
@@ -46,6 +49,8 @@ import io.legado.app.utils.windowSize
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import ui.feice.mochi.effect.content.MochiThemeRevealHost
+import ui.feice.mochi.effect.content.rememberMochiThemeRevealState
 
 abstract class BaseComposeActivity(
     private val toolBarTheme: Theme = Theme.Auto,
@@ -94,15 +99,29 @@ abstract class BaseComposeActivity(
                     startTime = themeSettings.eyeProtectionStartTime,
                     endTime = themeSettings.eyeProtectionEndTime,
                 )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .eyeProtectionColorFilter(
-                            enabled = eyeProtectionActive,
-                            intensity = themeSettings.colorTemperature,
-                        )
+                val themeRevealState = rememberMochiThemeRevealState()
+                CompositionLocalProvider(
+                    LocalMochiThemeRevealState provides themeRevealState
                 ) {
-                    Content()
+                    MochiThemeRevealHost(themeRevealState, Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .eyeProtectionColorFilter(
+                                    enabled = eyeProtectionActive,
+                                    temperature = themeSettings.colorTemperature,
+                                    softTintEnabled = themeSettings.eyeProtectionSoftTintEnabled,
+                                    softTint = themeSettings.eyeProtectionSoftTint,
+                                )
+                                .eyeProtectionPaperOverlay(
+                                    enabled = eyeProtectionActive && themeSettings.eyeProtectionPaperEnabled,
+                                    strength = themeSettings.eyeProtectionPaperStrength,
+                                    isDark = uiConfiguration.isDarkTheme,
+                                )
+                        ) {
+                            Content()
+                        }
+                    }
                 }
             }
         }

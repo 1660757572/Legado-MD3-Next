@@ -2,6 +2,7 @@ package io.legado.app.ui.widget.components.button
 
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import ui.feice.mochi.basic.MochiButtonGroup
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -23,7 +24,28 @@ fun ConfirmDismissButtonsRow(
     dismissEnabled: Boolean = true,
     confirmEnabled: Boolean = true,
 ) {
-
+    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+        // 全局按钮融球：确认/取消这类成对操作统一进 MochiButtonGroup，
+        // 按下时两颗按钮由组绘制融球颈，而不是只有书籍详情页享受这个效果。
+        MochiButtonGroup(
+            modifier = modifier.fillMaxWidth(),
+            spacing = 12.dp,
+        ) {
+            SecondaryButton(
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+                enabled = dismissEnabled,
+                text = dismissText,
+            )
+            PrimaryButton(
+                onClick = onConfirm,
+                modifier = Modifier.weight(1f),
+                enabled = confirmEnabled,
+                text = confirmText,
+            )
+        }
+        return
+    }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = when (LegadoTheme.composeEngine) {

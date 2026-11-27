@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.explore
 
 import android.annotation.SuppressLint
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -39,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
@@ -87,6 +90,8 @@ private enum class BookFilterState(val id: Int) {
 @Composable
 fun ExploreShowRouteScreen(
     viewModel: ExploreShowViewModel = koinViewModel(),
+    scrollToTopRequest: Long = 0L,
+    onScrollToTopRequestHandled: (Long) -> Unit = {},
     title: String = "",
     onBack: () -> Unit,
     onBookClick: (SearchBook, String?) -> Unit,
@@ -119,6 +124,8 @@ fun ExploreShowRouteScreen(
 
     ExploreShowScreen(
         state = state,
+        scrollToTopRequest = scrollToTopRequest,
+        onScrollToTopRequestHandled = onScrollToTopRequestHandled,
         onIntent = viewModel::onIntent,
         title = title,
         onBack = onBack,
@@ -139,6 +146,8 @@ fun ExploreShowRouteScreen(
 @Composable
 fun ExploreShowScreen(
     state: ExploreShowUiState,
+    scrollToTopRequest: Long = 0L,
+    onScrollToTopRequestHandled: (Long) -> Unit = {},
     onIntent: (ExploreShowIntent) -> Unit,
     title: String = "",
     onBack: () -> Unit,
@@ -154,6 +163,13 @@ fun ExploreShowScreen(
     var previewSharedCoverKey by remember { mutableStateOf<String?>(null) }
     var showJumpPageDialog by remember { mutableStateOf(false) }
     var jumpPageInput by remember { mutableStateOf("") }
+    val isLandscape =
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val activeGridCount =
+        if (isLandscape) state.landscapeGridCount else state.portraitGridCount
+    LaunchedEffect(isLandscape) {
+        onIntent(ExploreShowIntent.SetGridOrientation(isLandscape))
+    }
 
     val filterStateId = state.filterStateId
     val books = remember(state.books, filterStateId) {
@@ -170,6 +186,16 @@ fun ExploreShowScreen(
     val defaultScrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val scrollBehavior = embeddedScrollBehavior ?: defaultScrollBehavior
     val isGridMode = state.layoutState == 1
+    LaunchedEffect(scrollToTopRequest, isGridMode) {
+        if (scrollToTopRequest > 0L) {
+            if (isGridMode) {
+                gridState.animateScrollToItem(0)
+            } else {
+                listState.animateScrollToItem(0)
+            }
+            onScrollToTopRequestHandled(scrollToTopRequest)
+        }
+    }
     val showLoadMoreFooter = !state.isRefreshing &&
         (state.isLoading || state.errorMsg != null || state.isEnd)
     val canLoadMore = state.books.isNotEmpty() &&
@@ -238,12 +264,115 @@ fun ExploreShowScreen(
             Spacer(modifier = Modifier.height(8.dp))
             CompactSliderSettingItem(
                 title = stringResource(R.string.a11y_grid_columns),
-                value = state.gridCount.toFloat(),
+                value = activeGridCount.toFloat(),
                 valueRange = 1f..10f,
                 steps = 8,
                 imageVector = Icons.Default.GridView,
                 onValueChange = {
-                    onIntent(ExploreShowIntent.SaveGridCount(it.toInt().coerceIn(1, 10)))
+                    onIntent(
+                        ExploreShowIntent.SaveGridCount(
+                            count = it.toInt().coerceIn(1, 10),
+                            landscape = isLandscape,
+                        )
+                    )
+                }
+            )
+            CompactClickableSettingItem(
+                title = "封面样式",
+                description = when (state.exploreGridStyle) {
+                    1 -> "紧凑"
+                    2 -> "仅封面"
+                    else -> "封面 + 标题"
+                },
+                imageVector = Icons.Default.GridView,
+                onClick = {
+                    onIntent(
+                        ExploreShowIntent.SaveGridVisual(
+                            gridStyle = (state.exploreGridStyle + 1) % 3,
+                        )
+                    )
+                }
+            )
+            if (state.exploreGridStyle != 2) {
+                CompactClickableSettingItem(
+                    title = "标题字号",
+                    description = if (state.exploreTitleSmallFont) "小字号" else "标准",
+                    imageVector = Icons.Default.GridView,
+                    onClick = {
+                        onIntent(
+                            ExploreShowIntent.SaveGridVisual(
+                                titleSmallFont = !state.exploreTitleSmallFont,
+                            )
+                        )
+                    }
+                )
+                CompactClickableSettingItem(
+                    title = "标题对齐",
+                    description = if (state.exploreTitleCenter) "居中" else "靠左",
+                    imageVector = Icons.Default.GridView,
+                    onClick = {
+                        onIntent(
+                            ExploreShowIntent.SaveGridVisual(
+                                titleCenter = !state.exploreTitleCenter,
+                            )
+                        )
+                    }
+                )
+                CompactSliderSettingItem(
+                    title = "标题行数",
+                    value = state.exploreTitleMaxLines.toFloat(),
+                    valueRange = 1f..3f,
+                    steps = 1,
+                    imageVector = Icons.Default.GridView,
+                    onValueChange = {
+                        onIntent(
+                            ExploreShowIntent.SaveGridVisual(
+                                titleMaxLines = it.toInt().coerceIn(1, 3),
+                            )
+                        )
+                    }
+                )
+            }
+            CompactClickableSettingItem(
+                title = "封面阴影",
+                description = if (state.exploreCoverShadow) "开启" else "关闭",
+                imageVector = Icons.Default.GridView,
+                onClick = {
+                    onIntent(
+                        ExploreShowIntent.SaveGridVisual(
+                            coverShadow = !state.exploreCoverShadow,
+                        )
+                    )
+                }
+            )
+            if (state.exploreCoverShadow) {
+                CompactSliderSettingItem(
+                    title = "阴影强度",
+                    value = state.exploreCoverShadowStrength.toFloat(),
+                    valueRange = 0f..80f,
+                    steps = 7,
+                    imageVector = Icons.Default.GridView,
+                    onValueChange = {
+                        onIntent(
+                            ExploreShowIntent.SaveGridVisual(
+                                coverShadowStrength = it.toInt(),
+                            )
+                        )
+                    }
+                )
+            }
+            CompactSliderSettingItem(
+                title = "封面圆角",
+                value = state.exploreCoverCorner,
+                valueRange = 0f..24f,
+                steps = 11,
+                imageVector = Icons.Default.GridView,
+                onValueChange = {
+                    onIntent(
+                        ExploreShowIntent.SaveGridVisual(
+                            coverCorner = it,
+                        )
+                    )
                 }
             )
         }
@@ -293,7 +422,7 @@ fun ExploreShowScreen(
                     LazyVerticalStaggeredGrid(
                         state = gridState,
                         modifier = Modifier.fillMaxSize(),
-                        columns = StaggeredGridCells.Fixed(state.gridCount),
+                        columns = StaggeredGridCells.Fixed(activeGridCount),
                         contentPadding = PaddingValues(
                             top = paddingValues.calculateTopPadding() + 12.dp,
                             bottom = paddingValues.calculateBottomPadding() +
@@ -331,6 +460,13 @@ fun ExploreShowScreen(
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
                                 sharedCoverKey = sharedCoverKey,
+                                gridStyle = state.exploreGridStyle,
+                                titleCenter = state.exploreTitleCenter,
+                                titleSmallFont = state.exploreTitleSmallFont,
+                                titleMaxLines = state.exploreTitleMaxLines,
+                                coverShadow = state.exploreCoverShadow,
+                                coverShadowStrength = state.exploreCoverShadowStrength,
+                                coverCornerRadius = state.exploreCoverCorner.dp,
                             )
                         }
 
@@ -537,6 +673,13 @@ fun ExploreBookGridItem(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     sharedCoverKey: String? = null,
+    gridStyle: Int = 0,
+    titleCenter: Boolean = true,
+    titleSmallFont: Boolean = false,
+    titleMaxLines: Int = 2,
+    coverShadow: Boolean = false,
+    coverShadowStrength: Int = 40,
+    coverCornerRadius: Dp = 4.dp,
 ) {
     SearchBookGridItem(
         book = book,
@@ -548,5 +691,12 @@ fun ExploreBookGridItem(
         animatedVisibilityScope = animatedVisibilityScope,
         sharedCoverKey = sharedCoverKey,
         adaptCoverAspectRatio = true,
+        coverCornerRadius = coverCornerRadius,
+        showTitle = gridStyle != 2,
+        titleCenter = titleCenter,
+        titleSmallFont = titleSmallFont || gridStyle == 1,
+        titleMaxLines = titleMaxLines,
+        coverShadow = coverShadow,
+        coverShadowStrength = coverShadowStrength,
     )
 }

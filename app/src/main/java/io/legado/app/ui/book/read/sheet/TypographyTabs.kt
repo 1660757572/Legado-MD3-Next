@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
 import androidx.compose.material.icons.automirrored.filled.Segment
 import androidx.compose.material.icons.filled.AlignHorizontalCenter
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CleanHands
 import androidx.compose.material.icons.filled.Comment
 import androidx.compose.material.icons.filled.Code
@@ -940,6 +941,12 @@ internal fun TypographyMarginTab(
     var paddingLeft by remember(config.paddingLeft) { mutableFloatStateOf(config.paddingLeft.toFloat()) }
     var paddingRight by remember(config.paddingRight) { mutableFloatStateOf(config.paddingRight.toFloat()) }
 
+    var badgeCorner by remember(config.bookmarkBadgeCorner) { mutableIntStateOf(config.bookmarkBadgeCorner) }
+    var badgeOffsetTop by remember(config.bookmarkBadgeOffsetTop) { mutableFloatStateOf(config.bookmarkBadgeOffsetTop.toFloat()) }
+    var badgeOffsetBottom by remember(config.bookmarkBadgeOffsetBottom) { mutableFloatStateOf(config.bookmarkBadgeOffsetBottom.toFloat()) }
+    var badgeOffsetLeft by remember(config.bookmarkBadgeOffsetLeft) { mutableFloatStateOf(config.bookmarkBadgeOffsetLeft.toFloat()) }
+    var badgeOffsetRight by remember(config.bookmarkBadgeOffsetRight) { mutableFloatStateOf(config.bookmarkBadgeOffsetRight.toFloat()) }
+
     // Header padding state
     var headerPaddingTop by remember(config.headerPaddingTop) { mutableFloatStateOf(config.headerPaddingTop.toFloat()) }
     var headerPaddingBottom by remember(config.headerPaddingBottom) { mutableFloatStateOf(config.headerPaddingBottom.toFloat()) }
@@ -959,28 +966,95 @@ internal fun TypographyMarginTab(
             .padding(top = 8.dp),
     ) {
         when (page) {
-            0 -> PaddingSliders(
-                top = paddingTop, bottom = paddingBottom,
-                left = paddingLeft, right = paddingRight,
-                onTopChange = {
-                    paddingTop = it
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PaddingTop(it.toInt())))
-                },
-                onBottomChange = {
-                    paddingBottom = it
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PaddingBottom(it.toInt())))
-                },
-                onLeftChange = {
-                    paddingLeft = it
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PaddingLeft(it.toInt())))
-                },
-                onRightChange = {
-                    paddingRight = it
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PaddingRight(it.toInt())))
-                },
-            )
+            0 -> Column {
+                PaddingSliders(
+                    top = paddingTop, bottom = paddingBottom,
+                    left = paddingLeft, right = paddingRight,
+                    onTopChange = {
+                        paddingTop = it
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PaddingTop(it.toInt())))
+                    },
+                    onBottomChange = {
+                        paddingBottom = it
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PaddingBottom(it.toInt())))
+                    },
+                    onLeftChange = {
+                        paddingLeft = it
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PaddingLeft(it.toInt())))
+                    },
+                    onRightChange = {
+                        paddingRight = it
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PaddingRight(it.toInt())))
+                    },
+                )
+            }
 
-            1 -> PaddingSliders(
+            1 -> Column {
+                AppText(
+                    text = stringResource(R.string.bookmark_badge_position),
+                    style = LegadoTheme.typography.titleSmall,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+                AppText(
+                    text = stringResource(R.string.bookmark_badge_offset_hint),
+                    style = LegadoTheme.typography.labelSmall,
+                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+                TinyDropdownSettingItem(
+                    title = "书签位置",
+                    selectedValue = badgeCorner.toString(),
+                    displayEntries = arrayOf("右上", "左上", "右下", "左下"),
+                    entryValues = arrayOf("0", "1", "2", "3"),
+                    imageVector = Icons.Default.BookmarkBorder,
+                    onValueChange = {
+                        badgeCorner = it.toInt()
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.BookmarkBadgeCorner(badgeCorner)))
+                    },
+                )
+                TinySliderSettingItem(
+                    title = stringResource(R.string.bookmark_badge_offset_top),
+                    value = badgeOffsetTop,
+                    valueRange = -60f..60f,
+                    imageVector = Icons.Default.VerticalAlignTop,
+                    onValueChange = {
+                        badgeOffsetTop = it
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.BookmarkBadgeOffsetTop(it.toInt())))
+                    },
+                )
+                TinySliderSettingItem(
+                    title = stringResource(R.string.bookmark_badge_offset_bottom),
+                    value = badgeOffsetBottom,
+                    valueRange = -60f..60f,
+                    imageVector = Icons.Default.VerticalAlignBottom,
+                    onValueChange = {
+                        badgeOffsetBottom = it
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.BookmarkBadgeOffsetBottom(it.toInt())))
+                    },
+                )
+                TinySliderSettingItem(
+                    title = stringResource(R.string.bookmark_badge_offset_left),
+                    value = badgeOffsetLeft,
+                    valueRange = -60f..60f,
+                    imageVector = Icons.AutoMirrored.Filled.AlignHorizontalLeft,
+                    onValueChange = {
+                        badgeOffsetLeft = it
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.BookmarkBadgeOffsetLeft(it.toInt())))
+                    },
+                )
+                TinySliderSettingItem(
+                    title = stringResource(R.string.bookmark_badge_offset_right),
+                    value = badgeOffsetRight,
+                    valueRange = -60f..60f,
+                    imageVector = Icons.AutoMirrored.Filled.AlignHorizontalRight,
+                    onValueChange = {
+                        badgeOffsetRight = it
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.BookmarkBadgeOffsetRight(it.toInt())))
+                    },
+                )
+            }
+
+            2 -> PaddingSliders(
                 top = headerPaddingTop, bottom = headerPaddingBottom,
                 left = headerPaddingLeft, right = headerPaddingRight,
                 maxValue = 300f,

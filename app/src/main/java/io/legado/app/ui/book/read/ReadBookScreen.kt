@@ -492,6 +492,14 @@ private fun ReadBookSheetContent(
         )
     }
 
+    // 沉浸音景：声音由 AmbienceController 持有，关掉面板继续播，这里只管进出场
+    if (state.activeSheet is ReadBookSheet.Ambience) {
+        io.legado.app.ui.book.read.sheet.ReaderAmbienceSheet(
+            show = visibleState.findSheet<ReadBookSheet.Ambience>() != null,
+            onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.Ambience>()),
+        )
+    }
+
     if (state.activeSheet is ReadBookSheet.ShadowSet) {
         ShadowSetSheet(
             show = visibleState.findSheet<ReadBookSheet.ShadowSet>() != null,
@@ -582,6 +590,12 @@ private fun ReadBookSheetContent(
             show = visibleState.findSheet<ReadBookSheet.EyeProtection>() != null,
             enabled = state.eyeProtection.enabled,
             intensity = state.eyeProtection.intensity,
+            softTintEnabled = state.eyeProtection.softTintEnabled,
+            softTint = state.eyeProtection.softTint,
+            paperEnabled = state.eyeProtection.paperEnabled,
+            paperStrength = state.eyeProtection.paperStrength,
+            transparencyEnabled = state.eyeProtection.transparencyEnabled,
+            transparency = state.eyeProtection.transparency,
             autoNight = state.eyeProtection.autoNight,
             schedule = state.eyeProtection.schedule,
             startTime = state.eyeProtection.startTime,
@@ -589,6 +603,20 @@ private fun ReadBookSheetContent(
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.EyeProtection>()),
             onEnabledChange = { onIntent(ReadBookIntent.EyeProtectionEnabledChanged(it)) },
             onIntensityChange = { onIntent(ReadBookIntent.EyeProtectionIntensityChanged(it)) },
+            onSoftTintEnabledChange = {
+                onIntent(ReadBookIntent.EyeProtectionSoftTintEnabledChanged(it))
+            },
+            onSoftTintChange = { onIntent(ReadBookIntent.EyeProtectionSoftTintChanged(it)) },
+            onPaperEnabledChange = {
+                onIntent(ReadBookIntent.EyeProtectionPaperEnabledChanged(it))
+            },
+            onPaperStrengthChange = { onIntent(ReadBookIntent.EyeProtectionPaperStrengthChanged(it)) },
+            onTransparencyEnabledChange = {
+                onIntent(ReadBookIntent.EyeProtectionTransparencyEnabledChanged(it))
+            },
+            onTransparencyChange = {
+                onIntent(ReadBookIntent.EyeProtectionTransparencyChanged(it))
+            },
             onAutoNightChange = { onIntent(ReadBookIntent.EyeProtectionAutoNightChanged(it)) },
             onScheduleChange = { onIntent(ReadBookIntent.EyeProtectionScheduleChanged(it)) },
             onStartTimeChange = { onIntent(ReadBookIntent.EyeProtectionStartTimeChanged(it)) },

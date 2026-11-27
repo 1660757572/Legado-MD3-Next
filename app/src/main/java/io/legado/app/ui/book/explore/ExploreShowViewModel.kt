@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import splitties.init.appCtx
 
@@ -50,7 +51,16 @@ private data class ExploreShowDisplayState(
     val sourceUrl: String? = null,
     val layoutState: Int,
     val gridCount: Int,
+    val portraitGridCount: Int = 3,
+    val landscapeGridCount: Int = 7,
     val sheet: ExploreShowSheet = ExploreShowSheet.None,
+    val gridStyle: Int = 0,
+    val titleSmallFont: Boolean = false,
+    val titleCenter: Boolean = true,
+    val titleMaxLines: Int = 2,
+    val coverShadow: Boolean = false,
+    val coverShadowStrength: Int = 40,
+    val coverCorner: Float = 4f,
 )
 
 class ExploreShowViewModel(
@@ -62,6 +72,7 @@ class ExploreShowViewModel(
     private val resolveBookshelfConflictUseCase: ResolveBookshelfConflictUseCase,
     private val localPreferencesRepository: SettingsRepository,
     private val coverSettingsGateway: CoverSettingsGateway,
+    private val exploreVisualSettingsGateway: io.legado.app.domain.gateway.ExploreVisualSettingsGateway,
     private val bookSourceRepository: BookSourceRepository,
 ) : ViewModel() {
 
@@ -103,6 +114,8 @@ class ExploreShowViewModel(
         ExploreShowUiState(
             layoutState = _displayState.value.layoutState,
             gridCount = _displayState.value.gridCount,
+            portraitGridCount = _displayState.value.portraitGridCount,
+            landscapeGridCount = _displayState.value.landscapeGridCount,
         )
     )
     val uiState = _uiState.asStateFlow()
@@ -137,7 +150,7 @@ class ExploreShowViewModel(
         observeBookshelfConflict()
         combineUiState()
         loadLayoutMode()
-        loadGridCount()
+        loadExploreGridVisual()
     }
 
     fun onIntent(intent: ExploreShowIntent) {
@@ -151,8 +164,10 @@ class ExploreShowViewModel(
             ExploreShowIntent.Refresh -> loadMore(isRefresh = true)
             is ExploreShowIntent.SwitchKind -> switchKind(intent.kind)
             ExploreShowIntent.ToggleLayout -> toggleLayout()
-            is ExploreShowIntent.SaveGridCount -> saveGridCount(intent.count)
+            is ExploreShowIntent.SetGridOrientation -> observeGridCount(intent.landscape)
+            is ExploreShowIntent.SaveGridCount -> saveGridCount(intent.count, intent.landscape)
             is ExploreShowIntent.ShowSheet -> _displayState.update { it.copy(sheet = intent.sheet) }
+            is ExploreShowIntent.SaveGridVisual -> saveGridVisual(intent)
             ExploreShowIntent.DismissSheet -> _displayState.update { it.copy(sheet = ExploreShowSheet.None) }
             is ExploreShowIntent.OpenBook -> emitEffect(
                 ExploreShowEffect.OpenBookInfo(
@@ -273,6 +288,8 @@ class ExploreShowViewModel(
                     selectedKindTitle = kindState.selectedKindTitle,
                     layoutState = displayState.layoutState,
                     gridCount = displayState.gridCount,
+                    portraitGridCount = displayState.portraitGridCount,
+                    landscapeGridCount = displayState.landscapeGridCount,
                     isLoading = loadState.isLoading,
                     isRefreshing = loadState.isRefreshing,
                     isEnd = loadState.isEnd,
@@ -281,6 +298,13 @@ class ExploreShowViewModel(
                     filterStateId = coverSettings.exploreFilterState,
                     currentPage = pageState.currentPage,
                     canJumpPage = pageState.canJumpPage,
+                    exploreGridStyle = displayState.gridStyle,
+                    exploreTitleSmallFont = displayState.titleSmallFont,
+                    exploreTitleCenter = displayState.titleCenter,
+                    exploreTitleMaxLines = displayState.titleMaxLines,
+                    exploreCoverShadow = displayState.coverShadow,
+                    exploreCoverShadowStrength = displayState.coverShadowStrength,
+                    exploreCoverCorner = displayState.coverCorner,
                 )
             }.collect { newState ->
                 _uiState.value = newState
@@ -373,24 +397,28 @@ class ExploreShowViewModel(
         }
     }
 
-    private fun loadGridCount() {
-        viewModelScope.launch {
-            val isLandscape = appCtx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val key = if (isLandscape) {
-                LocalPreferencesKeys.EXPLORE_LAYOUT_GRID_LANDSCAPE
-            } else {
-                LocalPreferencesKeys.EXPLORE_LAYOUT_GRID_PORTRAIT
-            }
-            val default = if (isLandscape) 7 else 3
+    private var gridCountJob: Job? = null
+
+    private fun observeGridCount(landscape: Boolean) {
+        gridCountJob?.cancel()
+        val key = if (landscape) {
+            LocalPreferencesKeys.EXPLORE_LAYOUT_GRID_LANDSCAPE
+        } else {
+            LocalPreferencesKeys.EXPLORE_LAYOUT_GRID_PORTRAIT
+        }
+        val default = if (landscape) 7 else 3
+        gridCountJob = viewModelScope.launch {
             localPreferencesRepository.getPreference(key, default).collect { count ->
-                _displayState.update { it.copy(gridCount = count) }
+                _displayState.update {
+                    if (landscape) it.copy(gridCount = count, landscapeGridCount = count)
+                    else it.copy(gridCount = count, portraitGridCount = count)
+                }
             }
         }
     }
 
-    private fun saveGridCount(count: Int) {
-        val isLandscape = appCtx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val key = if (isLandscape) {
+    private fun saveGridCount(count: Int, landscape: Boolean) {
+        val key = if (landscape) {
             LocalPreferencesKeys.EXPLORE_LAYOUT_GRID_LANDSCAPE
         } else {
             LocalPreferencesKeys.EXPLORE_LAYOUT_GRID_PORTRAIT
@@ -398,7 +426,54 @@ class ExploreShowViewModel(
         viewModelScope.launch {
             localPreferencesRepository.updatePreference(key, count)
         }
-        _displayState.update { it.copy(gridCount = count) }
+        _displayState.update {
+            if (landscape) it.copy(landscapeGridCount = count, gridCount = count)
+            else it.copy(portraitGridCount = count, gridCount = count)
+        }
+    }
+
+    private fun loadExploreGridVisual() {
+        viewModelScope.launch {
+            val settings = exploreVisualSettingsGateway.current()
+            _displayState.update {
+                it.copy(
+                    gridStyle = settings.gridStyle,
+                    titleSmallFont = settings.titleSmallFont,
+                    titleCenter = settings.titleCenter,
+                    titleMaxLines = settings.titleMaxLines,
+                    coverShadow = settings.coverShadow,
+                    coverShadowStrength = settings.coverShadowStrength,
+                    coverCorner = settings.coverCorner,
+                )
+            }
+        }
+    }
+
+    private fun saveGridVisual(intent: ExploreShowIntent.SaveGridVisual) {
+        _displayState.update {
+            it.copy(
+                gridStyle = intent.gridStyle ?: it.gridStyle,
+                titleSmallFont = intent.titleSmallFont ?: it.titleSmallFont,
+                titleCenter = intent.titleCenter ?: it.titleCenter,
+                titleMaxLines = intent.titleMaxLines ?: it.titleMaxLines,
+                coverShadow = intent.coverShadow ?: it.coverShadow,
+                coverShadowStrength = intent.coverShadowStrength ?: it.coverShadowStrength,
+                coverCorner = intent.coverCorner ?: it.coverCorner,
+            )
+        }
+        viewModelScope.launch {
+            exploreVisualSettingsGateway.update {
+                it.copy(
+                    gridStyle = intent.gridStyle ?: it.gridStyle,
+                    titleSmallFont = intent.titleSmallFont ?: it.titleSmallFont,
+                    titleCenter = intent.titleCenter ?: it.titleCenter,
+                    titleMaxLines = intent.titleMaxLines ?: it.titleMaxLines,
+                    coverShadow = intent.coverShadow ?: it.coverShadow,
+                    coverShadowStrength = intent.coverShadowStrength ?: it.coverShadowStrength,
+                    coverCorner = intent.coverCorner ?: it.coverCorner,
+                )
+            }
+        }
     }
 
     private fun jumpToPage(targetPage: Int) {

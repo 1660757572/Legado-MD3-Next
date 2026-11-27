@@ -128,6 +128,10 @@ object ReadBookConfig {
     val titleBarIconStyle get() = readSettings.titleBarIconStyle.coerceIn(0, 2)
     val readMenuIconItemsPerRow get() = readSettings.readMenuIconItemsPerRow.coerceIn(2, 8)
     val readMenuIconRowCount get() = readSettings.readMenuIconRowCount.coerceIn(1, 2)
+    val readMenuBottomBarArrangement get() = readSettings.readMenuBottomBarArrangement.coerceIn(0, 1)
+    val readMenuBottomBarButtonScale
+        get() = readSettings.readMenuBottomBarButtonScale.coerceIn(80, 140)
+    val readMenuBottomBarCapsule get() = readSettings.readMenuBottomBarCapsule
     val readMenuBottomCornerRadius get() = readSettings.readMenuBottomCornerRadius.coerceIn(0, 32)
     val readMenuTopBarBlurMode get() = readSettings.readMenuTopBarBlurMode.coerceIn(0, 2)
     val readMenuBottomBarBlurMode get() = readSettings.readMenuBottomBarBlurMode.coerceIn(0, 2)
@@ -376,6 +380,21 @@ object ReadBookConfig {
 
     val paddingTop: Int
         get() = config.paddingTop
+
+    val bookmarkBadgeCorner: Int
+        get() = readSettings.bookmarkBadgeCorner
+
+    val bookmarkBadgeOffsetTop: Int
+        get() = readSettings.bookmarkBadgeOffsetTop
+
+    val bookmarkBadgeOffsetBottom: Int
+        get() = readSettings.bookmarkBadgeOffsetBottom
+
+    val bookmarkBadgeOffsetLeft: Int
+        get() = readSettings.bookmarkBadgeOffsetLeft
+
+    val bookmarkBadgeOffsetRight: Int
+        get() = readSettings.bookmarkBadgeOffsetRight
 
     val headerPaddingBottom: Int
         get() = config.headerPaddingBottom

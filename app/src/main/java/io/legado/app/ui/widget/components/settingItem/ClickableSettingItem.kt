@@ -2,13 +2,13 @@ package io.legado.app.ui.widget.components.settingItem
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.SplicedColumnDivider
+import io.legado.app.ui.widget.components.icon.AppIcon
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 
@@ -45,7 +45,7 @@ fun ClickableSettingItem(
                 option = option,
                 imageVector = imageVector,
                 trailingContent = trailingContent ?: {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = null,
                         tint = LegadoTheme.colorScheme.onSurfaceVariant

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
@@ -60,6 +59,7 @@ import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.widget.components.icon.AppIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.catch
@@ -637,7 +637,7 @@ private fun MarkdownCodeBlock(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
-            Icon(
+            AppIcon(
                 painter = painterResource(R.drawable.ic_copy),
                 contentDescription = null,
                 modifier = Modifier

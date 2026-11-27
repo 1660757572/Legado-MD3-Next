@@ -18,5 +18,6 @@ object NotificationId {
     const val VideoPlayService = 109
     const val Download = 10000
     const val ExportBook = 201
+    const val ReadingLiveActivity = 110
 
 }

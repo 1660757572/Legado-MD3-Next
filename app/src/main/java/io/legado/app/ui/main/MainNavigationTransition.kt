@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -51,6 +52,7 @@ import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import ui.feice.mochi.anim.MochiMotions
+import ui.feice.mochi.navigation.rememberMochiScreenCorners
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -59,10 +61,6 @@ private const val UnderPageTravel = 0.25f
 private const val SidePushResponseSeconds = 0.46f
 private const val ScaleDurationMillis = 320
 private const val ScaleFadeMillis = 100
-private const val PageCornerSteps = 56
-private val PageCornerShapes = List(PageCornerSteps + 1) { step ->
-    if (step == 0) RectangleShape else MochiRoundedRectangle((step / 2f).dp)
-}
 
 internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
     style: NavigationAnimationStyle,
@@ -216,14 +214,24 @@ private fun Modifier.scalePageCorners(): Modifier {
         transitionSpec = { tween(ScaleDurationMillis, easing = LinearEasing) },
         label = "page-corner-progress",
     ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
-    return graphicsLayer { applyPageCorner(corner.value) }
+    val screenCorners = rememberMochiScreenCorners()
+    val cornerRadiusDp = with(LocalDensity.current) {
+        maxOf(
+            screenCorners.topLeft,
+            screenCorners.topRight,
+            screenCorners.bottomRight,
+            screenCorners.bottomLeft,
+        ).toDp().value
+    }
+    return graphicsLayer { applyPageCorner(corner.value, cornerRadiusDp) }
 }
 
-private fun GraphicsLayerScope.applyPageCorner(progress: Float) {
+private fun GraphicsLayerScope.applyPageCorner(progress: Float, maxRadiusDp: Float) {
     val p = progress.coerceIn(0f, 1f)
-    val step = (p * p * (3f - 2f * p) * PageCornerSteps).roundToInt()
-    shape = PageCornerShapes[step]
-    clip = step > 0
+    val eased = p * p * (3f - 2f * p)
+    val radiusDp = maxRadiusDp * eased
+    shape = if (radiusDp <= 0.5f) RectangleShape else MochiRoundedRectangle(radiusDp.dp)
+    clip = radiusDp > 0.5f
 }
 
 @Composable
@@ -232,6 +240,15 @@ private fun Modifier.sidePushSurface(displayLeft: FloatState): Modifier {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val direction = if (rtl) -1f else 1f
     val scrimAlpha = if (LegadoTheme.isDark) 0.4f else 0.18f
+    val screenCorners = rememberMochiScreenCorners()
+    val cornerRadiusDp = with(LocalDensity.current) {
+        maxOf(
+            screenCorners.topLeft,
+            screenCorners.topRight,
+            screenCorners.bottomRight,
+            screenCorners.bottomLeft,
+        ).toDp().value
+    }
     // The slide is applied to an ancestor by AnimatedContent. Compare positions in the same root.
     return onGloballyPositioned { position.floatValue = it.positionInRoot().x }
         .drawWithCache {
@@ -260,7 +277,10 @@ private fun Modifier.sidePushSurface(displayLeft: FloatState): Modifier {
             }
         }
         .graphicsLayer {
-            applyPageCorner(abs(position.floatValue - displayLeft.floatValue) / 14.dp.toPx())
+            applyPageCorner(
+                abs(position.floatValue - displayLeft.floatValue) / 14.dp.toPx(),
+                cornerRadiusDp,
+            )
         }
         .drawWithContent {
             drawContent()

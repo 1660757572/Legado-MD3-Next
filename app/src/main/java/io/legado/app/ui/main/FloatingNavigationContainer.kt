@@ -31,7 +31,7 @@ internal fun FloatingNavigationContainer(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .windowInsetsPadding(navigationBarInsets.only(WindowInsetsSides.Bottom))
-            .padding(bottom = 12.dp),
+            .padding(bottom = 4.dp),
         content = content,
     )
 }

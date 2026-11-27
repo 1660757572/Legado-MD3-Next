@@ -41,7 +41,15 @@ fun resolveBaseCardShape(cornerRadius: Dp = MiuixCardDefaults.CornerRadius): Sha
     val resolvedCornerRadius = if (themeSettings.overrideBaseCardCornerRadius) {
         themeSettings.baseCardCornerRadius.dp
     } else {
-        cornerRadius
+        // Mochi 浅色容器整体再圆一点，但不影响调用方显式指定的小圆角（角标、chip 等）。
+        if (
+            LegadoTheme.composeEngine == ComposeEngine.Mochi &&
+            cornerRadius == MiuixCardDefaults.CornerRadius
+        ) {
+            cornerRadius + 4.dp
+        } else {
+            cornerRadius
+        }
     }
     return if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
         MochiRoundedRectangle(resolvedCornerRadius)
@@ -99,8 +107,15 @@ private fun BaseCard(
     useItemBackground: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val resolvedContainerColor = (containerColor ?: LegadoTheme.colorScheme.surfaceContainer)
-        .let { it.copy(alpha = it.alpha * alpha) }
+    val resolvedContainerColor = (
+        containerColor ?: if (
+            LegadoTheme.composeEngine == ComposeEngine.Mochi && !LegadoTheme.isDark
+        ) {
+            Color.White
+        } else {
+            LegadoTheme.colorScheme.surfaceContainer
+        }
+    ).let { it.copy(alpha = it.alpha * alpha) }
     val themeSettings = LocalAppUiConfiguration.current.theme
     val isTransparent = containerColor == Color.Transparent
     val resolvedShape = resolveBaseCardShape(cornerRadius)

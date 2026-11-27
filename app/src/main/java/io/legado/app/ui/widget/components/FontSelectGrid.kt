@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +52,7 @@ import io.legado.app.ui.widget.components.menu.AppChoiceDropdown
 import io.legado.app.ui.widget.components.menu.AppChoiceOption
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.cnCompare
+import io.legado.app.ui.widget.components.icon.AppIcon
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -178,7 +178,7 @@ fun FontSelectGrid(
                         modifier = this.modifier.size(48.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = Icons.AutoMirrored.Filled.Sort,
                             contentDescription = stringResource(R.string.sort),
                             tint = LegadoTheme.colorScheme.onSurfaceVariant,
@@ -297,7 +297,7 @@ private fun FontItem(
                 modifier = Modifier.weight(1f),
             )
             if (isSelected) {
-                Icon(
+                AppIcon(
                     Icons.Default.Check,
                     contentDescription = null,
                     tint = LegadoTheme.colorScheme.primary,

@@ -114,6 +114,7 @@ import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.spToPx
 import io.legado.app.utils.toastOnUi
+import io.legado.app.help.ensurePersistentFontPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -983,8 +984,25 @@ fun HighlightRuleEditSheet(
         folderState = fontFolderState,
         selectedFontPath = fontPath,
         onDismissRequest = { showFontSelect = false },
-        onSelectFont = { fontPath = it.uri.toString(); showFontSelect = false },
-        onSelectSystemTypeface = { fontPath = ""; showFontSelect = false },
+        onSelectFont = {
+            // 外部字体文件夹的 SAF 授权可能在重载或重启后失效，repository 会把不可读的
+            // fontPath 清空；先复制到应用私有字体目录再保存，规则重开才稳定。
+            fontSelectScope.launch {
+                val persistentPath = withContext(Dispatchers.IO) {
+                    ensurePersistentFontPath(context, it.uri)
+                }
+                if (persistentPath != null) {
+                    fontPath = persistentPath
+                    hasFont = true
+                    showFontSelect = false
+                }
+            }
+        },
+        onSelectSystemTypeface = {
+            fontPath = ""
+            hasFont = false
+            showFontSelect = false
+        },
         onOpenFolderPicker = { fontFolderLauncher.launch(null) },
         systemTypefaces = systemTypefaces,
     )

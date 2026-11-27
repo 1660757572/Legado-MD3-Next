@@ -466,6 +466,7 @@
 	<string name="show_divider_line">顯示分隔線</string>
 	<string name="max_title_lines">標題最大行數</string>
 	<string name="cover_shadow">封面陰影</string>
+	<string name="book_spine_effect">書脊光影</string>
     <string name="go_to_top">滾動到頂部</string>
     <string name="go_to_bottom">滾動到底部</string>
     <string name="read_y">已讀：%s</string>
@@ -1081,6 +1082,7 @@
     <string name="delete_source">刪除源</string>
     <string name="chapter_pay">購買</string>
     <string name="double_page_horizontal">平板/橫屏雙頁</string>
+    <string name="show_book_gutter">顯示書溝</string>
     <string name="open_in_browser">瀏覽器打開</string>
     <string name="copy_url">複製url</string>
     <string name="full_screen">全屏</string>
@@ -1582,7 +1584,11 @@
     <string name="home_no_recent_reading">暫無閱讀記錄</string>
     <string name="home_total_read_books">累計閱讀</string>
     <string name="home_total_reading_time">閱讀時長</string>
+    <string name="home_reading_goal_streak">連續達標</string>
+    <string name="home_reading_goal_days">累計達標</string>
+    <string name="home_finished_books">已讀完</string>
     <string name="unit_books">本</string>
+    <string name="unit_days">天</string>
     <string name="unit_hours">小時</string>
     <string name="home_today_reading_goal">今日閱讀目標</string>
     <string name="home_set_goal">設定目標</string>
@@ -2120,6 +2126,7 @@
     <string name="replace_purify_badge">計算取代淨化規則數</string>
     <string name="page_anim_fade">淡入淡出</string>
     <string name="page_anim_water_ripple">漣漪</string>
+    <string name="page_anim_sea_wave">海浪</string>
     <string name="show_bookshelf_tab_menu">顯示更多書架分頁</string>
     <string name="show_unread_new">顯示新章節標記</string>
     <string name="read_change_all">換源預設套用到整本書</string>
@@ -2501,6 +2508,8 @@
     <string name="bookshelf_grid_fixed_columns_summary">關閉後按封面寬度自動計算列數</string>
     <string name="bookshelf_grid_fixed_cover_width">固定封面寬度</string>
     <string name="bookshelf_grid_fixed_cover_width_summary">關閉後封面鋪滿列寬，隨列數自動縮放</string>
+    <string name="bookshelf_grid_immersive">沉浸網格</string>
+    <string name="bookshelf_grid_immersive_summary">封面間距 1dp、去掉左右邊距與圓角（僅緊湊/僅封面樣式）</string>
     <string name="day_card_bg_color">日間卡片背景色</string>
     <string name="night_card_bg_color">夜間卡片背景色</string>
     <string name="compact_details">精簡詳情</string>

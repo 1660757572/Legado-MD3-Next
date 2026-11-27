@@ -681,6 +681,8 @@ private fun ReadBookMenuSurface(
                                 onPageChanged = onReadStylePageChanged,
                                 readMenuCustomIcons = state.menuConfig.readMenuCustomIcons,
                                 bottomBarButtons = state.menuConfig.bottomBarButtons,
+                                bottomBarLeftButton = state.menuConfig.bottomBarLeftButton,
+                                bottomBarRightButton = state.menuConfig.bottomBarRightButton,
                                 preferences = preferences,
                                 eyeProtectionEnabled = eyeProtectionActive,
                                 onIntent = onIntent,

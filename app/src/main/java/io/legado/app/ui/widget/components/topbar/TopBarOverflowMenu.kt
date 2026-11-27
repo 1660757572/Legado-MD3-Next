@@ -23,7 +23,6 @@ import io.legado.app.ui.widget.components.menu.AppActionMenu
 import io.legado.app.ui.widget.components.menu.AppAnchoredPanel
 import io.legado.app.ui.widget.components.menuItem.GlassMenuAnchor
 import kotlinx.collections.immutable.ImmutableList
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults as NativeGlassTopAppBarDefaults
@@ -41,7 +40,7 @@ internal fun TopBarOverflowMenu(
     val glassAnchor = anchor?.let {
         GlassMenuAnchor(it, bounds) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(AppIcons.MoreVert, contentDescription = null)
+                AppIcon(AppIcons.MoreVert, contentDescription = null)
             }
         }
     }

@@ -23,8 +23,8 @@ class BookshelfSettingsMappingTest {
     }
 
     @Test
-    fun `Bookshelf 61 键写读映射逐字段对应`() {
-        assertEquals(61, BookshelfSettings().toPrefMap().size)
+    fun `Bookshelf 62 键写读映射逐字段对应`() {
+        assertEquals(62, BookshelfSettings().toPrefMap().size)
         bookshelfMappingSamples().forEach { expected ->
             assertEquals(expected.expectedPrefMap(), expected.toPrefMap())
             assertEquals(
@@ -132,6 +132,7 @@ private fun bookshelfMappingSamples(): List<BookshelfSettings> {
         bookshelfGridCoverWidth = 125,
         bookshelfGridFixedColumns = false,
         bookshelfGridFixedCoverWidth = false,
+        bookshelfGridImmersive = false,
         bookshelfCoverCornerTopStart = 11,
         bookshelfCoverCornerTopEnd = 12,
         bookshelfCoverCornerBottomEnd = 13,
@@ -168,6 +169,7 @@ private fun bookshelfMappingSamples(): List<BookshelfSettings> {
         base.copy(bookshelfCoverShadow = true),
         base.copy(bookshelfGridFixedColumns = true),
         base.copy(bookshelfGridFixedCoverWidth = true),
+        base.copy(bookshelfGridImmersive = true),
         base.copy(bookshelfSearchActionDirectToSearch = true),
         base.copy(bookshelfSearchShowKeyboard = true),
         base.copy(bookshelfCoverShadowStrength = 12),
@@ -228,6 +230,7 @@ private fun BookshelfSettings.expectedPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.bookshelfTypeBadgePosition to bookshelfTypeBadgePosition,
     PreferKey.bookshelfGridFixedColumns to bookshelfGridFixedColumns,
     PreferKey.bookshelfGridFixedCoverWidth to bookshelfGridFixedCoverWidth,
+    PreferKey.bookshelfGridImmersive to bookshelfGridImmersive,
     PreferKey.bookshelfCoverCornerTopStart to bookshelfCoverCornerTopStart,
     PreferKey.bookshelfCoverCornerTopEnd to bookshelfCoverCornerTopEnd,
     PreferKey.bookshelfCoverCornerBottomEnd to bookshelfCoverCornerBottomEnd,

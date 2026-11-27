@@ -134,6 +134,37 @@ fun importFontFiles(context: Context, uris: List<Uri>): Int {
     return imported
 }
 
+/**
+ * 高亮规则保存字体时使用：确保字体最终落在不需要授权的应用私有目录。
+ *
+ * 直接把外部 SAF/content URI 存进规则，进程重启或字体文件夹授权失效后
+ * [io.legado.app.data.repository.HighlightRuleRepository] 的
+ * clearUnreadableReferences 会把 fontPath 清掉，表现为“改了字体保存后又变回系统字体”。
+ */
+fun ensurePersistentFontPath(context: Context, uri: Uri): String? {
+    if (uri.scheme == "file") {
+        val file = uri.path?.let(::File)
+        if (file?.isFile == true) return file.absolutePath
+    }
+    val dir = fontDir(context) ?: return null
+    if (!dir.isDirectory && !dir.mkdirs()) return null
+    val name = runCatching {
+        DocumentFile.fromSingleUri(context, uri)?.name ?: uri.lastPathSegment.orEmpty()
+    }.getOrDefault("")
+        .substringAfterLast('/')
+        .takeIf(::isFontFileName)
+        ?: return null
+    val target = File(dir, name)
+    return runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use(input::copyTo)
+        } ?: error("打开输入流失败")
+        target.absolutePath
+    }.onFailure {
+        AppLog.put("保存高亮规则字体失败: $uri", it)
+    }.getOrNull()
+}
+
 private fun readFontFolder(context: Context, folderUri: Uri): FontFolderRead {
     if (!folderUri.isContentScheme()) {
         val dir = File(folderUri.path ?: folderUri.toString())

@@ -48,6 +48,8 @@ fun ReadStyleContent(
     onPageChanged: (Int) -> Unit = {},
     readMenuCustomIcons: Map<String, String> = emptyMap(),
     bottomBarButtons: List<ReadBookButtonConfigItem> = emptyList(),
+    bottomBarLeftButton: String = "",
+    bottomBarRightButton: String = "",
     preferences: ReadPreferences,
     eyeProtectionEnabled: Boolean,
     modifier: Modifier = Modifier,
@@ -116,6 +118,8 @@ fun ReadStyleContent(
                         styleConfig = styleConfig,
                         customIcons = readMenuCustomIcons,
                         bottomBarButtons = bottomBarButtons,
+                        bottomBarLeftButton = bottomBarLeftButton,
+                        bottomBarRightButton = bottomBarRightButton,
                         onIntent = onIntent,
                     )
                 }

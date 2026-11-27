@@ -63,7 +63,7 @@ import io.legado.app.ui.widget.components.menu.AppActionGroup
 import io.legado.app.ui.widget.components.menu.AppActionMenu
 import io.legado.app.ui.widget.components.privacy.PrivateLockedCover
 import io.legado.app.ui.widget.components.privacy.rememberPrivateLockedBookUrls
-import io.legado.app.ui.widget.components.tabRow.AppTabRow
+import io.legado.app.ui.widget.components.tabRow.CardTabRow
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
@@ -77,8 +77,8 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 import io.legado.app.utils.toastOnUi
-private const val BOOKMARK_TAB = 0
-private const val NOTE_TAB = 1
+private const val NOTE_TAB = 0
+private const val BOOKMARK_TAB = 1
 private const val DETAIL_PAGE_COUNT = 2
 private const val DETAIL_TEXT_MAX_LINES = 3
 
@@ -163,7 +163,7 @@ fun AllBookmarkScreen(
     // 换书时回到该书的初始页：带定位目标直接落在备注页，否则落在书签页
     LaunchedEffect(selectedBook?.key) {
         if (selectedBook == null) return@LaunchedEffect
-        val initialPage = if (state.targetMarkingId != null) NOTE_TAB else BOOKMARK_TAB
+        val initialPage = NOTE_TAB
         if (pagerState.currentPage != initialPage) pagerState.scrollToPage(initialPage)
     }
     // 横滑落位后清掉上一个 tab 留下的搜索词
@@ -251,7 +251,7 @@ fun AllBookmarkScreen(
                         } else {
                             stringResource(
                                 R.string.feature_bookmarks_search_current,
-                                stringResource(if (selectedTab == BOOKMARK_TAB) R.string.bookmark else R.string.bookmark_mark_note),
+                                stringResource(if (selectedTab == BOOKMARK_TAB) R.string.bookmark else R.string.marks),
                             )
                         },
                         scrollState = activeListState,
@@ -260,18 +260,20 @@ fun AllBookmarkScreen(
                     )
                 }
                 if (selectedBook != null) {
-                    AppTabRow(
+                    CardTabRow(
                         tabTitles = listOf(
+                            "${stringResource(R.string.marks)} ${selectedBook.markingCount}",
                             "${stringResource(R.string.bookmark)} ${selectedBook.bookmarkCount}",
-                            "${stringResource(R.string.bookmark_mark_note)} ${selectedBook.markingCount}",
                         ),
                         selectedTabIndex = selectedTab,
                         onTabSelected = { index ->
                             scope.launch { pagerState.animateScrollToPage(index) }
                             onIntent(AllBookmarkIntent.SetSearchQuery(""))
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        isScrollable = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        scrollable = false,
                     )
                 }
             }

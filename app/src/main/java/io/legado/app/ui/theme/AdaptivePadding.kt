@@ -28,9 +28,10 @@ fun Modifier.adaptiveHorizontalPaddingTab(): Modifier {
 @Composable
 fun Modifier.adaptiveHorizontalPadding(
     vertical: Dp,
+    horizontal: Dp? = null,
 ): Modifier {
-    val horizontal = if (composeEngine == ComposeEngine.Miuix) 12.dp else 16.dp
-    return this.padding(horizontal = horizontal, vertical = vertical)
+    val resolved = horizontal ?: if (composeEngine == ComposeEngine.Miuix) 12.dp else 16.dp
+    return this.padding(horizontal = resolved, vertical = vertical)
 }
 
 @Composable
@@ -113,11 +114,16 @@ fun adaptiveContentPadding(
 fun adaptiveContentPaddingBookshelf(
     top: Dp,
     bottom: Dp,
-    horizontal: Dp
+    horizontal: Dp,
+    /** 沉浸网格：左右贴到屏幕边，只保留引擎默认的上下内边距。 */
+    edgeToEdge: Boolean = false,
 ): PaddingValues {
     val adjustedTop = if (composeEngine == ComposeEngine.Miuix) top + 12.dp else top + 8.dp
-    val horizontal =
-        if (composeEngine == ComposeEngine.Miuix) 6.dp + horizontal else 4.dp + horizontal
+    val horizontal = when {
+        edgeToEdge -> 0.dp
+        composeEngine == ComposeEngine.Miuix -> 6.dp + horizontal
+        else -> 4.dp + horizontal
+    }
     return PaddingValues(
         top = adjustedTop,
         bottom = bottom,

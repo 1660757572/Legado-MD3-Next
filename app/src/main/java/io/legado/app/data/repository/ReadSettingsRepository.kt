@@ -103,6 +103,9 @@ class ReadSettingsRepository(
     suspend fun setDoubleHorizontalPage(value: String) =
         settingsRepository.putString(PreferKey.doublePageHorizontal, value)
 
+    suspend fun setShowBookGutter(value: Boolean) =
+        settingsRepository.putBoolean(PreferKey.showBookGutter, value)
+
     suspend fun setProgressBarBehavior(value: String) =
         settingsRepository.putString(PreferKey.progressBarBehavior, value)
 
@@ -256,6 +259,15 @@ class ReadSettingsRepository(
     suspend fun setReadMenuIconRowCount(value: Int) =
         settingsRepository.putInt(PreferKey.readMenuIconRowCount, value.coerceIn(1, 2))
 
+    suspend fun setReadMenuBottomBarArrangement(value: Int) =
+        settingsRepository.putInt(PreferKey.readMenuBottomBarArrangement, value.coerceIn(0, 1))
+
+    suspend fun setReadMenuBottomBarButtonScale(value: Int) =
+        settingsRepository.putInt(PreferKey.readMenuBottomBarButtonScale, value.coerceIn(80, 140))
+
+    suspend fun setReadMenuBottomBarCapsule(value: Boolean) =
+        settingsRepository.putBoolean(PreferKey.readMenuBottomBarCapsule, value)
+
     suspend fun setReadMenuBottomCornerRadius(value: Int) =
         settingsRepository.putInt(PreferKey.readMenuBottomCornerRadius, value.coerceIn(0, 32))
 
@@ -392,6 +404,7 @@ class ReadSettingsRepository(
             useUnderline = compatDsValue(Keys.UseUnderline, false),
             readSliderMode = compatDsValue(Keys.ReadSliderMode, "0"),
             doubleHorizontalPage = compatDsValue(Keys.DoubleHorizontalPage, "0"),
+            showBookGutter = compatDsValue(Keys.ShowBookGutter, true),
             progressBarBehavior = compatDsValue(Keys.ProgressBarBehavior, "page"),
             mouseWheelPage = compatDsValue(Keys.MouseWheelPage, true),
             volumeKeyPage = compatDsValue(Keys.VolumeKeyPage, true),
@@ -400,6 +413,11 @@ class ReadSettingsRepository(
             swipeToAddBookmark = compatDsValue(Keys.SwipeToAddBookmark, false),
             bookmarkBadgeImage = compatDsValue(Keys.BookmarkBadgeImage, ""),
             bookmarkBadgeSize = compatDsValue(Keys.BookmarkBadgeSize, 10),
+            bookmarkBadgeCorner = compatDsValue(Keys.BookmarkBadgeCorner, 0),
+            bookmarkBadgeOffsetTop = compatDsValue(Keys.BookmarkBadgeOffsetTop, 0),
+            bookmarkBadgeOffsetBottom = compatDsValue(Keys.BookmarkBadgeOffsetBottom, 0),
+            bookmarkBadgeOffsetLeft = compatDsValue(Keys.BookmarkBadgeOffsetLeft, 0),
+            bookmarkBadgeOffsetRight = compatDsValue(Keys.BookmarkBadgeOffsetRight, 0),
             pageTouchSlop = compatDsValue(Keys.PageTouchSlop, 0),
             sliderVibrator = compatDsValue(Keys.SliderVibrator, false),
             useNewTocSheet = compatDsValue(Keys.UseNewTocSheet, true),
@@ -464,6 +482,9 @@ class ReadSettingsRepository(
             titleBarIconStyle = compatDsValue(Keys.TitleBarIconStyle, 0),
             readMenuIconItemsPerRow = compatDsValue(Keys.ReadMenuIconItemsPerRow, 5),
             readMenuIconRowCount = compatDsValue(Keys.ReadMenuIconRowCount, 1),
+            readMenuBottomBarArrangement = compatDsValue(Keys.ReadMenuBottomBarArrangement, 0),
+            readMenuBottomBarButtonScale = compatDsValue(Keys.ReadMenuBottomBarButtonScale, 100),
+            readMenuBottomBarCapsule = compatDsValue(Keys.ReadMenuBottomBarCapsule, false),
             readMenuBottomCornerRadius = compatDsValue(Keys.ReadMenuBottomCornerRadius, 32),
             readMenuFloatingBottomBar = compatDsValue(Keys.ReadMenuFloatingBottomBar, true),
             readMenuTopBarBlurMode = compatDsValue(Keys.ReadMenuTopBarBlurMode, ReadMenuBlurMode.None),
@@ -522,6 +543,7 @@ class ReadSettingsRepository(
         val UseUnderline = booleanPreferencesKey(PreferKey.useUnderline)
         val ReadSliderMode = stringPreferencesKey(PreferKey.readSliderMode)
         val DoubleHorizontalPage = stringPreferencesKey(PreferKey.doublePageHorizontal)
+        val ShowBookGutter = booleanPreferencesKey(PreferKey.showBookGutter)
         val ProgressBarBehavior = stringPreferencesKey(PreferKey.progressBarBehavior)
         val MouseWheelPage = booleanPreferencesKey(PreferKey.mouseWheelPage)
         val VolumeKeyPage = booleanPreferencesKey(PreferKey.volumeKeyPage)
@@ -530,6 +552,11 @@ class ReadSettingsRepository(
         val SwipeToAddBookmark = booleanPreferencesKey(PreferKey.swipeToAddBookmark)
         val BookmarkBadgeImage = stringPreferencesKey(PreferKey.bookmarkBadgeImage)
         val BookmarkBadgeSize = intPreferencesKey(PreferKey.bookmarkBadgeSize)
+        val BookmarkBadgeCorner = intPreferencesKey(PreferKey.bookmarkBadgeCorner)
+        val BookmarkBadgeOffsetTop = intPreferencesKey(PreferKey.bookmarkBadgeOffsetTop)
+        val BookmarkBadgeOffsetBottom = intPreferencesKey(PreferKey.bookmarkBadgeOffsetBottom)
+        val BookmarkBadgeOffsetLeft = intPreferencesKey(PreferKey.bookmarkBadgeOffsetLeft)
+        val BookmarkBadgeOffsetRight = intPreferencesKey(PreferKey.bookmarkBadgeOffsetRight)
         val PageTouchSlop = intPreferencesKey(PreferKey.pageTouchSlop)
         val SliderVibrator = booleanPreferencesKey(PreferKey.sliderVibrator)
         val UseNewTocSheet = booleanPreferencesKey(PreferKey.useNewTocSheet)
@@ -592,6 +619,12 @@ class ReadSettingsRepository(
         val TitleBarIconStyle = intPreferencesKey(PreferKey.titleBarIconStyle)
         val ReadMenuIconItemsPerRow = intPreferencesKey(PreferKey.readMenuIconItemsPerRow)
         val ReadMenuIconRowCount = intPreferencesKey(PreferKey.readMenuIconRowCount)
+        val ReadMenuBottomBarArrangement =
+            intPreferencesKey(PreferKey.readMenuBottomBarArrangement)
+        val ReadMenuBottomBarButtonScale =
+            intPreferencesKey(PreferKey.readMenuBottomBarButtonScale)
+        val ReadMenuBottomBarCapsule =
+            booleanPreferencesKey(PreferKey.readMenuBottomBarCapsule)
         val ReadMenuBottomCornerRadius = intPreferencesKey(PreferKey.readMenuBottomCornerRadius)
         val ReadMenuFloatingBottomBar = booleanPreferencesKey(PreferKey.readMenuFloatingBottomBar)
         val ReadMenuTopBarBlurMode = intPreferencesKey(PreferKey.readMenuTopBarBlurMode)
@@ -662,6 +695,7 @@ internal fun ReadSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.useUnderline to useUnderline,
     PreferKey.readSliderMode to readSliderMode,
     PreferKey.doublePageHorizontal to doubleHorizontalPage,
+    PreferKey.showBookGutter to showBookGutter,
     PreferKey.progressBarBehavior to progressBarBehavior,
     PreferKey.mouseWheelPage to mouseWheelPage,
     PreferKey.volumeKeyPage to volumeKeyPage,
@@ -670,6 +704,11 @@ internal fun ReadSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.swipeToAddBookmark to swipeToAddBookmark,
     PreferKey.bookmarkBadgeImage to bookmarkBadgeImage,
     PreferKey.bookmarkBadgeSize to bookmarkBadgeSize,
+    PreferKey.bookmarkBadgeCorner to bookmarkBadgeCorner,
+    PreferKey.bookmarkBadgeOffsetTop to bookmarkBadgeOffsetTop,
+    PreferKey.bookmarkBadgeOffsetBottom to bookmarkBadgeOffsetBottom,
+    PreferKey.bookmarkBadgeOffsetLeft to bookmarkBadgeOffsetLeft,
+    PreferKey.bookmarkBadgeOffsetRight to bookmarkBadgeOffsetRight,
     PreferKey.pageTouchSlop to pageTouchSlop,
     PreferKey.sliderVibrator to sliderVibrator,
     PreferKey.useNewTocSheet to useNewTocSheet,
@@ -730,6 +769,9 @@ internal fun ReadSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.titleBarIconStyle to titleBarIconStyle,
     PreferKey.readMenuIconItemsPerRow to readMenuIconItemsPerRow,
     PreferKey.readMenuIconRowCount to readMenuIconRowCount,
+    PreferKey.readMenuBottomBarArrangement to readMenuBottomBarArrangement,
+    PreferKey.readMenuBottomBarButtonScale to readMenuBottomBarButtonScale,
+    PreferKey.readMenuBottomBarCapsule to readMenuBottomBarCapsule,
     PreferKey.readMenuBottomCornerRadius to readMenuBottomCornerRadius,
     PreferKey.readMenuFloatingBottomBar to readMenuFloatingBottomBar,
     PreferKey.readMenuTopBarBlurMode to readMenuTopBarBlurMode,

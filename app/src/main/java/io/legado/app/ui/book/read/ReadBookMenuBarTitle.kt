@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +46,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -405,7 +408,7 @@ internal fun ReadMenuGlassIconButton(
                 name = mochiIconName,
                 tint = tint,
                 size = 22.dp,
-                style = MochiIconStyle.Outline,
+                style = MochiIconStyle.Filled,
                 optical = false,
             )
         } else {
@@ -433,6 +436,13 @@ internal fun ReadMenuGlassButtonSurface(
     selected: Boolean = false,
     menuBorderEnabled: Boolean = false,
     contentDescription: String? = null,
+    containerVisible: Boolean = true,
+    /** 合并进底栏胶囊时整体缩小 25%，避免胶囊比图标大一圈。 */
+    compact: Boolean = false,
+    /** 保留 40dp 外径但玻璃圆仍按 40dp 画：胶囊两侧的独立圆钮用这个。 */
+    compactShell: Boolean = false,
+    /** 按钮尺寸倍率，1.0 为标准尺寸。 */
+    sizeScale: Float = 1f,
     content: @Composable (Color) -> Unit,
 ) {
     val shape = CircleShape
@@ -453,8 +463,22 @@ internal fun ReadMenuGlassButtonSurface(
         !glassEnabled && iconStyle == 2 -> BorderStroke(1.dp, tint.copy(alpha = 0.45f))
         else -> null
     }
-    val outerSize = if (glassEnabled) 48.dp else 40.dp
-    val innerSize = 40.dp
+    val outerSize = when {
+        compact -> 40.dp
+        compactShell -> 40.dp
+        glassEnabled -> 48.dp
+        else -> 40.dp
+    } * sizeScale
+    val innerSize = (if (compact) 33.dp else 40.dp) * sizeScale
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val sharedCapsulePress = compact && LegadoTheme.composeEngine == ComposeEngine.Mochi
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(durationMillis = 140),
+        label = "read-menu-button-press",
+    )
+    val pressScale = if (!containerVisible && !sharedCapsulePress) 1f - pressProgress * 0.06f else 1f
 
     Box(
         contentAlignment = Alignment.Center,
@@ -465,9 +489,14 @@ internal fun ReadMenuGlassButtonSurface(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(innerSize)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
                 .then(
-                    if (glassEnabled) {
-                        Modifier.readMenuLiquidGlass(
+                    when {
+                        !containerVisible -> Modifier
+                        glassEnabled -> Modifier.readMenuLiquidGlass(
                             backdrop = backdrop,
                             colors = colors,
                             shape = shape,
@@ -477,16 +506,15 @@ internal fun ReadMenuGlassButtonSurface(
                             interactive = true,
                             menuConfig = menuConfig,
                         )
-                    } else {
-                        Modifier
+                        else -> Modifier
                             .clip(shape)
                             .background(containerColor, shape)
                     }
                 )
-                .then(if (border != null) Modifier.border(border, shape) else Modifier)
+                .then(if (containerVisible && border != null) Modifier.border(border, shape) else Modifier)
                 .combinedClickable(
-                    indication = if (glassEnabled) null else LocalIndication.current,
-                    interactionSource = remember { MutableInteractionSource() },
+                    indication = if (glassEnabled || !containerVisible) null else LocalIndication.current,
+                    interactionSource = interactionSource,
                     role = Role.Button,
                     onLongClick = onLongClick,
                     onClick = onClick,
@@ -499,6 +527,22 @@ internal fun ReadMenuGlassButtonSurface(
                     }
                 ),
         ) {
+            if (!containerVisible && !sharedCapsulePress) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = pressProgress }
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    LegadoTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                    Color.Transparent,
+                                )
+                            ),
+                            CircleShape,
+                        )
+                )
+            }
             content(tint)
         }
     }
@@ -545,6 +589,7 @@ private fun RowScope.TitleCapsuleGlassLayout(
                         useTopBarStyle = true,
                         useLens = false,
                         blurRadius = 32.dp,
+                        interactive = true,
                         menuConfig = state.menuConfig,
                     )
                 } else {
@@ -604,43 +649,6 @@ private fun RowScope.TitleCapsuleGlassLayout(
                     color = titleTextColor.copy(alpha = 0.7f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        // 书源入口：胶囊把整行标题压成一行后，登录/付费/编辑/禁用书源
-        // 在原「章名 + 书源」行里已经不可达，这里补一个小圆点入口兜底。
-        // 圆点只有 8dp，热区撑到 24dp × 满高才点得中；不给 ripple，免得看起来像按钮。
-        if (!state.isLocalBook && state.bookSource != null) {
-            var sourceMenuExpanded by remember { mutableStateOf(false) }
-            val bookSourceLabel = stringResource(R.string.book_source)
-            Spacer(Modifier.width(4.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(24.dp)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = { sourceMenuExpanded = true },
-                    )
-                    .semantics { contentDescription = bookSourceLabel },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(titleTextColor, CircleShape),
-                )
-                ReadMenuSourceDropdown(
-                    expanded = sourceMenuExpanded,
-                    modifier = Modifier.matchParentSize(),
-                    onDismissRequest = { sourceMenuExpanded = false },
-                    bookSource = state.bookSource,
-                    payVisible = state.chapterPayable,
-                    onLogin = { onIntent(ReadBookIntent.ShowLogin) },
-                    onPay = { onIntent(ReadBookIntent.PayAction) },
-                    onEdit = { onIntent(ReadBookIntent.OpenSourceEdit) },
-                    onDisable = { onIntent(ReadBookIntent.DisableSource) },
                 )
             }
         }

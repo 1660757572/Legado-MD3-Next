@@ -7,10 +7,17 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.SharedTransitionScope.ResizeMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -21,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Book
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +44,10 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
@@ -64,6 +73,7 @@ import io.legado.app.ui.theme.LocalAppUiConfiguration
 import org.koin.compose.koinInject
 import java.util.concurrent.ConcurrentHashMap
 import io.legado.app.model.BookCover as BookCoverModel
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 private const val SharedCoverRadiusCacheMaxSize = 256
 private const val CoverAspectRatioCacheMaxSize = 256
@@ -134,8 +144,15 @@ fun BookCoverImage(
     sharedCoverKey: String? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    /**
+     * 共享转场时是否画在 overlay 层。详情页背景必须为 false：封面落到背景后仍在正文下层，
+     * 不能在第一帧盖住书名、作者等内容。
+     */
+    renderInOverlayDuringTransition: Boolean = true,
     requestBuilder: ImageRequest.Builder.() -> Unit = {},
     onImageAspectRatio: ((Float) -> Unit)? = null,
+    /** 默认不画书脊；只有书架页打开这个开关。 */
+    showSpine: Boolean = false,
 ) {
     val context = LocalContext.current
     val isNight = LegadoTheme.isDark
@@ -189,6 +206,7 @@ fun BookCoverImage(
                     Modifier.sharedBounds(
                         sharedContentState = rememberSharedContentState(sharedCoverKey),
                         animatedVisibilityScope = animatedVisibilityScope,
+                        renderInOverlayDuringTransition = renderInOverlayDuringTransition,
                     )
                 } else {
                     Modifier
@@ -214,7 +232,7 @@ fun BookCoverImage(
         }
 
         if (showDefaultIcon) {
-            Icon(
+            AppIcon(
                 Icons.Default.Book,
                 contentDescription = null,
                 tint = LegadoTheme.colorScheme.secondary,
@@ -272,6 +290,10 @@ fun BookCoverImage(
                 onLoadFinish?.invoke()
             }
         }
+
+        if (showSpine && LocalAppUiConfiguration.current.bookshelfSpineEffect) {
+            BookSpineOverlay(Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -297,6 +319,10 @@ fun CoilBookCover(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     sharedCoverKey: String? = null,
+    /** 共享转场时是否画在 overlay 层；目标为页面底层背景时必须关掉。 */
+    renderInOverlayDuringTransition: Boolean = true,
+    /** 是否画书脊光影；只有书架页开启。 */
+    showSpine: Boolean = false,
     /**
      * 内容模糊半径，作用于封面图与占位文字这些**共享元素内部的子节点**。
      *
@@ -385,7 +411,15 @@ fun CoilBookCover(
                         Modifier.sharedBounds(
                             sharedContentState = rememberSharedContentState(sharedCoverKey),
                             animatedVisibilityScope = animatedVisibilityScope,
-                            clipInOverlayDuringTransition = OverlayClip(effectiveShape)
+                            // 与阅读页的容器式转场统一：临界阻尼弹簧一次到位、不回弹，
+                            // 封面用短淡入淡出遮住两端图片解码差异，视觉上是一块连续的板子，
+                            // 而不是两张图交叉淡化。
+                            boundsTransform = BoundsTransform { _, _ -> sharedCoverBoundsSpring },
+                            enter = fadeIn(animationSpec = tween(110)),
+                            exit = fadeOut(animationSpec = tween(220)),
+                            resizeMode = ResizeMode.scaleToBounds(ContentScale.Crop),
+                            clipInOverlayDuringTransition = OverlayClip(effectiveShape),
+                            renderInOverlayDuringTransition = renderInOverlayDuringTransition,
                         )
                     } else Modifier
                 }
@@ -427,7 +461,9 @@ fun CoilBookCover(
                 onError?.invoke()
                 onLoadFinish?.invoke()
             },
-            sharedCoverKey = sharedCoverKey
+            sharedCoverKey = sharedCoverKey,
+            renderInOverlayDuringTransition = renderInOverlayDuringTransition,
+            showSpine = false,
         )
 
         if (
@@ -454,6 +490,11 @@ fun CoilBookCover(
             }
         }
 
+        // 书脊光影只给书架页：调用方显式打开，并且受全局开关控制。
+        if (showSpine && LocalAppUiConfiguration.current.bookshelfSpineEffect) {
+            BookSpineOverlay(Modifier.fillMaxSize())
+        }
+
         // 遮罩/点阵/锁标等叠加层渲染在共享节点内部，转场时会随封面一起移动
         overlayContent?.invoke(this)
     }
@@ -461,7 +502,54 @@ fun CoilBookCover(
 
 
 /**
- * 转场两端的圆角形状：起点用源页面缓存下来的圆角，终点用本节点的 [radius]，
+ * 封面左侧书脊：先压一条窄高光，再过渡到暗槽，最后用一条极细的暗线把
+ * 书脊和封面正文分开。整体宽度按封面比例收缩，小封面也不会变成一条粗边。
+ */
+@Composable
+private fun BookSpineOverlay(modifier: Modifier = Modifier) {
+    val isDark = LegadoTheme.isDark
+    Canvas(modifier) {
+        val spineWidth = size.width * 0.075f
+        val edge = 1.dp.toPx()
+        val highlight = if (isDark) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.62f)
+        val groove = if (isDark) Color.Black.copy(alpha = 0.26f) else Color.Black.copy(alpha = 0.12f)
+        val softLight = Color.White.copy(alpha = if (isDark) 0.10f else 0.20f)
+
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0f to highlight,
+                0.28f to softLight,
+                0.62f to groove,
+                0.86f to softLight,
+                1f to Color.Transparent,
+                startX = 0f,
+                endX = spineWidth,
+            ),
+            size = Size(spineWidth, size.height),
+        )
+        drawRect(
+            color = groove,
+            topLeft = Offset(spineWidth, 0f),
+            size = Size(edge, size.height),
+        )
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Black.copy(alpha = if (isDark) 0.18f else 0.08f),
+                    Color.Transparent,
+                ),
+                startX = spineWidth,
+                endX = spineWidth + size.width * 0.022f,
+            ),
+            topLeft = Offset(spineWidth, 0f),
+            size = Size(size.width * 0.022f, size.height),
+        )
+    }
+}
+
+
+/**
+ * 共享封面的圆角在转场
  * 期间随转场进度插值，避免两端圆角不一致时跳变。脱敏封面复用同一实现。
  *
  * 圆角值只能在**绘制期**读（[Shape.createOutline]）。以前这里直接返回插值出来的 `Dp`，
@@ -509,6 +597,9 @@ internal fun rememberSharedCoverTransitionShape(
 
     return remember(animatedRadius, radius) { SharedCoverTransitionShape(animatedRadius) }
 }
+
+/** 与 ReaderSharedBounds 同一条临界阻尼弹簧：封面展开/收拢一次到位，不出现回弹。 */
+private val sharedCoverBoundsSpring = spring<Rect>(dampingRatio = 1f, stiffness = 380f)
 
 /** 圆角半径延迟到绘制期才读的 [Shape]，避免动画值进组合导致每帧重组。 */
 private class SharedCoverTransitionShape(

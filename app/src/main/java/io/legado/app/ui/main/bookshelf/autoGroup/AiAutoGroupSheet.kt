@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +53,7 @@ import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import io.legado.app.utils.toastOnUi
 import org.koin.androidx.compose.koinViewModel
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun AiAutoGroupSheet(
@@ -661,7 +661,7 @@ private fun AutoGroupResultContent(
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Default.Check, contentDescription = null)
+                AppIcon(Icons.Default.Check, contentDescription = null)
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = resultText,

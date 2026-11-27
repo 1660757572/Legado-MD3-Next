@@ -765,7 +765,11 @@ class AiToolRepository(
         return mapOf(
             "bookUrl" to bookUrl,
             "name" to name,
-            "author" to author
+            "author" to author,
+            // AI 对话里的相关书籍卡片要能直接显示封面，不能只回书名作者。
+            "origin" to origin,
+            "coverPath" to (customCoverUrl?.takeIf { it.isNotBlank() }
+                ?: coverUrl?.takeIf { it.isNotBlank() })
         )
     }
 

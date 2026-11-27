@@ -26,6 +26,11 @@ enum class HomeDashboardSection(val storageValue: String) {
     BookCarousel("book_carousel"),
     TotalReadBooks("total_read_books"),
     TotalReadTime("total_read_time"),
+    GoalStreak("goal_streak"),
+    GoalDays("goal_days"),
+    FinishedBooks("finished_books"),
+    ReadingTimeOfDay("reading_time_of_day"),
+    ReadingHeatmap("reading_heatmap"),
     RecentBooks("recent_books"),
     DailyGoal("daily_goal"),
     WebDavBackup("webdav_backup");
@@ -41,7 +46,9 @@ enum class HomeDashboardSection(val storageValue: String) {
                     entries.firstOrNull { it.storageValue == stored }
                 }
                 .distinct()
-            if (sections.isEmpty() || sections == LEGACY_DEFAULT_ORDER) {
+            if (sections.isEmpty() || sections == LEGACY_DEFAULT_ORDER ||
+                sections == PREVIOUS_DEFAULT_ORDER || sections == READING_DASHBOARD_DEFAULT_ORDER
+            ) {
                 return DEFAULT_HOME_DASHBOARD_SECTION_ORDER
             }
             return sections
@@ -55,6 +62,30 @@ enum class HomeDashboardSection(val storageValue: String) {
             RecentBook,
             TotalReadBooks,
             TotalReadTime,
+            RecentBooks,
+            DailyGoal,
+            WebDavBackup,
+        )
+
+        /** 加入阅读时段 / 热力图之前、已经包含轮播的默认顺序；同样升级成新默认。 */
+        private val PREVIOUS_DEFAULT_ORDER = listOf(
+            RecentBook,
+            BookCarousel,
+            TotalReadBooks,
+            TotalReadTime,
+            RecentBooks,
+            DailyGoal,
+            WebDavBackup,
+        )
+
+        /** 加入连续达标 / 累计达标 / 已读完之前、包含阅读时段与热力图的默认顺序。 */
+        private val READING_DASHBOARD_DEFAULT_ORDER = listOf(
+            RecentBook,
+            BookCarousel,
+            TotalReadBooks,
+            TotalReadTime,
+            ReadingTimeOfDay,
+            ReadingHeatmap,
             RecentBooks,
             DailyGoal,
             WebDavBackup,

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FindReplace
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Payment
@@ -48,7 +49,6 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -89,6 +89,9 @@ import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.reader.ReaderMenuActionSquare
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import io.legado.app.ui.widget.components.icon.AppIcon
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 
 private data class MoreActionSpec(
     val id: String,
@@ -97,6 +100,8 @@ private data class MoreActionSpec(
     val applicable: Boolean = true,
     val selected: Boolean = false,
     val onClick: () -> Unit,
+    /** Mochi 下的专用图标名；为空时继续走 AppIcon 的自动映射。 */
+    val mochiIconName: String? = null,
 )
 
 @Composable
@@ -338,15 +343,27 @@ private fun ActionListRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = null,
-                tint = if (action.selected) {
-                    LegadoTheme.colorScheme.primary
-                } else {
-                    LegadoTheme.colorScheme.onSurfaceVariant
-                },
-            )
+            val iconTint = if (action.selected) {
+                LegadoTheme.colorScheme.primary
+            } else {
+                LegadoTheme.colorScheme.onSurfaceVariant
+            }
+            if (action.mochiIconName != null && LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                MochiIonicon(
+                    name = action.mochiIconName,
+                    contentDescription = null,
+                    tint = iconTint,
+                    size = 24.dp,
+                    style = MochiIconStyle.Filled,
+                    optical = false,
+                )
+            } else {
+                AppIcon(
+                    imageVector = action.icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                )
+            }
             Text(
                 text = action.label,
                 style = LegadoTheme.typography.bodyMedium,
@@ -358,7 +375,7 @@ private fun ActionListRow(
                 modifier = Modifier.weight(1f),
             )
             if (opensSubMenu) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.KeyboardArrowRight,
                     contentDescription = stringResource(R.string.expand),
                     tint = LegadoTheme.colorScheme.onSurfaceVariant,
@@ -391,6 +408,7 @@ private fun ActionSquareHost(
         ReaderMenuActionSquare(
             icon = action.icon,
             text = action.label,
+            mochiIconName = action.mochiIconName,
             selected = action.selected,
             hasMore = hasMore,
             onClick = if (action.id == "image_style" || action.id == "page_anim") {
@@ -647,10 +665,13 @@ private fun moreActionSpecs(
         onClick = {}),
     MoreActionSpec(
         "page_anim", stringResource(R.string.book_page_anim), Icons.Default.Animation,
-        onClick = {}),
+        onClick = {}, mochiIconName = "copy"),
     MoreActionSpec(
         "simulated_reading", stringResource(R.string.simulated_reading), Icons.Default.AutoStories,
         onClick = { onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.SimulatedReading)) }),
+    MoreActionSpec(
+        "ambience", stringResource(R.string.ambience), Icons.Default.GraphicEq,
+        onClick = { onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.Ambience)) }),
     MoreActionSpec(
         "get_progress", stringResource(R.string.get_book_progress), Icons.Default.Sync,
         applicable = state.inBookshelf && state.isReadingProgressSyncConfigured,
@@ -742,6 +763,7 @@ private fun PageAnimDropdown(
         R.string.page_anim_scroll to PageAnim.scrollPageAnim,
         R.string.page_anim_fade to PageAnim.fadePageAnim,
         R.string.page_anim_water_ripple to PageAnim.waterRipplePageAnim,
+        R.string.page_anim_sea_wave to PageAnim.seaWavePageAnim,
         R.string.page_anim_none to PageAnim.noAnim,
     )
     AppActionMenu(

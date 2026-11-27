@@ -57,9 +57,11 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.capsule.ContinuousCapsule
 import io.legado.app.ui.animation.DampedDragAnimation
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.text.AppText
+import ui.feice.mochi.basic.MochiSlider
 import kotlin.math.roundToInt
 import io.legado.app.ui.widget.components.reader.ReaderMenuSlider as BaseReaderMenuSlider
 
@@ -78,6 +80,24 @@ internal fun ReadMenuSlider(
     accessibilityLabel: String? = null,
     accessibilityValue: String? = null,
 ) {
+    val commitAction = onValueChangeFinished ?: onValueCommit?.let { commit -> { commit(value) } }
+
+    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+        MochiSlider(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier.semantics {
+                accessibilityLabel?.let { contentDescription = it }
+                accessibilityValue?.let { stateDescription = it }
+            },
+            enabled = enabled,
+            valueRange = valueRange,
+            steps = steps,
+            onValueChangeFinished = commitAction,
+        )
+        return
+    }
+
     if (glassThumbEnabled && backdrop != null) {
         ReadMenuLiquidSlider(
             value = value,
@@ -95,8 +115,6 @@ internal fun ReadMenuSlider(
         )
         return
     }
-
-    val commitAction = onValueChangeFinished ?: onValueCommit?.let { commit -> { commit(value) } }
 
     BaseReaderMenuSlider(
         value = value,
@@ -332,6 +350,11 @@ internal fun ToolButtonItem(
     labelColor: Color,
     onIntent: (ReadBookIntent) -> Unit,
     modifier: Modifier = Modifier,
+    capsuleMerged: Boolean = false,
+    /** 胶囊模式下左右独立按钮也压到 40dp，和中间胶囊同高。 */
+    compactSize: Boolean = false,
+    /** 底栏按钮尺寸倍率，1.0 为标准尺寸。 */
+    sizeScale: Float = 1f,
 ) {
     val badgeCount = when (button.id) {
         "replace_badge" -> state.effectiveReplaceCount
@@ -356,11 +379,16 @@ internal fun ToolButtonItem(
                     else -> button.onLongClick
                 },
                 contentDescription = button.description,
+                containerVisible = !capsuleMerged,
+                compact = capsuleMerged,
+                compactShell = compactSize,
+                sizeScale = sizeScale,
             ) { tint ->
                 ToolButtonContent(
                     button = button,
                     tint = tint,
                     badgeCount = badgeCount,
+                    sizeScale = sizeScale,
                 )
             }
             ReadMenuLongPressDropdown(
@@ -394,6 +422,7 @@ private fun ToolButtonContent(
     button: ToolButtonDef,
     tint: Color,
     badgeCount: Int,
+    sizeScale: Float,
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -403,7 +432,7 @@ private fun ToolButtonContent(
             AppIcon(
                 imageVector = button.icon,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size((20f * sizeScale).dp),
                 tint = tint,
             )
         } else {
@@ -412,7 +441,7 @@ private fun ToolButtonContent(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size((36f * sizeScale).dp)
                     .clip(CircleShape),
             )
         }

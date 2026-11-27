@@ -73,9 +73,11 @@ object ReaderBookmarkBadgeRenderer {
         return if (key == cachedKey) badge to cachedBitmap?.takeUnless(Bitmap::isRecycled) else null
     }
 
-    fun draw(canvas: Canvas, badge: ReaderBookmarkBadge, bitmap: Bitmap?) {
+    fun draw(canvas: Canvas, badge: ReaderBookmarkBadge, bitmap: Bitmap?, alpha: Float = 1f) {
         val checkpoint = canvas.save()
+        val previousAlpha = paint.alpha
         try {
+            paint.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt()
             canvas.translate(badge.leftPx, badge.topPx)
             canvas.clipRect(0f, 0f, badge.widthPx.toFloat(), badge.heightPx.toFloat())
             if (bitmap != null && !bitmap.isRecycled) {
@@ -88,9 +90,11 @@ object ReaderBookmarkBadgeRenderer {
             } else {
                 canvas.scale(badge.widthPx / 12f, badge.heightPx / 24f)
                 paint.color = 0xffffc107.toInt()
+                paint.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt()
                 canvas.drawPath(ribbon, paint)
             }
         } finally {
+            paint.alpha = previousAlpha
             canvas.restoreToCount(checkpoint)
         }
     }

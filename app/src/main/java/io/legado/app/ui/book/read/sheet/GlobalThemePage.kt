@@ -363,6 +363,7 @@ fun GlobalThemePage(
             R.string.page_anim_scroll to PageAnim.scrollPageAnim,
             R.string.page_anim_fade to PageAnim.fadePageAnim,
             R.string.page_anim_water_ripple to PageAnim.waterRipplePageAnim,
+            R.string.page_anim_sea_wave to PageAnim.seaWavePageAnim,
             R.string.page_anim_none to PageAnim.noAnim,
         )
         val pageAnimEntries = pageAnimOptions.map { stringResource(it.first) to it.second }

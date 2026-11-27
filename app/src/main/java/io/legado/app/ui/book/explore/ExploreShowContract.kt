@@ -17,6 +17,9 @@ data class ExploreShowUiState(
     val kinds: ImmutableList<ExploreKind> = persistentListOf(),
     val selectedKindTitle: String? = null,
     val layoutState: Int = 0,
+    /** 竖屏/横屏各自保存的网格列数；界面按当前方向取对应值，避免旋转后沿用旧方向的列数。 */
+    val portraitGridCount: Int = 3,
+    val landscapeGridCount: Int = 7,
     val gridCount: Int = 3,
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -28,6 +31,14 @@ data class ExploreShowUiState(
     val isResolvingBookshelfConflict: Boolean = false,
     val currentPage: Int = 1,
     val canJumpPage: Boolean = false,
+    /** 发现页自己的网格视觉设置，不再跟随书架。 */
+    val exploreGridStyle: Int = 0,
+    val exploreTitleSmallFont: Boolean = false,
+    val exploreTitleCenter: Boolean = true,
+    val exploreTitleMaxLines: Int = 2,
+    val exploreCoverShadow: Boolean = false,
+    val exploreCoverShadowStrength: Int = 40,
+    val exploreCoverCorner: Float = 4f,
 )
 
 @Stable
@@ -55,8 +66,21 @@ sealed interface ExploreShowIntent {
     data object Refresh : ExploreShowIntent
     data class SwitchKind(val kind: ExploreKind) : ExploreShowIntent
     data object ToggleLayout : ExploreShowIntent
-    data class SaveGridCount(val count: Int) : ExploreShowIntent
+    data class SetGridOrientation(val landscape: Boolean) : ExploreShowIntent
+    data class SaveGridCount(
+        val count: Int,
+        val landscape: Boolean,
+    ) : ExploreShowIntent
     data class ShowSheet(val sheet: ExploreShowSheet) : ExploreShowIntent
+    data class SaveGridVisual(
+        val gridStyle: Int? = null,
+        val titleSmallFont: Boolean? = null,
+        val titleCenter: Boolean? = null,
+        val titleMaxLines: Int? = null,
+        val coverShadow: Boolean? = null,
+        val coverShadowStrength: Int? = null,
+        val coverCorner: Float? = null,
+    ) : ExploreShowIntent
     data object DismissSheet : ExploreShowIntent
     data class OpenBook(val book: SearchBook, val sharedCoverKey: String?) : ExploreShowIntent
     data class AddToShelf(val book: SearchBook) : ExploreShowIntent

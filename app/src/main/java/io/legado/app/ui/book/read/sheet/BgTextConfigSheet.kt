@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,6 +53,7 @@ import io.legado.app.ui.widget.components.settingItem.TinySliderSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinySwitchSettingItem
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.utils.hexString
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun BgTextConfigSheet(
@@ -294,7 +294,7 @@ private fun ActionCard(
                 .fillMaxWidth()
                 .height(56.dp),
         ) {
-            Icon(
+            AppIcon(
                 imageVector = imageVector,
                 contentDescription = null,
                 tint = LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),

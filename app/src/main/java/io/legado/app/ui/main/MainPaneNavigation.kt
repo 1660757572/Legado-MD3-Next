@@ -104,8 +104,32 @@ internal class MainPaneEntryProviderScope(
         noinline content: @Composable MainEntryNavigation.(T) -> Unit,
     ) {
         val paneMetadata = when {
+            // 多栏不只服务「我的 → 设置」：书源管理、RSS 源管理、替换净化这类
+            // 「列表页 → 编辑页」的规则管理页面同样标成可并排，设置列表可以留在左栏。
+            T::class == MainRouteSettings::class -> ListDetailSceneStrategy.containerAndDetailPane()
             T::class == MainRouteHome::class -> ListDetailSceneStrategy.containerPane()
-            supportsMainPanes(T::class) -> ListDetailSceneStrategy.listAndDetailPane()
+            T::class == MainRouteBookSourceManage::class ||
+                T::class == MainRouteRssSourceManage::class ||
+                T::class == MainRouteReplaceRules::class ->
+                ListDetailSceneStrategy.listAndDetailPane()
+            T::class == MainRouteBookSourceEdit::class ||
+                T::class == MainRouteRssSourceEdit::class ||
+                T::class == MainRouteBookSourceDebug::class ||
+                T::class == MainRouteRssSourceDebug::class ||
+                T::class == MainRouteReplaceEdit::class ->
+                ListDetailSceneStrategy.detailPane()
+            // 「我的」里的这些一级入口本身没有列表-详情结构，但都应作为右栏并排，
+            // 而不是把整个窗口替换成单页。TXT 目录规则、字典规则、标签规则/管理、
+            // AI 对话、全部书签、关于页都属于这一类。
+            T::class == MainRouteTxtTocRule::class ||
+                T::class == MainRouteDictRule::class ||
+                T::class == MainRouteHighlightTagRule::class ||
+                T::class == MainRouteTagLibrary::class ||
+                T::class == MainRouteAiChat::class ||
+                T::class == MainRouteAllBookmark::class ||
+                T::class == MainRouteAbout::class ->
+                ListDetailSceneStrategy.detailPane()
+            T::class.isSettingsPaneRoute() -> ListDetailSceneStrategy.listAndDetailPane()
             else -> emptyMap()
         }
         scope.entry<T>(metadata = metadata + paneMetadata) { route ->
@@ -113,6 +137,9 @@ internal class MainPaneEntryProviderScope(
         }
     }
 }
+
+private fun KClass<*>.isSettingsPaneRoute(): Boolean =
+    simpleName?.startsWith("MainRouteSettings") == true
 
 internal fun mainPaneEntryProvider(
     backStack: MutableList<NavKey>,

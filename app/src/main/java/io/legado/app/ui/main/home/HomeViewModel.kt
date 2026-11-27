@@ -6,8 +6,10 @@ import io.legado.app.R
 import io.legado.app.data.entities.Book
 import io.legado.app.data.repository.BookGroupRepository
 import io.legado.app.data.repository.BookRepository
+import io.legado.app.data.repository.ReadRecordRepository
 import io.legado.app.domain.gateway.BackupSettingsGateway
 import io.legado.app.domain.gateway.PrivateContentGateway
+import io.legado.app.domain.model.DEFAULT_DAILY_READING_GOAL_MINUTES
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomeReadingBook
 import io.legado.app.domain.model.WebDavBackup
@@ -15,7 +17,13 @@ import io.legado.app.domain.model.isPrivateBook
 import io.legado.app.domain.usecase.BackupRestoreUseCase
 import io.legado.app.domain.usecase.HomeDashboardUseCase
 import io.legado.app.domain.usecase.WebDavBackupUseCase
+import io.legado.app.domain.usecase.readRecord.GetReadRecordOverviewUseCase
+import io.legado.app.domain.usecase.readRecord.ReadGoalStats
+import io.legado.app.ui.book.readRecord.ReadPeriod
+import io.legado.app.ui.book.readRecord.ReadingDayPart
 import io.legado.app.utils.isContentScheme
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -33,6 +41,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import java.time.LocalDate
 
 class HomeViewModel(
     private val homeDashboardUseCase: HomeDashboardUseCase,
@@ -42,6 +51,8 @@ class HomeViewModel(
     private val webDavBackupUseCase: WebDavBackupUseCase,
     private val backupRestoreUseCase: BackupRestoreUseCase,
     private val backupSettingsGateway: BackupSettingsGateway,
+    private val readRecordRepository: ReadRecordRepository,
+    private val getReadRecordOverviewUseCase: GetReadRecordOverviewUseCase,
 ) : ViewModel() {
 
     private val _backupState = MutableStateFlow(HomeBackupState())
@@ -52,13 +63,82 @@ class HomeViewModel(
     private var backupRefreshJob: Job? = null
     private val backupActionMutex = Mutex()
 
+    private data class HomeReadingStats(
+        val hourlyMillis: kotlinx.collections.immutable.ImmutableList<Long>,
+        val mostReadHour: Int?,
+        val mostReadDayPart: ReadingDayPart?,
+        val averageStartMinute: Int?,
+        val nightShare: Float,
+        val dailyReadCounts: ImmutableMap<LocalDate, Int>,
+        val dailyReadTimes: ImmutableMap<LocalDate, Long>,
+        val goalDays: Int,
+        val goalStreak: Int,
+        val finishedBooks: Int,
+    )
+
+    /**
+     * 首页「阅读时段 / 阅读热力图」直接复用阅读总览的日视图口径：
+     * 时段按 0-23 点汇总全部历史会话，热力图使用全部日期的每日阅读次数/时长。
+     * 这里不能只看当天：当天还没读或只读了很短时间时，阅读时段卡片会整块消失。
+     */
+    private val homeReadingStats = combine(
+        readRecordRepository.getAllRecordDetails(""),
+        readRecordRepository.getAllSessions(),
+        homeDashboardUseCase.observeDailyGoal(),
+        bookRepository.getAllBooks(),
+    ) { details, sessions, dailyGoalMinutes, books ->
+        val goalMillis = dailyGoalMinutes.coerceAtLeast(1) * 60_000L
+        val overview = getReadRecordOverviewUseCase(
+            period = ReadPeriod.DAY,
+            refDate = LocalDate.now(),
+            details = details,
+            latestRecords = emptyList(),
+            allBooks = books,
+            sessions = sessions,
+            dailyGoalMinutes = dailyGoalMinutes,
+        )
+        HomeReadingStats(
+            hourlyMillis = overview.hourlyMillis.toImmutableList(),
+            mostReadHour = overview.mostReadHour,
+            mostReadDayPart = overview.mostReadDayPart,
+            averageStartMinute = overview.averageStartMinute,
+            nightShare = overview.nightShare,
+            dailyReadCounts = overview.allReadCounts.toImmutableMap(),
+            dailyReadTimes = overview.allReadTimes.toImmutableMap(),
+            goalDays = ReadGoalStats.countGoalDays(overview.allReadTimes, goalMillis),
+            goalStreak = ReadGoalStats.longestStreak(overview.allReadTimes, goalMillis),
+            finishedBooks = books.count { it.isFinished() },
+        )
+    }
+
+    private fun Book.isFinished(): Boolean =
+        totalChapterNum > 0 &&
+            durChapterIndex >= totalChapterNum - 1 &&
+            (durChapterIndex > totalChapterNum - 1 || durChapterPos > 0)
+
     private val dashboardData = combine(
         homeDashboardUseCase.observe(),
         homeDashboardUseCase.observeSelectedSourceSetUrl(),
         homeDashboardUseCase.observeVisibleSections(),
-    ) { dashboard, selectedSourceUrl, visibleSections ->
-        Triple(dashboard, selectedSourceUrl, visibleSections)
+        homeReadingStats,
+        homeDashboardUseCase.observeLongPressEditEnabled(),
+    ) { dashboard, selectedSourceUrl, visibleSections, reading, longPressEditEnabled ->
+        HomeDashboardData(
+            dashboard,
+            selectedSourceUrl,
+            visibleSections,
+            reading,
+            longPressEditEnabled,
+        )
     }
+
+    private data class HomeDashboardData(
+        val dashboard: io.legado.app.domain.model.HomeDashboard,
+        val selectedSourceUrl: String?,
+        val visibleSections: List<HomeDashboardSection>,
+        val reading: HomeReadingStats,
+        val longPressEditEnabled: Boolean,
+    )
 
     /**
      * 私密判定与书架一致：单独标记的 url ∪ 所属私密分组。
@@ -95,28 +175,24 @@ class HomeViewModel(
     }
 
     /**
-     * 抽签结果按「书架可推荐内容的指纹」缓存：只有书单本身变了（增删、换封面、未读章节数变化）
-     * 才重新洗牌。阅读进度之类的其它 Book 字段更新也会让 Room 重新发射同一批书，如果每次都洗牌，
-     * 轮播会停在第一页却不停换内容（启用自动轮播时更明显）。
+     * 轮播推荐：从书架里随机抽几本，**只在进程内第一次拿到书架数据时**洗牌一次。
+     *
+     * 之前按签名（含未读章节数）重新洗牌，阅读进度一更新就会换内容；这里改成冷启动快照，
+     * App 运行期间无论书架流量怎么重新发射都保持同一组书。
      */
-    private var carouselSignature: String? = null
+    private var carouselSnapshotTaken = false
     private var carouselSnapshot: ImmutableList<HomeCarouselBookUi> = persistentListOf()
 
     private val carouselBooks = carouselCandidates
         .map { eligible ->
-            val signature = eligible.joinToString("|") { book ->
-                "${book.bookUrl}#${book.name}#${book.getDisplayCover()}#${book.getUnreadChapterNum()}"
-            }
-            if (signature == carouselSignature) {
-                carouselSnapshot
-            } else {
-                carouselSignature = signature
+            if (!carouselSnapshotTaken && eligible.isNotEmpty()) {
                 carouselSnapshot = eligible.shuffled()
                     .take(CAROUSEL_BOOK_LIMIT)
                     .map { it.toCarouselUi() }
                     .toImmutableList()
-                carouselSnapshot
+                carouselSnapshotTaken = true
             }
+            carouselSnapshot
         }
         .distinctUntilChanged()
 
@@ -146,17 +222,33 @@ class HomeViewModel(
         _activeSheet,
         carouselData,
     ) { dashboardData, backup, dialog, sheet, carousel ->
-        val (dashboard, selectedSourceUrl, visibleSections) = dashboardData
+        val (
+            dashboard,
+            selectedSourceUrl,
+            visibleSections,
+            reading,
+            longPressEditEnabled,
+        ) = dashboardData
         val carouselBooks = carousel.books
         HomeUiState(
             totalReadBooks = dashboard.totalReadBooks,
             totalReadTimeMillis = dashboard.totalReadTimeMillis,
             todayReadTimeMillis = dashboard.todayReadTimeMillis,
             dailyGoalMinutes = dashboard.dailyGoalMinutes,
+            hourlyMillis = reading.hourlyMillis,
+            mostReadHour = reading.mostReadHour,
+            mostReadDayPart = reading.mostReadDayPart,
+            averageStartMinute = reading.averageStartMinute,
+            nightShare = reading.nightShare,
+            dailyReadCounts = reading.dailyReadCounts,
+            dailyReadTimes = reading.dailyReadTimes,
+            goalDays = reading.goalDays,
+            goalStreak = reading.goalStreak,
+            finishedBooks = reading.finishedBooks,
             recentBook = dashboard.recentBooks.firstOrNull()?.toUi(),
             recentBooks = dashboard.recentBooks
                 .drop(1)
-                .take(6)
+                .take(10)
                 .map { it.toUi() }
                 .toImmutableList(),
             carouselBooks = carouselBooks,
@@ -166,6 +258,7 @@ class HomeViewModel(
             selectedSourceSetUrl = selectedSourceUrl,
             visibleSections = visibleSections.toImmutableList(),
             homepageModulesEnabled = carousel.modulesEnabled,
+            dashboardLongPressEditEnabled = longPressEditEnabled,
             latestBackup = backup.latest?.toUi(),
             isBackupLoading = backup.isLoading,
             isBackupLoadError = backup.isLoadError,
@@ -226,6 +319,11 @@ class HomeViewModel(
             is HomeIntent.SetRecentProgressStyle -> {
                 viewModelScope.launch {
                     homeDashboardUseCase.updateRecentProgressStyle(intent.style)
+                }
+            }
+            is HomeIntent.SetDashboardLongPressEditEnabled -> {
+                viewModelScope.launch {
+                    homeDashboardUseCase.updateLongPressEditEnabled(intent.enabled)
                 }
             }
             HomeIntent.ReadingGoalClick -> {

@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AdaptiveSwitch
@@ -23,6 +25,7 @@ fun SwitchSettingItem(
     checked: Boolean,
     imageVector: ImageVector? = null,
     color: Color? = null,
+    cornerRadius: Dp = 4.dp,
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -46,6 +49,7 @@ fun SwitchSettingItem(
                 description = description,
                 imageVector = imageVector,
                 color = color,
+                cornerRadius = cornerRadius,
                 enabled = enabled,
                 semanticRole = Role.Switch,
                 semanticToggleState = checked,

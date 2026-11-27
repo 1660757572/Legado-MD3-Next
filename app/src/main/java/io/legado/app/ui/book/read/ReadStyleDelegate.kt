@@ -602,6 +602,12 @@ class ReadStyleDelegate(
                         eyeProtection = EyeProtectionUiState(
                             enabled = settings.eyeProtectionEnabled,
                             intensity = settings.colorTemperature,
+                            softTintEnabled = settings.eyeProtectionSoftTintEnabled,
+                            softTint = settings.eyeProtectionSoftTint,
+                            paperEnabled = settings.eyeProtectionPaperEnabled,
+                            paperStrength = settings.eyeProtectionPaperStrength,
+                            transparencyEnabled = settings.eyeProtectionTransparencyEnabled,
+                            transparency = settings.eyeProtectionTransparency,
                             autoNight = settings.eyeProtectionAutoNight,
                             schedule = settings.eyeProtectionSchedule,
                             startTime = settings.eyeProtectionStartTime,

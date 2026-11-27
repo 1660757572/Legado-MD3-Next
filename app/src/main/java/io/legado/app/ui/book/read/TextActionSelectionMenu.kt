@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Bookmark
@@ -78,7 +79,10 @@ import coil3.compose.AsyncImage
 import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ProvideAppDensity
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.widget.components.icon.AppIcon
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 import io.legado.app.ui.widget.components.text.AppText
 import kotlin.math.roundToInt
 
@@ -436,7 +440,19 @@ private fun QuickMenuItem(
         verticalArrangement = Arrangement.Center,
     ) {
         val builtInIcon = if (showIcon) item.builtInIcon() else null
-        if (builtInIcon != null) {
+        if (showIcon && item.id == R.id.menu_ai_chat &&
+            LegadoTheme.composeEngine == ComposeEngine.Mochi
+        ) {
+            MochiIonicon(
+                name = "chatbubble",
+                contentDescription = item.title,
+                tint = LegadoTheme.colorScheme.onSurface,
+                size = 16.dp,
+                style = MochiIconStyle.Filled,
+                optical = false,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        } else if (builtInIcon != null) {
             AppIcon(
                 imageVector = builtInIcon,
                 contentDescription = item.title,
@@ -555,7 +571,19 @@ private fun MoreMenuItem(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val builtInIcon = if (showIcon) item.builtInIcon() else null
-        if (builtInIcon != null) {
+        if (showIcon && item.id == R.id.menu_ai_chat &&
+            LegadoTheme.composeEngine == ComposeEngine.Mochi
+        ) {
+            MochiIonicon(
+                name = "chatbubble",
+                contentDescription = item.title,
+                tint = LegadoTheme.colorScheme.onSurface,
+                size = 20.dp,
+                style = MochiIconStyle.Filled,
+                optical = false,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        } else if (builtInIcon != null) {
             AppIcon(
                 imageVector = builtInIcon,
                 contentDescription = item.title,
@@ -580,6 +608,7 @@ private fun MoreMenuItem(
 }
 
 private fun ActionMenuItem.builtInIcon(): ImageVector? = when (id) {
+    R.id.menu_ai_chat -> Icons.Default.Email
     R.id.menu_copy -> Icons.Outlined.ContentCopy
     R.id.menu_share_str -> Icons.Outlined.Share
     R.id.menu_browser -> Icons.Outlined.Language

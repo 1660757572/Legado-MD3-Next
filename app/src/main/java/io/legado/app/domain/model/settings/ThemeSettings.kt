@@ -71,6 +71,8 @@ data class ThemeSettings(
     val bookInfoInputColor: Int = 0,
     val backgroundImageLight: String? = null,
     val backgroundImageDark: String? = null,
+    /** 侧栏按当前背景图取色，形成半透明沉浸底色；关闭时沿用主题 surface。 */
+    val navRailTintFromBackground: Boolean = false,
     val backgroundImageBlurring: Int = 0,
     val backgroundImageDarkBlurring: Int = 0,
     val largeContainerBackgroundImageLight: String? = null,
@@ -85,7 +87,14 @@ data class ThemeSettings(
     val itemDividerLength: Float = 80f,
     val itemDividerColor: Int = 0,
     val eyeProtectionEnabled: Boolean = false,
+    /** 0=最冷，50=中性，100=最暖；中性原点用于色温滑杆。 */
     val colorTemperature: Int = 50,
+    val eyeProtectionSoftTintEnabled: Boolean = false,
+    val eyeProtectionSoftTint: Int = 30,
+    val eyeProtectionPaperEnabled: Boolean = false,
+    val eyeProtectionPaperStrength: Int = 30,
+    val eyeProtectionTransparencyEnabled: Boolean = false,
+    val eyeProtectionTransparency: Int = 18,
     val eyeProtectionAutoNight: Boolean = false,
     val eyeProtectionSchedule: Boolean = false,
     val eyeProtectionStartTime: String = "22:00",

@@ -121,6 +121,8 @@ private fun buildMainUiState(
             MainDestination.Home -> appShell.showHome
             MainDestination.Explore -> appShell.showDiscovery
             MainDestination.Rss -> appShell.showRss
+            MainDestination.Statistics -> appShell.showStatistics
+            MainDestination.Achievement -> appShell.showAchievement
             else -> true
         }
     }
@@ -142,6 +144,7 @@ private fun buildMainUiState(
             }
         },
         useFloatingBottomBarLiquidGlass = appShell.useFloatingBottomBarLiquidGlass,
+        mochiNavCollapseOnScroll = appShell.mochiNavCollapseOnScroll,
         pagerSwipeEnabled = appShell.pagerSwipeEnabled,
         labelVisibilityMode = appShell.labelVisibilityMode,
         navExtended = appShell.navExtended,

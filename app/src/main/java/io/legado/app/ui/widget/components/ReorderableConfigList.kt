@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -42,6 +41,7 @@ import io.legado.app.ui.widget.components.button.series.SmallOutlinedButton
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.button.series.SmallTonalButton
 import io.legado.app.ui.widget.components.card.NormalCard
+import io.legado.app.ui.widget.components.icon.AppIcon
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -165,7 +165,7 @@ fun ConfigListEntryRow(
                     )
                 } else {
                     entry.icon?.let { icon ->
-                        Icon(
+                        AppIcon(
                             imageVector = icon,
                             contentDescription = entry.label,
                             tint = LegadoTheme.colorScheme.onSurface.copy(alpha = alpha),
@@ -240,7 +240,7 @@ fun ConfigListEntryRow(
             modifier = dragHandleModifier.size(32.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
+            AppIcon(
                 Icons.Default.Menu,
                 contentDescription = null,
                 modifier = Modifier.size(24.dp),

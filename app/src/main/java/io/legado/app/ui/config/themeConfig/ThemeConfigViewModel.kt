@@ -139,6 +139,10 @@ class ThemeConfigViewModel(
             is ThemeConfigIntent.SetUseFloatingBottomBarLiquidGlass -> updateAppShell {
                 it.copy(useFloatingBottomBarLiquidGlass = intent.enabled)
             }
+            is ThemeConfigIntent.SetMochiNavCollapseOnScroll -> updateAppShell(
+                transform = { it.copy(mochiNavCollapseOnScroll = intent.enabled) },
+                effect = ThemeConfigEffect.NotifyMain,
+            )
             is ThemeConfigIntent.SetPagerSwipeEnabled -> updateAppShell(
                 transform = { it.copy(pagerSwipeEnabled = intent.enabled) },
                 effect = ThemeConfigEffect.NotifyMain,
@@ -333,6 +337,12 @@ class ThemeConfigViewModel(
                     showRss = intent.visible,
                     defaultHomePage = current.fallbackHomePage(intent),
                 )
+            }
+            MainDestination.Statistics.route -> { current ->
+                current.copy(showStatistics = intent.visible)
+            }
+            MainDestination.Achievement.route -> { current ->
+                current.copy(showAchievement = intent.visible)
             }
             else -> return
         }

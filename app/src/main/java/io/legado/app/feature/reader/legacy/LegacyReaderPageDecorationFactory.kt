@@ -159,12 +159,19 @@ object LegacyReaderPageDecorationFactory : KoinComponent {
                 hasBookmark = hasBookmark,
                 isScroll = ReadBook.pageAnim() == 3,
                 pageWidthPx = page.widthPx,
+                pageHeightPx = page.heightPx,
                 // page.contentTopPx = body top padding + contentPaddingTop + header height;
                 // subtracting the body top padding yields the header bottom edge (viewport top when header is off).
                 headerBottomPx = page.contentTopPx - ReadBookConfig.paddingTop.dpToPx(),
                 contentRightPaddingPx = ReadBookConfig.paddingRight.dpToPx(),
+                contentBottomPaddingPx = ReadBookConfig.paddingBottom.dpToPx(),
                 density = appCtx.resources.displayMetrics.density,
                 sizeDp = settings.bookmarkBadgeSize,
+                corner = settings.bookmarkBadgeCorner,
+                offsetTopDp = settings.bookmarkBadgeOffsetTop,
+                offsetBottomDp = settings.bookmarkBadgeOffsetBottom,
+                offsetLeftDp = settings.bookmarkBadgeOffsetLeft,
+                offsetRightDp = settings.bookmarkBadgeOffsetRight,
                 imageSource = settings.bookmarkBadgeImage,
                 imageVersion = settings.bookmarkBadgeImage.takeIf { hasBookmark && it.isNotBlank() }
                     ?.let { File(it).let { file -> "${file.lastModified()}:${file.length()}" } }.orEmpty(),

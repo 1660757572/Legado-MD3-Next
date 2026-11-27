@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -100,6 +99,12 @@ import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.card.GlassCard
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.hazeSource
+import io.legado.app.ui.theme.hazeStyle.HazeLegado
 import io.legado.app.ui.widget.components.card.NormalCard
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.text.AppText
@@ -112,6 +117,7 @@ import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.MochiTextFieldDefaults
+import ui.feice.mochi.effect.hdr.MochiEdgeGlow
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.navigation.MochiSidebarHeader
@@ -129,6 +135,7 @@ import java.util.concurrent.TimeUnit
 @Composable
 fun AiChatRouteScreen(
     readingContext: AiReadingContext? = null,
+    initialDraft: String? = null,
     onBackClick: () -> Unit,
     onOpenBookInfo: (AiChatBookResultUi) -> Unit,
     viewModel: AiChatViewModel = koinViewModel()
@@ -141,7 +148,8 @@ fun AiChatRouteScreen(
         effects = viewModel.effects,
         onIntent = viewModel::onIntent,
         onBackClick = onBackClick,
-        onOpenBookInfo = onOpenBookInfo
+        onOpenBookInfo = onOpenBookInfo,
+        initialDraft = initialDraft,
     )
 }
 
@@ -152,7 +160,8 @@ fun AiChatScreen(
     effects: Flow<AiChatEffect>,
     onIntent: (AiChatIntent) -> Unit,
     onBackClick: () -> Unit,
-    onOpenBookInfo: (AiChatBookResultUi) -> Unit
+    onOpenBookInfo: (AiChatBookResultUi) -> Unit,
+    initialDraft: String? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -160,8 +169,13 @@ fun AiChatScreen(
     val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
-    var draft by rememberSaveable { mutableStateOf("") }
+    var draft by rememberSaveable { mutableStateOf(initialDraft.orEmpty()) }
     val listState = rememberLazyListState()
+    // 顶栏渐进模糊：正文作为 haze source，顶部遮罩按竖向渐变逐渐透明。
+    val chatHazeState = remember { HazeState() }
+    val topHazeStyle = HazeLegado.ultraThinPlus(
+        containerColor = LegadoTheme.colorScheme.surface,
+    )
     val density = LocalDensity.current
     var topOverlayHeightPx by remember { mutableIntStateOf(0) }
     var bottomOverlayHeightPx by remember { mutableIntStateOf(0) }
@@ -329,7 +343,9 @@ fun AiChatScreen(
                 // Message list
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .hazeSource(chatHazeState),
                     contentPadding = PaddingValues(
                         start = 8.dp,
                         top = topContentPadding + 8.dp,
@@ -530,6 +546,17 @@ fun AiChatScreen(
                     Spacer(
                         modifier = Modifier
                             .matchParentSize()
+                            .hazeBlur(
+                                input = HazeInput.Sources(chatHazeState),
+                                style = topHazeStyle.then {
+                                    progressive(
+                                        HazeProgressive.verticalGradient(
+                                            startIntensity = 1f,
+                                            endIntensity = 0f,
+                                        )
+                                    )
+                                },
+                            )
                             .background(
                                 Brush.verticalGradient(
                                     colorStops = arrayOf(
@@ -646,6 +673,15 @@ fun AiChatScreen(
                     }
                     }
                 }
+
+                // AI 正在思考/生成时，屏幕边缘走一圈 Mochi 流光。
+                MochiEdgeGlow(
+                    active = state.isSending,
+                    modifier = Modifier.fillMaxSize(),
+                    width = 18.dp,
+                    line = 2.5.dp,
+                    intensity = 0.8f,
+                )
             }
         }
     }
@@ -1003,7 +1039,7 @@ private fun ReadingContextBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
+            AppIcon(
                 imageVector = Icons.AutoMirrored.Filled.MenuBook,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
@@ -1021,7 +1057,7 @@ private fun ReadingContextBar(
                 onClick = onClear,
                 modifier = Modifier.size(24.dp)
             ) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.Close,
                     contentDescription = stringResource(R.string.cancel),
                     modifier = Modifier.size(14.dp),

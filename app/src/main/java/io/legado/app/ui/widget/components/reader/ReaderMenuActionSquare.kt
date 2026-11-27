@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,15 +27,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.text.AppText
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 
 @Composable
 fun ReaderMenuActionSquare(
     icon: ImageVector,
     text: String,
     modifier: Modifier = Modifier,
+    mochiIconName: String? = null,
     selected: Boolean = false,
     hasMore: Boolean = false,
     onClick: () -> Unit,
@@ -62,7 +65,17 @@ fun ReaderMenuActionSquare(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            AppIcon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            if (mochiIconName != null && LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                MochiIonicon(
+                    name = mochiIconName,
+                    contentDescription = null,
+                    size = 20.dp,
+                    style = MochiIconStyle.Filled,
+                    optical = false,
+                )
+            } else {
+                AppIcon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
             Spacer(Modifier.height(if (hasMore) 6.dp else 8.dp))
             AppText(
                 text = text,
@@ -79,7 +92,7 @@ fun ReaderMenuActionSquare(
                 modifier = Modifier.fillMaxWidth().height(16.dp).clickable(enabled = enabled, role = Role.Button, onClick = onMoreClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.ExpandMore,
                     contentDescription = stringResource(R.string.more_actions),
                     modifier = Modifier.size(12.dp),

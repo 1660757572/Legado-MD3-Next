@@ -12,6 +12,8 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -106,6 +108,33 @@ internal class ListDetailSceneStrategy(
             if (isTopRegion) topPairKey = null
             return null
         }
+        // 三级页面：一级列表 / 二级设置页 / 三级设置子页。只有三栏宽度足够时
+        // 才升成三栏；否则继续走下面的两栏逻辑，最后一页仍作为右栏。
+        val triple = listDetailTripleEntries(entries)
+        if (triple != null) {
+            val adaptiveEnvironment = environment()
+            val tripleLayout = adaptiveEnvironment?.paneLayout(
+                triple.first.metadata[ContainerPaneKey] != null,
+                paneCount = 3,
+            )
+            if (tripleLayout?.thirdBounds != null) {
+                if (isTopRegion) topPairKey = null
+                return ListDetailScene(
+                    listEntry = triple.first,
+                    detailEntry = triple.second,
+                    thirdEntry = triple.third,
+                    previousEntries = entries.dropLast(1),
+                    expansion = expansions.state(
+                        key = triple.first.contentKey to triple.third.contentKey,
+                        initialValue = 1f,
+                    ),
+                    arrival = PaneArrival.Replace,
+                    isEntryRetained = isEntryRetained,
+                    layout = tripleLayout,
+                    canCollapse = canCollapse,
+                )
+            }
+        }
         val pair = listDetailEntries(entries)
         if (pair == null) {
             if (isTopRegion) topPairKey = null
@@ -172,6 +201,17 @@ internal class ListDetailSceneStrategy(
                 put(ListPaneKey, Unit)
                 put(ContainerPaneKey, Unit)
             }
+
+        /**
+         * 既能当首页打开后的右栏，也能在自身内部继续下钻的容器页（设置）。
+         * 「我的」→ 设置需要容器当详情；设置 → 二级页又需要容器当左栏。
+         */
+        internal fun containerAndDetailPane(): Map<String, Any> =
+            metadata {
+                put(ListPaneKey, Unit)
+                put(DetailPaneKey, Unit)
+                put(ContainerPaneKey, Unit)
+            }
     }
 }
 
@@ -179,8 +219,8 @@ internal class ListDetailSceneStrategy(
  * 找出可以双栏并排的相邻目的地：栈顶是候选详情、紧邻其下是候选列表。
  *
  * 识别靠 [ListDetailSceneStrategy.listPane] / [ListDetailSceneStrategy.detailPane] 这两个
- * entry metadata 标记，而不是 `contentKey` 的类型判断：`contentKey` 的默认实现是
- * `Pair(key.toString(), key::class)`（`NavEntryKt.defaultContentKey`），拿不到原始目的地对象。
+ * entry metadata 标记，而不是 `contentKey` 的类型判断：Navigation3 1.2 的默认实现是
+ * `"$key:${key::class}"` 字符串，不是可反解路由类名的 Pair。
  *
  * 只有标记过的这两个目的地相邻才升成双栏，其余组合返回 null，让下一个策略保持单栏全屏。
  */
@@ -190,11 +230,43 @@ internal fun listDetailEntries(
     if (entries.size < 2) return null
     val detail = entries[entries.size - 1]
     val list = entries[entries.size - 2]
+    // 适用面只由 entry metadata 决定：设置容器/首页有 ListPane，设置层级页面有 DetailPane。
+    // 不能再用 contentKey 反解路由类名——Navigation3 1.2 的默认 contentKey 是
+    // "$key:${key::class}" 字符串，不是 Pair，按 Pair 强转会永远拿到 null，双栏因此从不触发。
     return if (
         list.metadata[ListDetailSceneStrategy.ListPaneKey] != null &&
         detail.metadata[ListDetailSceneStrategy.DetailPaneKey] != null
     ) {
         list to detail
+    } else {
+        null
+    }
+}
+
+internal data class ListDetailTriple(
+    val first: NavEntry<NavKey>,
+    val second: NavEntry<NavKey>,
+    val third: NavEntry<NavKey>,
+)
+
+/**
+ * 找出可以三栏并排的三级栈：一级列表、二级页（同时具备列表与详情标记）、三级详情。
+ * 例如「我的 / 设置 / 外观设置」。
+ */
+internal fun listDetailTripleEntries(
+    entries: List<NavEntry<NavKey>>,
+): ListDetailTriple? {
+    if (entries.size < 3) return null
+    val third = entries[entries.size - 1]
+    val second = entries[entries.size - 2]
+    val first = entries[entries.size - 3]
+    return if (
+        first.metadata[ListDetailSceneStrategy.ListPaneKey] != null &&
+        second.metadata[ListDetailSceneStrategy.ListPaneKey] != null &&
+        second.metadata[ListDetailSceneStrategy.DetailPaneKey] != null &&
+        third.metadata[ListDetailSceneStrategy.DetailPaneKey] != null
+    ) {
+        ListDetailTriple(first, second, third)
     } else {
         null
     }
@@ -248,6 +320,8 @@ internal fun paneArrival(
 internal data class ListDetailScene(
     private val listEntry: NavEntry<NavKey>,
     private val detailEntry: NavEntry<NavKey>,
+    /** 三级页面：列表 / 二级 / 三级；为空时就是普通两栏。 */
+    private val thirdEntry: NavEntry<NavKey>? = null,
     override val previousEntries: List<NavEntry<NavKey>>,
     private val expansion: Animatable<Float, AnimationVector1D>,
     /** 到达方式；对导航测试可见，动画本身只读它。 */
@@ -264,7 +338,7 @@ internal data class ListDetailScene(
      * 两个目的地都由本场景消费：NavDisplay 据此给它们各自的条目生命周期与 ViewModelStore，
      * 因此列表和详情的 ViewModel 互不干扰（详情仍使用 `"BookInfo:<bookUrl>"` 那份 key）。
      */
-    override val entries: List<NavEntry<NavKey>> = listOf(listEntry, detailEntry)
+    override val entries: List<NavEntry<NavKey>> = listOfNotNull(listEntry, detailEntry, thirdEntry)
 
     // Ordinary single-page overrides (e.g. book info) cannot animate both panes across a hinge.
     override val metadata: Map<String, Any> = PaneSceneMetadata
@@ -279,7 +353,7 @@ internal data class ListDetailScene(
                     expansion.snapTo(0f)
                     expansion.animateTo(
                         1f,
-                        tween(NAV_SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
+                        tween(PANE_SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
                     )
                 }
 
@@ -288,7 +362,7 @@ internal data class ListDetailScene(
                 // 返回时收回：右栏滑出、左栏重新占满，下层已恢复成单栏的同一页面。
                 else -> expansion.animateTo(
                     0f,
-                    tween(NAV_SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
+                    tween(PANE_SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
                 )
             }
         }
@@ -307,16 +381,24 @@ internal data class ListDetailScene(
                 Rect(totalWidth.value - detailWidth.value, 0f, totalWidth.value, maxHeight.value),
                 usesHinge = false,
             )
-            val contentWidth =
-                layout?.let { it.detailBounds.right - it.listBounds.left } ?: totalWidth.value
+            // 左栏只占自己的窗格宽度。之前用 detailBounds.right - listBounds.left 把整块
+            // 主内容区宽度都给了左栏，右栏出现后左栏背景和列表就被右栏从中间裁断。
+            val contentWidth = paneLayout.listBounds.width
             val visibleProgress = if (paneLayout.usesHinge) 1f else progress
             Box(
                 modifier = Modifier
                     .absoluteOffset(paneLayout.listBounds.left.dp, paneLayout.listBounds.top.dp)
-                    .width((contentWidth + (paneLayout.listBounds.width - contentWidth) * visibleProgress).dp)
+                    // 宽度固定为最终窗格宽度：不再每帧 lerp 宽度，避免整页文字反复重排导致掉帧。
+                    // 展开过程只让右栏平移进来，左栏一开始就按最终宽度排版。
+                    .width(contentWidth.dp)
                     .height(paneLayout.listBounds.height.dp)
                     .clipToBounds()
-                    .consumeWindowInsets(mainAdaptiveInsets)
+                    // 折叠屏仍是安全区绝对坐标，需继续消费 inset；普通双栏已改成主内容区坐标，
+                    // 让各页面自己处理状态栏/导航栏。
+                    .then(
+                        if (paneLayout.usesHinge) Modifier.consumeWindowInsets(mainAdaptiveInsets)
+                        else Modifier
+                    )
             ) {
                 // 换左栏内容（下钻时上一级挪到左边）用一次淡入淡出过渡，而不是整屏重播展开。
                 AnimatedContent(
@@ -333,7 +415,10 @@ internal data class ListDetailScene(
                     .width(paneLayout.detailBounds.width.dp)
                     .height(paneLayout.detailBounds.height.dp)
                     .clipToBounds()
-                    .consumeWindowInsets(mainAdaptiveInsets)
+                    .then(
+                        if (paneLayout.usesHinge) Modifier.consumeWindowInsets(mainAdaptiveInsets)
+                        else Modifier
+                    )
                     .graphicsLayer { translationX = size.width * (1f - visibleProgress) }
             ) {
                 AnimatedContent(
@@ -343,25 +428,55 @@ internal data class ListDetailScene(
                     label = "detailPaneContent",
                 ) { entry -> entry.Content() }
             }
+            val extraEntry = thirdEntry
+            val thirdBounds = paneLayout.thirdBounds
+            if (extraEntry != null && thirdBounds != null) {
+                Box(
+                    modifier = Modifier
+                        .absoluteOffset(thirdBounds.left.dp, thirdBounds.top.dp)
+                        .width(thirdBounds.width.dp)
+                        .height(thirdBounds.height.dp)
+                        .clipToBounds()
+                ) {
+                    AnimatedContent(
+                        targetState = extraEntry,
+                        contentKey = { it.contentKey },
+                        transitionSpec = { PaneContentTransition },
+                        label = "thirdPaneContent",
+                    ) { entry -> entry.Content() }
+                }
+            }
         }
     }
 }
 
-/** 窗格内容互换时的过渡：只做淡入淡出，几何形态由展开进度单独负责。 */
+/** 窗格内容互换时的过渡：轻微横向滑入 + 淡入淡出，避免切页看起来是硬跳。 */
 private val PaneContentTransition =
-    fadeIn(tween(NAV_FADE_DURATION_MILLIS, easing = LinearOutSlowInEasing)) togetherWith
-            fadeOut(tween(NAV_FADE_DURATION_MILLIS, easing = LinearOutSlowInEasing))
+    (
+        fadeIn(tween(PANE_FADE_DURATION_MILLIS, delayMillis = 30, easing = LinearOutSlowInEasing)) +
+            slideInHorizontally(
+                animationSpec = tween(PANE_SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
+            ) { width -> width / 10 }
+        ) togetherWith (
+        fadeOut(tween(PANE_FADE_DURATION_MILLIS, easing = LinearOutSlowInEasing)) +
+            slideOutHorizontally(
+                animationSpec = tween(PANE_FADE_DURATION_MILLIS, easing = LinearOutSlowInEasing),
+            ) { width -> -width / 12 }
+        )
+
+private const val PANE_SLIDE_DURATION_MILLIS = 240
+private const val PANE_FADE_DURATION_MILLIS = 180
 
 private val PaneSceneMetadata = metadata {
     put(NavDisplay.TransitionKey) { EnterTransition.None togetherWith ExitTransition.None }
     put(NavDisplay.PopTransitionKey) {
         if (targetState is ListDetailScene || (initialState as? ListDetailScene)?.layout?.usesHinge == true) {
             EnterTransition.None togetherWith ExitTransition.None
-        } else EnterTransition.None togetherWith fadeOut(tween(NAV_SLIDE_DURATION_MILLIS))
+        } else EnterTransition.None togetherWith fadeOut(tween(PANE_SLIDE_DURATION_MILLIS))
     }
     put(NavDisplay.PredictivePopTransitionKey) { _ ->
         // Fade in place instead of moving or scaling content into the excluded hinge region.
-        EnterTransition.None togetherWith fadeOut(tween(NAV_SLIDE_DURATION_MILLIS))
+        EnterTransition.None togetherWith fadeOut(tween(PANE_SLIDE_DURATION_MILLIS))
     }
 }
 

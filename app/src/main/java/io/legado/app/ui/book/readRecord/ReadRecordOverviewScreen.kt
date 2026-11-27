@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.readRecord
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
@@ -25,6 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowLeft
@@ -33,7 +37,6 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -54,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
@@ -86,12 +91,14 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReadRecordOverviewRouteScreen(
     viewModel: ReadRecordOverviewViewModel = koinViewModel(),
     onBackClick: () -> Unit,
+    showBackButton: Boolean = true,
     onBookClick: (String, String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -100,6 +107,7 @@ fun ReadRecordOverviewRouteScreen(
         onIntent = viewModel::onIntent,
         loadBookCover = viewModel::getBookCover,
         onBackClick = onBackClick,
+        showBackButton = showBackButton,
         onBookClick = onBookClick,
     )
 }
@@ -111,10 +119,14 @@ fun ReadRecordOverviewScreen(
     onIntent: (ReadRecordOverviewIntent) -> Unit,
     loadBookCover: suspend (String, String) -> String?,
     onBackClick: () -> Unit,
+    showBackButton: Boolean = true,
     onBookClick: (String, String) -> Unit,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     val listState = rememberLazyListState()
+    val gridState = rememberLazyStaggeredGridState()
 
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -122,9 +134,9 @@ fun ReadRecordOverviewScreen(
             GlassMediumFlexibleTopAppBar(
                 title = stringResource(R.string.read_record_overview),
                 scrollBehavior = scrollBehavior,
-                isContentScrolled = listState.canScrollBackward,
+                isContentScrolled = !isLandscape && listState.canScrollBackward,
                 navigationIcon = {
-                    TopBarNavigationButton(onClick = onBackClick)
+                    if (showBackButton) TopBarNavigationButton(onClick = onBackClick)
                 },
                 // 周期/日期切换必须留在顶栏槽位：Miuix 的 AppScaffold 把 `LocalMiuixBarBackdrop`
                 // 提供给整棵树，正文所在的 Box 就是这份 layer backdrop 的录制源。`AppTabRow`
@@ -151,137 +163,69 @@ fun ReadRecordOverviewScreen(
             contentAlpha.snapTo(0f)
             contentAlpha.animateTo(1f, animationSpec = tween(durationMillis = 560))
         }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = contentAlpha.value },
-            contentPadding = adaptiveContentPaddingOnlyVertical(
-                top = padding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding() + 16.dp
-            )
-        ) {
+        val cards = buildList {
             if (state.period == ReadPeriod.DAY) {
-                if (state.hasTimeOfDayData) {
-                    item {
-                        ReadingTimeOfDayCard(
-                            hourlyMillis = state.hourlyMillis,
-                            mostReadHour = state.mostReadHour,
-                            mostReadDayPart = state.mostReadDayPart,
-                            averageStartMinute = state.averageStartMinute,
-                            nightShare = state.nightShare,
-                        )
-                    }
-                }
+                if (state.hasTimeOfDayData) add(OverviewCardType.TimeOfDay)
             } else if (state.dailyTimeData.isNotEmpty()) {
-                item {
-                    ReadingTimeBarChartCard(data = state.dailyTimeData, period = state.period)
-                }
+                add(OverviewCardType.DailyBarChart)
             }
-
             if (state.period != ReadPeriod.DAY && state.hasTimeOfDayData) {
-                item {
-                    ReadingTimeOfDayCard(
-                        hourlyMillis = state.hourlyMillis,
-                        mostReadHour = state.mostReadHour,
-                        mostReadDayPart = state.mostReadDayPart,
-                        averageStartMinute = state.averageStartMinute,
-                        nightShare = state.nightShare,
+                add(OverviewCardType.TimeOfDay)
+            }
+            add(OverviewCardType.Stats)
+            if (state.hasTimeOfDayData) add(OverviewCardType.PeriodShare)
+            add(OverviewCardType.Heatmap)
+            if (state.topBooks.isNotEmpty()) add(OverviewCardType.TopBooks)
+            if (state.categoryRankings.isNotEmpty()) add(OverviewCardType.CategoryRanking)
+            add(OverviewCardType.Calendar)
+        }
+
+        if (isLandscape) {
+            // 横屏总览改双列瀑布流：各卡片高度天然不齐，固定网格会在短卡下方留大片空白。
+            // 卡片自身在双列里不再保留整页边距，改由网格统一给 16dp 外边距 + 8dp 列间距，
+            // 否则两侧 12/16dp 内边距会把中间缝扩大到 30dp 以上。
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
+                state = gridState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+                    .graphicsLayer { alpha = contentAlpha.value },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = adaptiveContentPaddingOnlyVertical(
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + 16.dp
+                )
+            ) {
+                items(cards.size, key = { cards[it].name }) { index ->
+                    OverviewCardContent(
+                        type = cards[index],
+                        state = state,
+                        loadBookCover = loadBookCover,
+                        onBookClick = onBookClick,
+                        horizontalPadding = 0.dp,
                     )
                 }
             }
-
-            item {
-                val readingTimeText = formatReadDurationInHours(state.totalTime)
-                val stats = buildList {
-                    add(
-                        StatItem(
-                            label = stringResource(R.string.reading_time),
-                            value = readingTimeText,
-                            fullWidth = true,
-                        )
-                    )
-                    if (state.period != ReadPeriod.DAY) {
-                        add(
-                            StatItem(
-                                label = stringResource(R.string.single_day_longest),
-                                value = state.maxSingleDayTime.takeIf { it > 0L }
-                                    ?.let { formatReadDurationInHours(it) }
-                                    ?: "—",
-                                fullWidth = true,
-                            )
-                        )
-                    }
-                    add(
-                        StatItem(
-                            stringResource(R.string.reading_days),
-                            stringResource(R.string.days_format, state.readingDays),
-                        )
-                    )
-                    if (state.period == ReadPeriod.DAY) {
-                        add(
-                            StatItem(
-                                stringResource(R.string.longest_reading_session),
-                                formatSessionRange(
-                                    startMillis = state.longestSessionStart,
-                                    endMillis = state.longestSessionEnd,
-                                ),
-                            )
-                        )
-                    }
-                    add(StatItem(stringResource(R.string.total_read_books), stringResource(R.string.books_format, state.totalBooks)))
-                    add(StatItem(stringResource(R.string.finished_books), stringResource(R.string.books_format, state.finishedBooks)))
-                    add(
-                        StatItem(
-                            stringResource(R.string.reading_books),
-                            stringResource(R.string.books_format, state.readingBooks)
-                        )
-                    )
-                    if (state.period != ReadPeriod.DAY) {
-                        add(
-                            StatItem(
-                                stringResource(R.string.goal_days),
-                                stringResource(R.string.days_format, state.goalDays),
-                            )
-                        )
-                        add(
-                            StatItem(
-                                stringResource(R.string.goal_streak),
-                                stringResource(R.string.days_format, state.goalStreak),
-                            )
-                        )
-                    }
-                }
-                StatsGridCard(title = stringResource(R.string.reading_data), items = stats)
-            }
-
-            if (state.hasTimeOfDayData) {
-                item {
-                    ReadingPeriodShareCard(hourlyMillis = state.hourlyMillis)
-                }
-            }
-
-            item {
-                HeatmapCard(state)
-            }
-
-            if (state.topBooks.isNotEmpty()) {
-                item {
-                    TopReadingListCard(state.topBooks, loadBookCover, onBookClick)
-                }
-            }
-
-            if (state.categoryRankings.isNotEmpty()) {
-                item {
-                    ReadingCategoryRankingCard(
-                        items = state.categoryRankings,
-                        totalTime = state.totalTime,
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = contentAlpha.value },
+                contentPadding = adaptiveContentPaddingOnlyVertical(
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + 16.dp
+                )
+            ) {
+                items(cards.size, key = { cards[it].name }) { index ->
+                    OverviewCardContent(
+                        type = cards[index],
+                        state = state,
+                        loadBookCover = loadBookCover,
+                        onBookClick = onBookClick,
                     )
                 }
-            }
-
-            item {
-                ReadingCalendarCard(state, loadBookCover)
             }
         }
     }
@@ -383,16 +327,183 @@ fun DateNavigator(
     }
 }
 
+private enum class OverviewCardType {
+    TimeOfDay,
+    DailyBarChart,
+    Stats,
+    PeriodShare,
+    Heatmap,
+    TopBooks,
+    CategoryRanking,
+    Calendar,
+}
+
 @Composable
-fun HeatmapCard(state: ReadRecordOverviewUiState) {
+private fun OverviewCardContent(
+    type: OverviewCardType,
+    state: ReadRecordOverviewUiState,
+    loadBookCover: suspend (String, String) -> String?,
+    onBookClick: (String, String) -> Unit,
+    horizontalPadding: Dp? = null,
+) {
+    when (type) {
+        OverviewCardType.TimeOfDay -> ReadingTimeOfDayCard(
+            hourlyMillis = state.hourlyMillis,
+            mostReadHour = state.mostReadHour,
+            mostReadDayPart = state.mostReadDayPart,
+            averageStartMinute = state.averageStartMinute,
+            nightShare = state.nightShare,
+            horizontalPadding = horizontalPadding,
+        )
+
+        OverviewCardType.DailyBarChart -> ReadingTimeBarChartCard(
+            data = state.dailyTimeData,
+            period = state.period,
+            horizontalPadding = horizontalPadding,
+        )
+
+        OverviewCardType.Stats -> {
+            val stats = buildList {
+                add(
+                    StatItem(
+                        label = stringResource(R.string.reading_time),
+                        value = formatReadDurationInHours(state.totalTime),
+                        fullWidth = true,
+                    )
+                )
+                if (state.period != ReadPeriod.DAY) {
+                    add(
+                        StatItem(
+                            label = stringResource(R.string.single_day_longest),
+                            value = state.maxSingleDayTime.takeIf { it > 0L }
+                                ?.let { formatReadDurationInHours(it) }
+                                ?: "—",
+                            fullWidth = true,
+                        )
+                    )
+                }
+                add(
+                    StatItem(
+                        stringResource(R.string.reading_days),
+                        stringResource(R.string.days_format, state.readingDays),
+                    )
+                )
+                if (state.period == ReadPeriod.DAY) {
+                    add(
+                        StatItem(
+                            stringResource(R.string.longest_reading_session),
+                            formatSessionRange(
+                                startMillis = state.longestSessionStart,
+                                endMillis = state.longestSessionEnd,
+                            ),
+                        )
+                    )
+                }
+                add(
+                    StatItem(
+                        stringResource(R.string.total_read_books),
+                        stringResource(R.string.books_format, state.totalBooks),
+                    )
+                )
+                add(
+                    StatItem(
+                        stringResource(R.string.finished_books),
+                        stringResource(R.string.books_format, state.finishedBooks),
+                    )
+                )
+                add(
+                    StatItem(
+                        stringResource(R.string.reading_books),
+                        stringResource(R.string.books_format, state.readingBooks),
+                    )
+                )
+                if (state.period != ReadPeriod.DAY) {
+                    add(
+                        StatItem(
+                            stringResource(R.string.goal_days),
+                            stringResource(R.string.days_format, state.goalDays),
+                        )
+                    )
+                    add(
+                        StatItem(
+                            stringResource(R.string.goal_streak),
+                            stringResource(R.string.days_format, state.goalStreak),
+                        )
+                    )
+                }
+            }
+            StatsGridCard(
+                title = stringResource(R.string.reading_data),
+                items = stats,
+                horizontalPadding = horizontalPadding,
+            )
+        }
+
+        OverviewCardType.PeriodShare -> ReadingPeriodShareCard(
+            hourlyMillis = state.hourlyMillis,
+            horizontalPadding = horizontalPadding,
+        )
+
+        OverviewCardType.Heatmap -> HeatmapCard(state, horizontalPadding = horizontalPadding)
+
+        OverviewCardType.TopBooks -> TopReadingListCard(
+            state.topBooks,
+            loadBookCover,
+            onBookClick,
+            horizontalPadding = horizontalPadding,
+        )
+
+        OverviewCardType.CategoryRanking -> ReadingCategoryRankingCard(
+            items = state.categoryRankings,
+            totalTime = state.totalTime,
+            horizontalPadding = horizontalPadding,
+        )
+
+        OverviewCardType.Calendar -> ReadingCalendarCard(
+            state,
+            loadBookCover,
+            horizontalPadding = horizontalPadding,
+        )
+    }
+}
+
+@Composable
+fun HeatmapCard(
+    state: ReadRecordOverviewUiState,
+    horizontalPadding: Dp? = null,
+) {
+    HeatmapCard(
+        dailyReadCounts = state.allReadCounts,
+        dailyReadTimes = state.allReadTimes,
+        horizontalPadding = horizontalPadding,
+    )
+}
+
+@Composable
+fun HeatmapCard(
+    dailyReadCounts: Map<LocalDate, Int>,
+    dailyReadTimes: Map<LocalDate, Long>,
+    modifier: Modifier = Modifier,
+    applyAdaptiveHorizontalPadding: Boolean = true,
+    /** 首页双列里空间更紧，压缩上下留白但保留格子尺寸。 */
+    compact: Boolean = false,
+    horizontalPadding: Dp? = null,
+) {
     GlassCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .adaptiveHorizontalPadding(vertical = 8.dp)
+            .then(
+                if (applyAdaptiveHorizontalPadding) {
+                    Modifier.adaptiveHorizontalPadding(
+                        vertical = if (compact) 4.dp else 8.dp,
+                        horizontal = horizontalPadding,
+                    )
+                } else Modifier
+            )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(if (compact) 12.dp else 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.GridOn,
                     contentDescription = null,
                     tint = LegadoTheme.colorScheme.primary,
@@ -401,13 +512,14 @@ fun HeatmapCard(state: ReadRecordOverviewUiState) {
                 Spacer(modifier = Modifier.width(8.dp))
                 AppText(stringResource(R.string.reading_heatmap), style = LegadoTheme.typography.titleMedium)
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
             HeatmapCalendarSection(
-                dailyReadCounts = state.allReadCounts,
-                dailyReadTimes = state.allReadTimes,
+                dailyReadCounts = dailyReadCounts,
+                dailyReadTimes = dailyReadTimes,
                 currentMode = HeatmapMode.TIME,
                 selectedDate = null,
-                onDateSelected = null
+                onDateSelected = null,
+                compact = compact,
             )
         }
     }
@@ -417,19 +529,20 @@ fun HeatmapCard(state: ReadRecordOverviewUiState) {
 fun TopReadingListCard(
     topBooks: List<ReadBookRanking>,
     loadBookCover: suspend (String, String) -> String?,
-    onBookClick: (String, String) -> Unit
+    onBookClick: (String, String) -> Unit,
+    horizontalPadding: Dp? = null,
 ) {
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .adaptiveHorizontalPadding(vertical = 8.dp)
+            .adaptiveHorizontalPadding(vertical = 8.dp, horizontal = horizontalPadding)
     ) {
         Column(modifier = Modifier.padding(vertical = 16.dp)) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.Leaderboard,
                     contentDescription = null,
                     tint = LegadoTheme.colorScheme.primary,
@@ -534,6 +647,7 @@ fun TopReadingListCard(
 fun ReadingCalendarCard(
     state: ReadRecordOverviewUiState,
     loadBookCover: suspend (String, String) -> String?,
+    horizontalPadding: Dp? = null,
 ) {
     val currentMonth = YearMonth.from(state.referenceDate)
     val daysInMonth = currentMonth.lengthOfMonth()
@@ -543,11 +657,11 @@ fun ReadingCalendarCard(
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .adaptiveHorizontalPadding(vertical = 8.dp)
+            .adaptiveHorizontalPadding(vertical = 8.dp, horizontal = horizontalPadding)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.CalendarMonth,
                     contentDescription = null,
                     tint = LegadoTheme.colorScheme.primary,

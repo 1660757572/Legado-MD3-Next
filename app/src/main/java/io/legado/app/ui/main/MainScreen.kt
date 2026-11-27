@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuOpen
@@ -71,6 +73,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +81,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -95,6 +99,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.legado.app.R
 import io.legado.app.data.entities.Book
 import io.legado.app.feature.explore.ExploreMainRoute
+import io.legado.app.ui.book.readRecord.ReadRecordOverviewRouteScreen
+import io.legado.app.ui.main.achievement.AchievementRouteScreen
 import io.legado.app.ui.book.readaloud.ReadAloudBarCapsuleEndPadding
 import io.legado.app.ui.book.readaloud.ReadAloudBarCapsuleSize
 import io.legado.app.ui.book.readaloud.ReadAloudBarCapsuleSlot
@@ -114,11 +120,15 @@ import ui.feice.mochi.icons.MochiIonicon
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
+import io.legado.app.ui.theme.LocalLegadoThemeColors
+import io.legado.app.ui.theme.MiuixThemeWrapper
 import io.legado.app.ui.theme.ProvideAppContentColor
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.widget.components.mochi.AppMochiNavigationBar
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import ui.feice.mochi.basic.MochiTabItem
+import ui.feice.mochi.basic.rememberMochiTabBarScrollBehavior
 import ui.feice.mochi.basic.Text as MochiText
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
 import ui.feice.mochi.effect.glass.rememberMochiBackdrop
@@ -218,6 +228,7 @@ fun MainScreen(
     onNavigateToDictRule: () -> Unit,
     onNavigateToTxtTocRule: () -> Unit,
     onNavigateToAllBookmark: () -> Unit,
+    onNavigateToAchievement: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onMainDestinationChanged: () -> Unit = {},
     onNavigationRailWidthChanged: (androidx.compose.ui.unit.Dp) -> Unit = {},
@@ -294,20 +305,23 @@ fun MainScreen(
         orientation = Orientation.Horizontal,
     )
     var bookshelfScrollToTopRequest by remember { mutableLongStateOf(0L) }
+    var homeScrollToTopRequest by remember { mutableLongStateOf(0L) }
+    var exploreScrollToTopRequest by remember { mutableLongStateOf(0L) }
     // 跨页跳转的渐显系数：整页位移动画会把中间几页依次组合并重采玻璃背景（Mochi 下明显掉帧），
     // 所以远距离跳转直接落位，再用这个 alpha 让新页面渐显，避免硬切。
     val pageFadeAlpha = remember { Animatable(1f) }
-    fun requestBookshelfScrollToTop() {
-        bookshelfScrollToTopRequest++
-    }
 
     fun handleMainDestinationClick(index: Int, destination: MainDestination) {
-        if (
-            destination == MainDestination.Bookshelf &&
-            pagerState.currentPage == index &&
-            pagerState.targetPage == index
-        ) {
-            requestBookshelfScrollToTop()
+        if (pagerState.currentPage == index && pagerState.targetPage == index) {
+            // 多栏下第三列可能还停在设置/外观等页面：此时再点当前 tab 不会改
+            // settledPage，也就不会走下面的退出多栏回调，三栏会一直残留。
+            currentOnMainDestinationChanged()
+            when (destination) {
+                MainDestination.Home -> homeScrollToTopRequest++
+                MainDestination.Explore -> exploreScrollToTopRequest++
+                MainDestination.Bookshelf -> bookshelfScrollToTopRequest++
+                else -> Unit
+            }
             return
         }
         coroutineScope.launch {
@@ -348,8 +362,13 @@ fun MainScreen(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     var floatingFooterHeight by remember { mutableStateOf(0.dp) }
     val alwaysShowLabel = labelVisibilityMode == "labeled"
+    val isLandscape = LocalWindowInfo.current.containerSize.let { it.width > it.height }
     val showLabel = !isUnlabeled
     val isMochi = engine == ComposeEngine.Mochi
+    val mochiNavScrollBehavior =
+        if (isMochi && useFloatingBottomBar && mainUiState.mochiNavCollapseOnScroll) {
+            rememberMochiTabBarScrollBehavior()
+        } else null
     val themeSettings = LocalAppUiConfiguration.current.theme
     val useMiuixGlassNavigation = engine == ComposeEngine.Miuix && useLiquidGlass &&
         themeSettings.useHyperOs4Components
@@ -398,13 +417,17 @@ fun MainScreen(
         }
     }.toImmutableList()
     val onMochiTabSelect: (Int) -> Unit = { index ->
+        mochiNavScrollBehavior?.expand()
         destinations.getOrNull(index)?.let { handleMainDestinationClick(index, it) }
     }
     val recentBook = mainUiState.recentBook
-    // 附件条只属于书架/统计等主页面；首页已经有最近阅读组件，不再重复挂一条。
-    val isHomePage = destinations.getOrNull(pagerState.targetPage) == MainDestination.Home
+    // 附件条只保留书架、发现、订阅；首页已有最近阅读组件，我的页也不需要。
+    val accessoryDestination = destinations.getOrNull(pagerState.targetPage)
+    val showNavAccessory = accessoryDestination == MainDestination.Bookshelf ||
+        accessoryDestination == MainDestination.Explore ||
+        accessoryDestination == MainDestination.Rss
     val mochiAccessory: (@Composable (Boolean) -> Unit)? =
-        if (isMochi && mainUiState.mochiNavAccessory && recentBook != null && !isHomePage) {
+        if (isMochi && mainUiState.mochiNavAccessory && recentBook != null && showNavAccessory) {
             val sharedCoverKey = navAccessoryCoverKey(recentBook.bookUrl).takeIf {
                 readerSharedElementEnabled
             }
@@ -438,29 +461,36 @@ fun MainScreen(
                         animatedVisibilityScope = animatedVisibilityScope,
                         sharedCoverKey = sharedCoverKey,
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(48.dp)
                             .clip(CircleShape),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         MochiText(
                             text = recentBook.name,
                             style = MochiTheme.textStyles.navTitle.copy(
                                 fontSize = 11.sp,
                                 lineHeight = 14.sp,
+                                textAlign = TextAlign.Center,
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         MochiText(
                             text = recentBook.author,
                             style = MochiTheme.textStyles.footnote.copy(
                                 fontSize = 9.sp,
                                 lineHeight = 12.sp,
+                                textAlign = TextAlign.Center,
                             ),
                             color = LocalMochiContentColor.current.copy(alpha = 0.72f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     AppIcon(
@@ -480,13 +510,19 @@ fun MainScreen(
             WideNavigationRailValue.Collapsed
     )
 
+    // 侧栏始终使用页面底色：Miuix Rail 会以内层 surface 兜底，透明或取色都容易出现
+    // 独立白色色块，设置项已移除，行为固定为与页面连成一片。
+    val railContainerColor = pageBackground
+
     Row(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(mainAdaptiveInsets.only(WindowInsetsSides.Horizontal))
     ) {
         if (useRail && mainUiState.showBottomView) {
-            if (LegadoTheme.composeEngine == ComposeEngine.Miuix) {
+            // 侧栏一律走 Miuix NavigationRail，与当前主题引擎无关；主题差异只由外层颜色适配。
+            val forceMiuixRail = true
+            if (LegadoTheme.composeEngine == ComposeEngine.Miuix || forceMiuixRail) {
                 val miuixNavState = rememberNavigationRailState(
                     initialValue = if (mainUiState.navExtended) {
                         NavigationRailValue.Expanded
@@ -497,22 +533,31 @@ fun MainScreen(
                 LaunchedEffect(miuixNavState.currentValue) {
                     onIntent(MainUiIntent.SetNavigationRailExpanded(miuixNavState.isExpanded))
                 }
-                MiuixNavigationRail(
-                    modifier = Modifier.onSizeChanged {
-                        onNavigationRailWidthChanged(with(density) { it.width.toDp() })
-                    },
-                    state = miuixNavState,
-                    header = {
+                MiuixThemeWrapper(
+                    themeColors = LocalLegadoThemeColors.current,
+                    customFontFamily = null,
+                    applyBackground = false,
+                ) {
+                    MiuixNavigationRail(
+                        modifier = Modifier.onSizeChanged {
+                            onNavigationRailWidthChanged(with(density) { it.width.toDp() })
+                        },
+                        state = miuixNavState,
+                        color = railContainerColor,
+                        // 展开宽度从 240dp 收到 144dp：留白更少，导航项仍放得下图标 + 标签。
+                        expandedWidth = 144.dp,
+                        header = {
                         FloatingActionButton(
                             modifier = Modifier
                                 .align(Alignment.Start)
                                 .padding(start = NavigationRailDefaults.ExpandedItemHorizontalMargin),
+                            containerColor = LegadoTheme.colorScheme.primary,
                             onClick = { onNavigateToSearch(null) },
                         ) {
                             AppIcon(
                                 Icons.Default.Search,
                                 contentDescription = null,
-                                tint = Color.White
+                                tint = LegadoTheme.colorScheme.onPrimary
                             )
                         }
                     }
@@ -522,6 +567,30 @@ fun MainScreen(
                         var showGroupMenu by remember { mutableStateOf(false) }
                         val haptic = LocalHapticFeedback.current
                         val destinationLabel = stringResource(destination.labelId)
+                        val railCustomIconPath = mainUiState.customIconPath(destination)
+                        val railSelectedCustomIconPath =
+                            mainUiState.selectedCustomIconPath(destination)
+                        val railIconContent: (@Composable (Modifier, Color) -> Unit)? =
+                            if (railCustomIconPath.isEmpty() &&
+                                railSelectedCustomIconPath.isEmpty()
+                            ) {
+                                null
+                            } else {
+                                { iconModifier, tint ->
+                                    NavigationIcon(
+                                        destination = destination,
+                                        customIconPath = if (selected) {
+                                            railSelectedCustomIconPath.ifEmpty {
+                                                railCustomIconPath
+                                            }
+                                        } else railCustomIconPath,
+                                        selected = selected,
+                                        modifier = iconModifier,
+                                        tint = tint,
+                                        useCouiIcons = isCoui,
+                                    )
+                                }
+                            }
                         Box {
                             // 标签文本由 MiuixNavigationRailItem 自行渲染并随合并语义读出；
                             // 这里再写 contentDescription 会让 TalkBack 把同一名称念两遍。
@@ -549,6 +618,7 @@ fun MainScreen(
                                 onClick = { handleMainDestinationClick(index, destination) },
                                 icon = AppIcons.mainDestination(destination, selected),
                                 label = destinationLabel,
+                                iconContent = railIconContent,
                             )
                             if (destination == MainDestination.Bookshelf && showGroupMenu) {
                                 BookshelfRailGroupMenuRoute(
@@ -564,6 +634,7 @@ fun MainScreen(
                             }
                         }
                     }
+                }
                 }
             } else WideNavigationRail(
                 modifier = Modifier.onSizeChanged {
@@ -667,12 +738,25 @@ fun MainScreen(
             modifier = Modifier.weight(1f),
             bottomBar = if (!useRail && mainUiState.showBottomView && !useFloatingBottomBar) {
                 {
+                    val nonFloatingNavigationWidth =
+                        if (isMochi) 78.dp * destinations.size + 16.dp
+                        else MainNavigationTabMinWidth * destinations.size + 8.dp
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.BottomStart,
+                    ) {
                     if (isMochi) AppMochiNavigationBar(
                         mochiTabs, pagerState.targetPage, onMochiTabSelect,
+                        modifier = if (isLandscape) {
+                            Modifier.width(nonFloatingNavigationWidth)
+                        } else Modifier,
                         showLabel = showLabel, alwaysShowLabel = alwaysShowLabel,
                         accessory = mochiAccessory,
                     ) else {
                         AppNavigationBar(
+                            modifier = if (isLandscape) {
+                                Modifier.width(nonFloatingNavigationWidth)
+                            } else Modifier,
                             showLabel = showLabel,
                             alwaysShowLabel = alwaysShowLabel
                         ) {
@@ -720,6 +804,7 @@ fun MainScreen(
                             }
                         }
                     }
+                    }
                 }
             } else null,
             // Floating content draws to the window edge; only scrollable content's end padding
@@ -749,6 +834,11 @@ fun MainScreen(
                         pageNestedScrollConnection = pagerNestedScrollConnection,
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(
+                                mochiNavScrollBehavior?.let {
+                                    Modifier.nestedScroll(it.nestedScrollConnection)
+                                } ?: Modifier
+                            )
                             .graphicsLayer { alpha = pageFadeAlpha.value }
                             .then(
                                 with(sharedTransitionScope) {
@@ -769,6 +859,12 @@ fun MainScreen(
                         ) {
                             when (destination) {
                             MainDestination.Home -> HomeRouteScreen(
+                                scrollToTopRequest = homeScrollToTopRequest,
+                                onScrollToTopRequestHandled = { handledRequest ->
+                                    if (homeScrollToTopRequest == handledRequest) {
+                                        homeScrollToTopRequest = 0L
+                                    }
+                                },
                                 onOpenBook = { book ->
                                     onOpenBook(
                                         book,
@@ -825,6 +921,12 @@ fun MainScreen(
                             )
 
                                 MainDestination.Explore -> ExploreMainRoute(
+                                    scrollToTopRequest = exploreScrollToTopRequest,
+                                    onScrollToTopRequestHandled = { handledRequest ->
+                                        if (exploreScrollToTopRequest == handledRequest) {
+                                            exploreScrollToTopRequest = 0L
+                                        }
+                                    },
                                 onOpenExploreShow = onNavigateToExploreShow,
                                     onBookClick = { book, sharedCoverKey ->
                                         onNavigateToBookInfo(
@@ -863,9 +965,21 @@ fun MainScreen(
                                 onOpenSourceEdit = onNavigateToRssSourceEdit,
                                 onOpenSourceManage = onNavigateToRssSourceManage,
                             )
+                            MainDestination.Statistics -> ReadRecordOverviewRouteScreen(
+                                onBackClick = {},
+                                showBackButton = false,
+                                onBookClick = { name, author ->
+                                    onNavigateToBookInfo(name, author, "", "", null, null)
+                                },
+                            )
+                            MainDestination.Achievement -> AchievementRouteScreen(
+                                onBackClick = {},
+                                showBackButton = false,
+                            )
                             MainDestination.My -> MyRouteScreen(
                                 onOpenSettings = onOpenSettings,
                                 onNavigateToChat = onNavigateToChat,
+                                onOpenAchievement = onNavigateToAchievement,
                                 onNavigate = { event ->
                                     when (event) {
                                         PrefClickEvent.OpenBookCacheManage -> onNavigateToBookCacheManage()
@@ -875,6 +989,7 @@ fun MainScreen(
                                         PrefClickEvent.OpenDictRule -> onNavigateToDictRule()
                                         PrefClickEvent.OpenTxtTocRule -> onNavigateToTxtTocRule()
                                         PrefClickEvent.OpenAllBookmark -> onNavigateToAllBookmark()
+                                        PrefClickEvent.OpenAchievement -> onNavigateToAchievement()
                                         else -> onIntent(MainUiIntent.HandlePreferenceClick(event))
                                     }
                                 }
@@ -923,8 +1038,13 @@ fun MainScreen(
                             } else {
                                 MainNavigationTabMinWidth * destinations.size + 8.dp
                             }).coerceAtMost(navigationAvailableWidth)
-                            val navigationStartInset =
+                            val navigationStartInset = if (isLandscape) {
+                                // 横屏且没有侧栏时，导航条靠左而不是居中；竖屏保持居中。
+                                // 8dp 叠加上容器的 16dp 水平内边距，使左侧留白与底部安全区更接近。
+                                8.dp
+                            } else {
                                 (navigationAvailableWidth - normalNavigationWidth) / 2
+                            }
                             val expandedCapsuleWidth = (maxWidth - ReadAloudBarCapsuleSize - gap)
                                 .coerceAtLeast(ReadAloudBarCapsuleSize)
                             val capsuleWidth = ReadAloudBarCapsuleSize +
@@ -943,6 +1063,7 @@ fun MainScreen(
                                     showLabel = showLabel, alwaysShowLabel = alwaysShowLabel,
                                     floating = true, glass = useLiquidGlass,
                                     accessory = mochiAccessory,
+                                    scrollBehavior = mochiNavScrollBehavior,
                                 )
                             } else if (useMiuixGlassNavigation && !hasCustomIcons &&
                                 !playbackControlsExpanded && expansion <= 0f
@@ -1225,6 +1346,8 @@ private fun NavigationIcon(
             MainDestination.Explore -> "compass"
             MainDestination.Rss -> "newspaper"
             MainDestination.My -> "person"
+            MainDestination.Statistics -> "stats-chart"
+            MainDestination.Achievement -> "medal"
         }
         MochiIonicon(
             name = mochiName,

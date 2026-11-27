@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.constant.BookType
@@ -81,6 +82,8 @@ fun BookshelfGridItem(
     cover: @Composable (Modifier) -> Unit,
     title: String,
     gridStyle: Int,
+    /** 沉浸网格：封面贴边，去掉卡片内边距、圆角并铺满列宽。 */
+    immersive: Boolean = false,
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
     titleSmallFont: Boolean = false,
@@ -96,6 +99,9 @@ fun BookshelfGridItem(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?
 ) {
+    val itemShape = if (immersive) RoundedCornerShape(0.dp) else RoundedCornerShape(4.dp)
+    // 沉浸模式下间距只有 1dp：再按固定宽度居中会重新撑出边距，所以一律铺满列宽。
+    val effectiveCoverWidth = coverWidth.takeUnless { immersive }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -103,7 +109,7 @@ fun BookshelfGridItem(
             // 选中底色单独用圆角 background，点击反馈仍由 combinedClickable 承担。
             .then(
                 if (isSelected) {
-                    Modifier.background(LegadoTheme.colorScheme.secondaryContainer, RoundedCornerShape(4.dp))
+                    Modifier.background(LegadoTheme.colorScheme.secondaryContainer, itemShape)
                 } else {
                     Modifier
                 }
@@ -116,14 +122,15 @@ fun BookshelfGridItem(
             modifier = Modifier
                 .align(Alignment.Center)
                 .then(
-                    if (coverWidth != null) Modifier.width(coverWidth.dp)
+                    if (effectiveCoverWidth != null) Modifier.width(effectiveCoverWidth.dp)
                     else Modifier.fillMaxWidth()
                 )
         ) {
             BookshelfItemCover(
                 coverShadow = coverShadow,
                 coverShadowStrength = coverShadowStrength,
-                cornerShape = coverCornerShape,
+                cornerShape = if (immersive) RoundedCornerShape(0.dp) else coverCornerShape,
+                immersive = immersive,
                 cover = cover,
             ) {
                 if (gridStyle == 1) {
@@ -308,23 +315,29 @@ private fun BookshelfItemCover(
     coverShadowStrength: Int = 40,
     cover: @Composable (Modifier) -> Unit,
     cornerShape: RoundedCornerShape? = null,
+    /** 沉浸网格：不留内边距，封面之间唯一的间隙交给外层 1dp 间距。 */
+    immersive: Boolean = false,
     overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
 ) {
-    val shape = cornerShape ?: RoundedCornerShape(4.dp)
+    val shape = if (immersive) RoundedCornerShape(0.dp) else cornerShape ?: RoundedCornerShape(4.dp)
     val strength = coverShadowStrength.coerceIn(0, 100)
     // 阴影高度随强度线性放大：elevation 越大，系统投影的扩散半径越大、边缘越柔；
     // 同时把 ambient/spot 换成半透明黑，避免深色主题下 4dp 硬边黑块。
     // 书架常铺封面图，浅色投影很容易被画面吃掉，最大档提高扩散与不透明度才看得出来。
-    val shadowElevation = if (coverShadow) (2f + strength / 100f * 16f).dp else 0.dp
+    // 但每张封面一个 RenderNode 投影，列数一多（同屏几十本）会明显拖慢滑动，所以上限压到
+    // 8dp：视觉上仍是柔和投影，密集网格下不再为每本封面叠一层大半径模糊。
+    // 阴影高度随强度线性放大：elevation 越大，系统投影的扩散半径越大、边缘越柔；
+    // 同时把 ambient/spot 换成半透明黑，避免深色主题下 4dp 硬边黑块。
+    // 上限压到 8dp：视觉上仍是柔和投影，密集网格下不再为每本封面叠一层大半径模糊。
+    val shadowElevation = if (coverShadow) (2f + strength / 100f * 16f).dp.coerceAtMost(8.dp) else 0.dp
     val shadowColor = Color.Black.copy(alpha = 0.24f + 0.44f * (strength / 100f))
     Box(
         modifier = Modifier
-            .padding(6.dp)
+            .padding(if (immersive) 0.dp else 6.dp)
             .fillMaxWidth()
             .aspectRatio(5f / 7f)
             .then(
                 if (coverShadow) {
-                    // clip = false：投影按 shape 轮廓绘制，圆角改动后阴影同步跟随。
                     Modifier.shadow(
                         elevation = shadowElevation,
                         shape = shape,
@@ -400,18 +413,21 @@ fun BookGroupCover(
     books: List<BookUiItem>,
     coverPath: String? = null,
     leftBottomText: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 沉浸网格下传 0dp：分组封面与书籍封面一起变直角。 */
+    cornerRadius: Dp = 4.dp,
 ) {
     Box(
         modifier = modifier
             .aspectRatio(5f / 7f)
-            .clip(settings.coverCornerShape())
+            .clip(if (cornerRadius == 0.dp) RoundedCornerShape(0.dp) else settings.coverCornerShape())
     ) {
         if (!coverPath.isNullOrBlank()) {
             CoilBookCover(
                 name = null,
                 author = null,
                 path = coverPath,
+                radius = cornerRadius,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
@@ -526,6 +542,7 @@ fun BookGroupItemGrid(
     previewBooks: List<BookUiItem>,
     countText: String? = null,
     gridStyle: Int = 0,
+    immersive: Boolean = false,
     titleSmallFont: Boolean = false,
     titleCenter: Boolean = true,
     titleMaxLines: Int = 2,
@@ -537,13 +554,15 @@ fun BookGroupItemGrid(
 ) {
     BookshelfGridItem(
         gridStyle = gridStyle,
+        immersive = immersive,
         cover = {
             BookGroupCover(
                 settings = settings,
                 books = previewBooks,
                 coverPath = group.cover,
                 leftBottomText = countText,
-                modifier = it
+                modifier = it,
+                cornerRadius = if (immersive) 0.dp else 4.dp,
             )
         },
         title = group.groupName,
@@ -755,6 +774,8 @@ fun BookItem(
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
     gridStyle: Int = 0,
+    /** 沉浸网格：紧凑/仅封面样式下贴边排布，间距 1dp、无圆角。 */
+    immersive: Boolean = false,
     isCompact: Boolean = false,
     isUpdating: Boolean = false,
     titleSmallFont: Boolean = false,
@@ -796,6 +817,7 @@ fun BookItem(
             modifier = modifier,
             isSelected = isSelected,
             gridStyle = gridStyle,
+            immersive = immersive,
             isCompact = isCompact,
             titleSmallFont = titleSmallFont,
             titleCenter = titleCenter,
@@ -857,7 +879,9 @@ fun BookItem(
                 name = book.name,
                 author = book.author,
                 path = book.getDisplayCover(),
-                // 锁定态不露更新进度指示：它同样是在透露"这本书有更新"
+                // 圆角在封面组件内部裁切，沉浸模式必须把 0dp 传进去才会真正变直角。
+                radius = if (immersive) 0.dp else 4.dp,
+                showSpine = true,
                 isUpdating = isUpdating && !locked,
                 modifier = Modifier.fillMaxSize(),
                 coverModifier = Modifier
@@ -910,6 +934,7 @@ fun BookItem(
             // （模糊 + 遮罩 + 点阵 + 锁标）已经说明了状态
             title = if (locked) "" else book.name,
             gridStyle = gridStyle,
+            immersive = immersive,
             modifier = modifier,
             isSelected = isSelected,
             titleSmallFont = titleSmallFont,
@@ -1067,6 +1092,7 @@ private fun PrivateLockedBookItem(
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
     gridStyle: Int = 0,
+    immersive: Boolean = false,
     isCompact: Boolean = false,
     titleSmallFont: Boolean = false,
     titleCenter: Boolean = true,
@@ -1089,6 +1115,8 @@ private fun PrivateLockedBookItem(
             modifier = coverModifier
                 .fillMaxWidth()
                 .aspectRatio(5f / 7f),
+            // 脱敏封面自己带圆角与裁切，沉浸网格同样要显式传 0dp。
+            radius = if (immersive) 0.dp else 4.dp,
             sharedCoverKey = sharedCoverKey,
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
@@ -1100,6 +1128,7 @@ private fun PrivateLockedBookItem(
             // 与正常态锁定卡片一致：不渲染书名文字，只留封面
             title = "",
             gridStyle = gridStyle,
+            immersive = immersive,
             modifier = modifier,
             isSelected = isSelected,
             titleSmallFont = titleSmallFont,

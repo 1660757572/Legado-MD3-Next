@@ -69,6 +69,7 @@ fun SelectionItemCard(
     onToggleSelection: () -> Unit = {},
     leadingContent: @Composable (() -> Unit)? = null,
     onEnabledChange: ((Boolean) -> Unit)? = null,
+    switchEnabled: Boolean = true,
     onClickEdit: (() -> Unit)? = null,
     trailingAction: @Composable (RowScope.() -> Unit)? = null,
     dropdownContent: @Composable (ColumnScope.(onDismiss: () -> Unit) -> Unit)? = null,
@@ -152,6 +153,7 @@ fun SelectionItemCardContent(
     inSelectionMode: Boolean = false,
     leadingContent: @Composable (() -> Unit)? = null,
     onEnabledChange: ((Boolean) -> Unit)? = null,
+    switchEnabled: Boolean = true,
     onClickEdit: (() -> Unit)? = null,
     trailingAction: @Composable (RowScope.() -> Unit)? = null,
     dropdownContent: @Composable (ColumnScope.(onDismiss: () -> Unit) -> Unit)? = null,
@@ -270,6 +272,7 @@ fun SelectionItemCardContent(
                             } ?: Modifier
                         ),
                     checked = isEnabled,
+                    enabled = switchEnabled,
                     onCheckedChange = it
                 )
             }
@@ -324,6 +327,7 @@ fun LazyItemScope.ReorderableSelectionItem(
     onToggleSelection: () -> Unit = {},
     leadingContent: @Composable (() -> Unit)? = null,
     onEnabledChange: ((Boolean) -> Unit)? = null,
+    switchEnabled: Boolean = true,
     onClickEdit: (() -> Unit)? = null,
     trailingAction: @Composable (RowScope.() -> Unit)? = null,
     dropdownContent: @Composable (ColumnScope.(onDismiss: () -> Unit) -> Unit)? = null,
@@ -378,6 +382,7 @@ fun LazyItemScope.ReorderableSelectionItem(
             onToggleSelection = onToggleSelection,
             leadingContent = leadingContent,
             onEnabledChange = onEnabledChange,
+            switchEnabled = switchEnabled,
             onClickEdit = onClickEdit,
             trailingAction = trailingAction,
             dropdownContent = dropdownContent,

@@ -103,6 +103,7 @@
 
 	<string-array name="read_slider_mode">
 		<item>Always</item>
+		<item>Always (hide chapter buttons)</item>
 		<item>Disable</item>
 	</string-array>
 
@@ -392,4 +393,30 @@
 
 
 	<string name="all_version">All Version</string>
+
+    <string-array name="read_rest_reminder_messages">
+        <item>You have been reading for a while. Stand up, stretch, and give your eyes a break.</item>
+        <item>The book will wait. Stretch your back and drink some water before you continue.</item>
+        <item>Time for a short break. Look far away for 20 seconds; your eyes will thank you.</item>
+        <item>You have read long enough. Move your neck and shoulders for a minute.</item>
+        <item>Even at the best part, your body matters. Take five minutes and come back.</item>
+        <item>Your eyes and mind need a breather. Put the phone down and look out the window.</item>
+        <item>You have been reading with great focus. Give yourself a small rest reward.</item>
+        <item>A break is not laziness; it helps the next reading session last longer.</item>
+        <item>Reading break: stand up, move around, and take care of your wrists and neck.</item>
+        <item>Pause for a moment. Blink, breathe deeply, then continue the story.</item>
+    </string-array>
+    <string-array name="night_rest_reminder_messages">
+        <item>It is late. Wrap up today\'s reading and get some sleep.</item>
+        <item>Time for bed. The story will still be here tomorrow; your body needs rest.</item>
+        <item>Night reading reminder: put the phone down and let your eyes and mind rest.</item>
+        <item>It is already very late. Turn off the light and continue tomorrow.</item>
+        <item>The night is quiet, and it is the best time to sleep well. Good night.</item>
+        <item>No book is better than a good night\'s sleep. Time to rest.</item>
+        <item>Night reminder: dimming the screen is not as good as putting it down and sleeping.</item>
+        <item>Leave today\'s chapter here. You will feel sharper in the morning.</item>
+        <item>Do not push through when you feel sleepy. Good night, see you tomorrow.</item>
+        <item>Reading too long at night strains your eyes. Go and rest now.</item>
+    </string-array>
+
 </resources>

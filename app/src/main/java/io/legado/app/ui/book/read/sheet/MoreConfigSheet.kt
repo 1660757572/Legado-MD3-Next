@@ -87,6 +87,9 @@ fun MoreConfigSheet(
                 onDoubleHorizontalPageChange = {
                     onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.DoubleHorizontalPage(it)))
                 },
+                onShowBookGutterChange = {
+                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ShowBookGutter(it)))
+                },
                 onProgressBarBehaviorChange = {
                     onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ProgressBarBehavior(it)))
                 },
@@ -247,6 +250,7 @@ private fun ScreenSettings(
 private fun PageControlSettings(
     preferences: ReadPreferences,
     onDoubleHorizontalPageChange: (String) -> Unit,
+    onShowBookGutterChange: (Boolean) -> Unit,
     onProgressBarBehaviorChange: (String) -> Unit,
     onMouseWheelPageChange: (Boolean) -> Unit,
     onVolumeKeyPageChange: (Boolean) -> Unit,
@@ -268,6 +272,11 @@ private fun PageControlSettings(
         displayEntries = doublePageEntries,
         entryValues = doublePageValues,
         onValueChange = onDoubleHorizontalPageChange,
+    )
+    TinySwitchSettingItem(
+        title = stringResource(R.string.show_book_gutter),
+        checked = preferences.showBookGutter,
+        onCheckedChange = onShowBookGutterChange,
     )
     TinyDropdownSettingItem(
         title = stringResource(R.string.progress_bar_behavior),
@@ -319,7 +328,7 @@ private fun PageControlSettings(
     TinySliderSettingItem(
         title = stringResource(R.string.bookmark_badge_size),
         value = preferences.bookmarkBadgeSize.toFloat(),
-        valueRange = 0f..50f,
+        valueRange = 0f..70f,
         valueFormat = { "${it.roundToInt()}dp" },
         onValueChange = { onBookmarkBadgeSizeChange(it.roundToInt()) },
     )

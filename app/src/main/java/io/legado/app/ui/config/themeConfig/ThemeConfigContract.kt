@@ -69,6 +69,7 @@ sealed interface ThemeConfigIntent {
     data class SetUseFloatingBottomBar(val enabled: Boolean) : ThemeConfigIntent
     data class SetMochiNavAccessory(val enabled: Boolean) : ThemeConfigIntent
     data class SetUseFloatingBottomBarLiquidGlass(val enabled: Boolean) : ThemeConfigIntent
+    data class SetMochiNavCollapseOnScroll(val enabled: Boolean) : ThemeConfigIntent
     data class SetPagerSwipeEnabled(val enabled: Boolean) : ThemeConfigIntent
     data class SetTabletInterface(val value: String) : ThemeConfigIntent
     data class SetMultiPaneMode(val value: String) : ThemeConfigIntent

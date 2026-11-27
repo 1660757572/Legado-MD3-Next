@@ -203,8 +203,8 @@ class GetReadRecordOverviewUseCase {
         }
 
         val goalMillis = dailyGoalMinutes.coerceAtLeast(1) * 60_000L
-        val goalDays = allReadTimesMap.count { it.value >= goalMillis }
-        val goalStreak = longestGoalStreak(
+        val goalDays = ReadGoalStats.countGoalDays(allReadTimesMap, goalMillis)
+        val goalStreak = ReadGoalStats.longestStreak(
             dailyTimes = allReadTimesMap,
             goalMillis = goalMillis,
         )
@@ -292,33 +292,6 @@ class GetReadRecordOverviewUseCase {
         }
         if (totalWeight <= 0.0) return null
         return (weightedMinutes / totalWeight).roundToInt().coerceIn(0, 24 * 60 - 1)
-    }
-
-    /**
-     * 连续达标按“历史最长连续达标天数”统计，而不是只看今天是否还在连击上。
-     * 用户过几天再次打开统计页时，过去已经形成的连击不应该归零。
-     */
-    private fun longestGoalStreak(
-        dailyTimes: Map<LocalDate, Long>,
-        goalMillis: Long,
-    ): Int {
-        val days = dailyTimes.entries
-            .filter { it.value >= goalMillis }
-            .map { it.key }
-            .sorted()
-        var longest = 0
-        var current = 0
-        var previous: LocalDate? = null
-        for (day in days) {
-            current = if (previous != null && day == previous.plusDays(1)) {
-                current + 1
-            } else {
-                1
-            }
-            if (current > longest) longest = current
-            previous = day
-        }
-        return longest
     }
 
     private fun buildCategoryRankings(

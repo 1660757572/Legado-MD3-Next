@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -34,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
@@ -45,6 +45,7 @@ import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.text.AppText
 import kotlin.math.roundToInt
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun ReadingTimeOfDayCard(
@@ -54,6 +55,8 @@ fun ReadingTimeOfDayCard(
     averageStartMinute: Int?,
     nightShare: Float,
     modifier: Modifier = Modifier,
+    applyAdaptiveHorizontalPadding: Boolean = true,
+    horizontalPadding: Dp? = null,
 ) {
     val normalized = remember(hourlyMillis) {
         if (hourlyMillis.size == 24) hourlyMillis else List(24) { hourlyMillis.getOrElse(it) { 0L } }
@@ -76,7 +79,14 @@ fun ReadingTimeOfDayCard(
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .adaptiveHorizontalPadding(vertical = 8.dp)
+            .then(
+                if (applyAdaptiveHorizontalPadding) {
+                    Modifier.adaptiveHorizontalPadding(
+                        vertical = 8.dp,
+                        horizontal = horizontalPadding,
+                    )
+                } else Modifier
+            )
     ) {
         Column(
             modifier = Modifier
@@ -84,7 +94,7 @@ fun ReadingTimeOfDayCard(
                 .semantics { contentDescription = distributionDescription },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.Schedule,
                     contentDescription = null,
                     tint = LegadoTheme.colorScheme.primary,
@@ -220,6 +230,7 @@ fun ReadingTimeOfDayCard(
 fun ReadingPeriodShareCard(
     hourlyMillis: List<Long>,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp? = null,
 ) {
     val normalized = remember(hourlyMillis) {
         if (hourlyMillis.size == 24) hourlyMillis else List(24) { hourlyMillis.getOrElse(it) { 0L } }
@@ -241,11 +252,11 @@ fun ReadingPeriodShareCard(
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .adaptiveHorizontalPadding(vertical = 8.dp)
+            .adaptiveHorizontalPadding(vertical = 8.dp, horizontal = horizontalPadding)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.PieChart,
                     contentDescription = null,
                     tint = LegadoTheme.colorScheme.primary,
@@ -307,6 +318,7 @@ fun ReadingCategoryRankingCard(
     items: List<ReadCategoryRanking>,
     totalTime: Long,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp? = null,
 ) {
     if (items.isEmpty()) return
     val maxTime = items.maxOf { it.readTime }.coerceAtLeast(1L)
@@ -315,14 +327,14 @@ fun ReadingCategoryRankingCard(
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .adaptiveHorizontalPadding(vertical = 8.dp)
+            .adaptiveHorizontalPadding(vertical = 8.dp, horizontal = horizontalPadding)
     ) {
         Column(modifier = Modifier.padding(vertical = 16.dp)) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.Leaderboard,
                     contentDescription = null,
                     tint = LegadoTheme.colorScheme.primary,

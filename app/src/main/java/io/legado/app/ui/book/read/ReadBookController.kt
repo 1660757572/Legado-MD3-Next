@@ -2184,6 +2184,19 @@ class ReadBookController(
                 return true
             }
 
+            R.id.menu_ai_chat -> {
+                composeSelectionBookmark(bodyOnly = true)?.let { selection ->
+                    viewModel.onIntent(
+                        ReadBookIntent.OpenAiChatAboutSelection(
+                            text = selection.bookText,
+                            chapterIndex = selection.chapterIndex,
+                            chapterPosition = selection.chapterPos,
+                        )
+                    )
+                } ?: activity.toastOnUi(R.string.ai_text_clean_selection_error)
+                return true
+            }
+
             R.id.menu_ai_clean -> {
                 composeSelectionBookmark(bodyOnly = true)?.let { selection ->
                     viewModel.onIntent(
@@ -2281,6 +2294,7 @@ class ReadBookController(
             items.add(ActionMenuItem(R.id.menu_dict, activity.getString(R.string.dict)))
             items.add(ActionMenuItem(R.id.menu_replace, activity.getString(R.string.replace)))
             items.add(ActionMenuItem(R.id.menu_edit, activity.getString(R.string.edit)))
+            items.add(ActionMenuItem(R.id.menu_ai_chat, activity.getString(R.string.ai_ask_selection)))
             items.add(ActionMenuItem(R.id.menu_ai_clean, activity.getString(R.string.ai_text_clean)))
             items.add(ActionMenuItem(R.id.menu_ai_rewrite, activity.getString(R.string.ai_text_rewrite)))
             items.add(
@@ -2357,7 +2371,7 @@ class ReadBookController(
 
     private fun List<ActionMenuItem>.forSelection(includesTitle: Boolean): List<ActionMenuItem> =
         if (includesTitle) {
-            filterNot { it.id in setOf(R.id.menu_mark, R.id.menu_ai_clean, R.id.menu_ai_rewrite) }
+            filterNot { it.id in setOf(R.id.menu_mark, R.id.menu_ai_chat, R.id.menu_ai_clean, R.id.menu_ai_rewrite) }
         } else {
             this
         }
@@ -3497,6 +3511,7 @@ data class ActionMenuItem(
                 R.id.menu_edit -> "menu_edit"
                 R.id.menu_ai_clean -> "menu_ai_clean"
                 R.id.menu_ai_rewrite -> "menu_ai_rewrite"
+                R.id.menu_ai_chat -> "menu_ai_chat"
                 R.id.menu_extend_selection -> "menu_extend_selection"
                 R.id.menu_search_content -> "menu_search_content"
                 R.id.menu_insert_bgm_before -> "menu_insert_bgm_before"

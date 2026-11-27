@@ -26,6 +26,29 @@ data class HighlightedTag(
     val title: String?,
 )
 
+/** 详情页「笔记」分段里的书签条目。 */
+@Stable
+data class BookInfoBookmarkUi(
+    val time: Long,
+    val chapterName: String,
+    val text: String,
+    val chapterIndex: Int = 0,
+    val chapterPosition: Int = 0,
+)
+
+/** 详情页「笔记」分段里的划线/高亮备注条目。 */
+@Stable
+data class BookInfoNoteUi(
+    val id: String,
+    val chapterName: String,
+    val note: String,
+    val updatedAt: Long,
+    /** 划线原文；没有备注时用它兜底展示，也用于跳转定位。 */
+    val selectedText: String = "",
+    val chapterIndex: Int = 0,
+    val chapterPosition: Int = 0,
+)
+
 data class BookInfoUiState(
     val book: BookInfoBookUi? = null,
     val hasChapters: Boolean = false,
@@ -49,6 +72,8 @@ data class BookInfoUiState(
     val hasCustomGroup: Boolean = false,
     val readRecordTotalTime: Long = 0L,
     val readRecordTimelineDays: List<ReadRecordTimelineDay> = emptyList(),
+    val bookmarks: ImmutableList<BookInfoBookmarkUi> = persistentListOf(),
+    val notes: ImmutableList<BookInfoNoteUi> = persistentListOf(),
     val inBookshelf: Boolean = false,
     val bookSource: BookSource? = null,
     val bookSourceUi: BookInfoSourceUi? = null,
@@ -236,6 +261,8 @@ sealed interface BookInfoIntent {
 
     /** 详情页内嵌目录里点了某一章：直接跳到该章阅读。 */
     data class ChapterClick(val index: Int) : BookInfoIntent
+    /** 从书签/笔记条目点进阅读：章节 + 章内字符位置。 */
+    data class OpenChapterAt(val index: Int, val position: Int) : BookInfoIntent
     /** 下载目录里的单章（详情页内嵌目录用）。 */
     data class DownloadChapter(val index: Int) : BookInfoIntent
     /** 一键缓存目录里所有还没缓存的章节。 */

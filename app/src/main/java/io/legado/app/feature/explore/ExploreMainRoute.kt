@@ -24,6 +24,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -59,6 +61,8 @@ import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun ExploreMainRoute(
+    scrollToTopRequest: Long = 0L,
+    onScrollToTopRequestHandled: (Long) -> Unit = {},
     onOpenExploreShow: (String?, String, String?) -> Unit,
     onOpenLogin: (String) -> Unit,
     onOpenEdit: (String) -> Unit,
@@ -106,6 +110,8 @@ fun ExploreMainRoute(
             val showGridCount = showViewModel?.let { vm ->
                 vm.gridCount.collectAsStateWithLifecycle().value
             } ?: 3
+            val isLandscape =
+                LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             var sourceSheetVisible by remember { mutableStateOf(false) }
             var kindSheetVisible by remember { mutableStateOf(false) }
 
@@ -247,6 +253,8 @@ fun ExploreMainRoute(
                     if (!showContent) {
                         ExploreRouteScreen(
                             viewModel = sourceViewModel,
+                            scrollToTopRequest = scrollToTopRequest,
+                            onScrollToTopRequestHandled = onScrollToTopRequestHandled,
                             onOpenExploreShow = onOpenExploreShow,
                             onOpenLogin = onOpenLogin,
                             onOpenEdit = onOpenEdit,
@@ -286,6 +294,16 @@ fun ExploreMainRoute(
                             }
                             ExploreShowRouteScreen(
                                 viewModel = pageViewModel,
+                                scrollToTopRequest = if (page == pagerState.currentPage) {
+                                    scrollToTopRequest
+                                } else {
+                                    0L
+                                },
+                                onScrollToTopRequestHandled = if (page == pagerState.currentPage) {
+                                    onScrollToTopRequestHandled
+                                } else {
+                                    {}
+                                },
                                 title = kind.title,
                                 onBack = {},
                                 onBookClick = onBookClick,
@@ -311,7 +329,9 @@ fun ExploreMainRoute(
                     showViewModel?.onIntent(ExploreShowIntent.ToggleLayout)
                 },
                 onSaveGridCount = { count ->
-                    showViewModel?.onIntent(ExploreShowIntent.SaveGridCount(count))
+                    showViewModel?.onIntent(
+                        ExploreShowIntent.SaveGridCount(count, landscape = isLandscape)
+                    )
                 },
             )
             ExploreKindSelectSheet(

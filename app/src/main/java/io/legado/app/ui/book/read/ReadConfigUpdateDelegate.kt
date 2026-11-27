@@ -300,6 +300,26 @@ class ReadConfigUpdateDelegate(
                 }
                 host.updateMenuConfig { it.copy(readMenuIconRowCount = value) }
             }
+            is ConfigUpdate.MenuBottomBarArrangement -> {
+                val value = update.value.coerceIn(0, 3)
+                scope.launch {
+                    readSettingsRepository.setReadMenuBottomBarArrangement(value)
+                }
+                host.updateMenuConfig { it.copy(readMenuBottomBarArrangement = value) }
+            }
+            is ConfigUpdate.MenuBottomBarButtonScale -> {
+                val value = update.value.coerceIn(80, 140)
+                scope.launch {
+                    readSettingsRepository.setReadMenuBottomBarButtonScale(value)
+                }
+                host.updateMenuConfig { it.copy(readMenuBottomBarButtonScale = value) }
+            }
+            is ConfigUpdate.MenuBottomBarCapsule -> {
+                scope.launch {
+                    readSettingsRepository.setReadMenuBottomBarCapsule(update.value)
+                }
+                host.updateMenuConfig { it.copy(readMenuBottomBarCapsule = update.value) }
+            }
             is ConfigUpdate.MenuBottomCornerRadius -> {
                 val value = update.value.coerceIn(0, 32)
                 scope.launch {
@@ -616,6 +636,11 @@ class ReadConfigUpdateDelegate(
                     readSettingsRepository.setDoubleHorizontalPage(update.value)
                 }
             }
+            is ConfigUpdate.ShowBookGutter -> {
+                scope.launch {
+                    readSettingsRepository.setShowBookGutter(update.value)
+                }
+            }
             is ConfigUpdate.ProgressBarBehavior -> {
                 scope.launch {
                     readSettingsRepository.setProgressBarBehavior(update.value)
@@ -651,6 +676,51 @@ class ReadConfigUpdateDelegate(
                     readSettingsRepository.update { it.copy(bookmarkBadgeSize = update.value) }
                     // 等写入落地再发 UpdateStyle，否则 upBookmarkBadge 读到旧尺寸
                     readSettingsRepository.preferences.first { it.bookmarkBadgeSize == update.value }
+                    host.emitEffect(
+                        ReadBookEffect.UpdateReaderConfig(setOf(ConfigUpdateAction.UpdateStyle))
+                    )
+                }
+            }
+            is ConfigUpdate.BookmarkBadgeCorner -> {
+                scope.launch {
+                    readSettingsRepository.update { it.copy(bookmarkBadgeCorner = update.value) }
+                    readSettingsRepository.preferences.first { it.bookmarkBadgeCorner == update.value }
+                    host.emitEffect(
+                        ReadBookEffect.UpdateReaderConfig(setOf(ConfigUpdateAction.UpdateStyle))
+                    )
+                }
+            }
+            is ConfigUpdate.BookmarkBadgeOffsetTop -> {
+                scope.launch {
+                    readSettingsRepository.update { it.copy(bookmarkBadgeOffsetTop = update.value) }
+                    readSettingsRepository.preferences.first { it.bookmarkBadgeOffsetTop == update.value }
+                    host.emitEffect(
+                        ReadBookEffect.UpdateReaderConfig(setOf(ConfigUpdateAction.UpdateStyle))
+                    )
+                }
+            }
+            is ConfigUpdate.BookmarkBadgeOffsetBottom -> {
+                scope.launch {
+                    readSettingsRepository.update { it.copy(bookmarkBadgeOffsetBottom = update.value) }
+                    readSettingsRepository.preferences.first { it.bookmarkBadgeOffsetBottom == update.value }
+                    host.emitEffect(
+                        ReadBookEffect.UpdateReaderConfig(setOf(ConfigUpdateAction.UpdateStyle))
+                    )
+                }
+            }
+            is ConfigUpdate.BookmarkBadgeOffsetLeft -> {
+                scope.launch {
+                    readSettingsRepository.update { it.copy(bookmarkBadgeOffsetLeft = update.value) }
+                    readSettingsRepository.preferences.first { it.bookmarkBadgeOffsetLeft == update.value }
+                    host.emitEffect(
+                        ReadBookEffect.UpdateReaderConfig(setOf(ConfigUpdateAction.UpdateStyle))
+                    )
+                }
+            }
+            is ConfigUpdate.BookmarkBadgeOffsetRight -> {
+                scope.launch {
+                    readSettingsRepository.update { it.copy(bookmarkBadgeOffsetRight = update.value) }
+                    readSettingsRepository.preferences.first { it.bookmarkBadgeOffsetRight == update.value }
                     host.emitEffect(
                         ReadBookEffect.UpdateReaderConfig(setOf(ConfigUpdateAction.UpdateStyle))
                     )

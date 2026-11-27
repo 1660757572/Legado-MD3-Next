@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -153,6 +154,20 @@ fun AppModalBottomSheet(
     val sheetDragHandleColor = LegadoTheme.colorScheme.onSurfaceVariant
     val composeEngine = LegadoTheme.composeEngine
     val isMochi = composeEngine == ComposeEngine.Mochi
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    // 大屏（横屏平板/手机与竖屏平板）不再让 sheet 铺满整屏：宽屏横屏取约 1/3，
+    // 其余大屏统一取一半，并靠右停靠。手机竖屏仍保持全宽底部面板。
+    val isLargeScreen = configuration.screenWidthDp >= 600 ||
+        configuration.smallestScreenWidthDp >= 600
+    val narrowSheet = isLandscape || isLargeScreen
+    val sheetWidthFraction = when {
+        isLandscape && configuration.screenWidthDp >= 840 -> 0.36f
+        narrowSheet -> 0.5f
+        else -> 1f
+    }
+    val narrowSheetMaxWidth = (configuration.screenWidthDp.dp * sheetWidthFraction)
+        .coerceAtMost(640.dp)
 
     // Mochi attaches a sibling ComposeView to the Activity decor. Other windows need their own
     // modal host to retain window insets and the local back dispatcher.
@@ -175,6 +190,8 @@ fun AppModalBottomSheet(
                 onDismiss = { if (show) onDismissRequest() },
                 color = sheetContainerColor,
                 hideNavigationBar = false,
+                widthFraction = sheetWidthFraction,
+                alignEnd = narrowSheet,
             ) {
                 if (registry != null) {
                     DisposableEffect(registry, state) {
@@ -300,6 +317,8 @@ fun AppModalBottomSheet(
                     containerColor = sheetContainerColor,
                     dragHandleColor = sheetDragHandleColor,
                     enableWindowDim = true,
+                    sheetMaxWidth = narrowSheetMaxWidth,
+                    alignEnd = narrowSheet,
                     content = sheetBody,
                 )
             } else {
@@ -314,6 +333,8 @@ fun AppModalBottomSheet(
                     dragHandleColor = sheetDragHandleColor,
                     onDismissRequest = onDismissRequest,
                     enableWindowDim = true,
+                    sheetMaxWidth = narrowSheetMaxWidth,
+                    alignEnd = narrowSheet,
                     content = sheetBody,
                 )
             }
@@ -356,6 +377,7 @@ fun AppModalBottomSheet(
                         },
                         contentWindowInsets = contentWindowInsets,
                         sheetGesturesEnabled = sheetGesturesEnabled,
+                        sheetMaxWidth = narrowSheetMaxWidth,
                     ) {
                         val sheetBody: @Composable () -> Unit = {
                             ProvideAppDensity {

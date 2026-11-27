@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +74,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.legado.app.ui.widget.components.icon.AppIcon
 import androidx.compose.ui.zIndex
 import io.legado.app.R
 import io.legado.app.domain.model.settings.READ_STYLE_PRESET_COUNT
@@ -571,7 +571,7 @@ fun ThemeListContent(
                                     },
                                 )
                                 if (manageMode && isPreset) {
-                                    Icon(
+                                    AppIcon(
                                         imageVector = Icons.Default.Lock,
                                         contentDescription = null,
                                         tint = LegadoTheme.colorScheme.onSurfaceVariant,
@@ -594,7 +594,7 @@ fun ThemeListContent(
                                             ),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(
+                                        AppIcon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = null,
                                             tint = LegadoTheme.colorScheme.onPrimary,
@@ -622,7 +622,7 @@ fun ThemeListContent(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
+                                    AppIcon(
                                         Icons.Default.Add,
                                         contentDescription = stringResource(R.string.add),
                                         modifier = Modifier.size(20.dp),
@@ -816,7 +816,7 @@ private fun ThemeFlowChip(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (config == null) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.Add,
                     contentDescription = stringResource(R.string.add),
                     modifier = Modifier.size(16.dp),
@@ -846,7 +846,7 @@ private fun ThemeFlowChip(
                                 .background(badgeColor, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
+                            AppIcon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
                                 tint = badgeContentColor,

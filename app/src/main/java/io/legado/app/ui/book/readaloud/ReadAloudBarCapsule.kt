@@ -350,7 +350,9 @@ fun ReadAloudBarCapsule(
                         initialDelayMillis = 3000,
                         velocity = 16.dp
                     ),
-                    style = LegadoTheme.typography.labelMediumEmphasized,
+                    style = LegadoTheme.typography.labelMediumEmphasized.let {
+                        it.copy(fontSize = it.fontSize * 1.15f)
+                    },
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 val chapter = chapterTitle.ifBlank {
@@ -368,7 +370,9 @@ fun ReadAloudBarCapsule(
                         initialDelayMillis = 3000,
                         velocity = 16.dp
                     ),
-                    style = LegadoTheme.typography.labelSmall,
+                    style = LegadoTheme.typography.labelSmall.let {
+                        it.copy(fontSize = it.fontSize * 1.15f)
+                    },
                     color = LegadoTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

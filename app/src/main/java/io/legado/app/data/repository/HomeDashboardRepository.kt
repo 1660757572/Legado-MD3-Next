@@ -104,7 +104,7 @@ class HomeDashboardRepository(
         localPreferencesRepository.getInt(CAROUSEL_STYLE_KEY, 0)
 
     override suspend fun updateCarouselStyle(style: Int) {
-        localPreferencesRepository.putInt(CAROUSEL_STYLE_KEY, style.coerceIn(0, 1))
+        localPreferencesRepository.putInt(CAROUSEL_STYLE_KEY, style.coerceIn(0, 2))
     }
 
     override fun observeRecentProgressStyle(): Flow<Int> =
@@ -112,6 +112,13 @@ class HomeDashboardRepository(
 
     override suspend fun updateRecentProgressStyle(style: Int) {
         localPreferencesRepository.putInt(RECENT_PROGRESS_STYLE_KEY, style.coerceIn(0, 1))
+    }
+
+    override fun observeLongPressEditEnabled(): Flow<Boolean> =
+        localPreferencesRepository.getBoolean(LONG_PRESS_EDIT_KEY, true)
+
+    override suspend fun updateLongPressEditEnabled(enabled: Boolean) {
+        localPreferencesRepository.putBoolean(LONG_PRESS_EDIT_KEY, enabled)
     }
 
     override suspend fun updateDailyGoal(minutes: Int) {
@@ -171,5 +178,8 @@ class HomeDashboardRepository(
 
         /** 最近阅读进度样式；0 = 横向进度条，1 = 圆环。 */
         const val RECENT_PROGRESS_STYLE_KEY = "home_recent_progress_style"
+
+        /** 横屏首页长按拖拽编辑开关，默认开启。 */
+        const val LONG_PRESS_EDIT_KEY = "home_dashboard_long_press_edit"
     }
 }

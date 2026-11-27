@@ -87,7 +87,6 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.Bookmark
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isLocalTxt
-import io.legado.app.ui.book.read.ReadMenuSourceDropdown
 import io.legado.app.ui.book.toc.DownloadState
 import io.legado.app.ui.book.toc.TocBookmarkItemUi
 import io.legado.app.ui.book.toc.TocEffect
@@ -165,6 +164,8 @@ fun ReaderBookSheetRoute(
     onEditLocalTocRule: (String?) -> Unit = {},
     /** 宿主内存中的 Book：与顶栏更多菜单同源，不依赖 books 表查询是否命中。 */
     book: Book? = null,
+    /** 目录页“全书搜索”：把当前关键词带到全文搜索 sheet。 */
+    onSearchFullText: (String) -> Unit = {},
     viewModel: TocViewModel = koinViewModel(key = "reader-book-sheet-$bookUrl"),
 ) {
     // 组合期同步绑定，早于订阅建立：首次打开不再赌 LaunchedEffect
@@ -231,6 +232,7 @@ fun ReaderBookSheetRoute(
             pendingExportMarkdown = isMarkdown
             exportLauncher.launch(fileName)
         },
+        onSearchFullText = onSearchFullText,
         bookSource = bookSource,
         onOpenFullBookInfo = onOpenFullBookInfo,
         onOpenChapterUrl = onOpenChapterUrl,
@@ -256,6 +258,7 @@ private fun ReaderBookSheet(
     onOpenFullScreen: (ReaderBookSheetTab) -> Unit,
     onEditLocalTocRule: (String?) -> Unit,
     onExportBookmarks: (isMarkdown: Boolean, fileName: String) -> Unit,
+    onSearchFullText: (String) -> Unit,
     bookSource: BookSource? = null,
     onOpenFullBookInfo: () -> Unit = {},
     onOpenChapterUrl: () -> Unit = {},
@@ -364,6 +367,7 @@ private fun ReaderBookSheet(
                         onChapterClick = onChapterClick,
                         currentChapterIndex = currentChapterIndex,
                         onEditLocalTocRule = onEditLocalTocRule,
+                        onSearchFullText = onSearchFullText,
                     )
 
                     ReaderBookSheetTab.Bookmarks -> ReaderBookBookmarksPage(
@@ -423,7 +427,6 @@ internal fun ReaderBookHeader(
     val current = ((book?.durChapterIndex ?: -1) + 1).coerceAtLeast(0)
     val total = book?.totalChapterNum?.coerceAtLeast(0) ?: 0
     val isLocal = book?.isLocal == true
-    var sourceMenuExpanded by remember { mutableStateOf(false) }
     val themeSettings = LocalAppUiConfiguration.current.theme
     val coverShape = remember(
         themeSettings.bookInfoCoverCornerTopStart,
@@ -470,7 +473,16 @@ internal fun ReaderBookHeader(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            AppText(
+                text = book?.author.orEmpty(),
+                modifier = Modifier.padding(top = 2.dp),
+                style = LegadoTheme.typography.labelSmall,
+                color = LegadoTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(
+                modifier = Modifier.padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
@@ -498,31 +510,6 @@ internal fun ReaderBookHeader(
                     backgroundColor = LegadoTheme.colorScheme.onSheetContent,
                     text = if (total > 0) "$current / $total" else "--",
                 )
-            }
-            if (!isLocal && sourceActions != null && !book?.originName.isNullOrBlank()) {
-                Box {
-                    AppText(
-                        text = book.originName,
-                        modifier = Modifier
-                            .clickable { sourceMenuExpanded = true }
-                            .padding(top = 4.dp),
-                        style = LegadoTheme.typography.labelSmall,
-                        color = LegadoTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    ReadMenuSourceDropdown(
-                        expanded = sourceMenuExpanded,
-                        modifier = Modifier.matchParentSize(),
-                        onDismissRequest = { sourceMenuExpanded = false },
-                        bookSource = bookSource,
-                        payVisible = chapterPayable,
-                        onLogin = sourceActions.onLogin,
-                        onPay = sourceActions.onPay,
-                        onEdit = sourceActions.onEdit,
-                        onDisable = sourceActions.onDisable,
-                    )
-                }
             }
         }
     }
@@ -747,6 +734,7 @@ private fun ReaderBookTocPage(
     onChapterClick: (Int) -> Unit,
     currentChapterIndex: Int?,
     onEditLocalTocRule: (String?) -> Unit,
+    onSearchFullText: (String) -> Unit,
 ) {
     val action = state.action
     val listState = rememberLazyListState()
@@ -830,6 +818,12 @@ private fun ReaderBookTocPage(
                 onQueryChange = { onIntent(TocIntent.SetSearchQuery(it)) },
                 placeholder = stringResource(R.string.search_chapters),
                 modifier = Modifier.weight(1f),
+            )
+            CompactToolIconBox(
+                selected = false,
+                icon = Icons.Default.Search,
+                contentDescription = "全书搜索",
+                onClick = { onSearchFullText(action.searchKey) },
             )
             CompactToolIconBox(
                 selected = action.useReplace,

@@ -53,6 +53,7 @@ fun SliderSettingItem(
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int = 0,
     description: String? = null,
+    cornerRadius: androidx.compose.ui.unit.Dp = 4.dp,
     valueLabel: ((Float) -> String)? = null,
     decimal: Boolean = false,
     onValueChange: (Float) -> Unit
@@ -188,6 +189,7 @@ fun SliderSettingItem(
             SettingItem(
                 title = title,
                 option = displayDescription,
+                cornerRadius = cornerRadius,
                 expanded = expanded,
                 onExpandChange = {
                     if (expanded) {

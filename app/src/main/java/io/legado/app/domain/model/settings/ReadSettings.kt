@@ -24,6 +24,8 @@ data class ReadSettings(
     val useUnderline: Boolean = false,
     val readSliderMode: String = "0",
     val doubleHorizontalPage: String = "0",
+    /** 横屏双页时在中央绘制书沟阴影，模拟实体书装订缝。 */
+    val showBookGutter: Boolean = true,
     val progressBarBehavior: String = "page",
     val mouseWheelPage: Boolean = true,
     val volumeKeyPage: Boolean = true,
@@ -32,6 +34,13 @@ data class ReadSettings(
     val swipeToAddBookmark: Boolean = false,
     val bookmarkBadgeImage: String = "",
     val bookmarkBadgeSize: Int = 10,
+    /** 0 右上 / 1 左上 / 2 右下 / 3 左下。 */
+    val bookmarkBadgeCorner: Int = 0,
+    /** 书签角标四向额外位移（dp），负值表示朝相反方向移动。 */
+    val bookmarkBadgeOffsetTop: Int = 0,
+    val bookmarkBadgeOffsetBottom: Int = 0,
+    val bookmarkBadgeOffsetLeft: Int = 0,
+    val bookmarkBadgeOffsetRight: Int = 0,
     val pageTouchSlop: Int = 0,
     val sliderVibrator: Boolean = false,
     val useNewTocSheet: Boolean = true,
@@ -95,6 +104,10 @@ data class ReadSettings(
     val titleBarIconStyle: Int = 0,
     val readMenuIconItemsPerRow: Int = 5,
     val readMenuIconRowCount: Int = 1,
+    val readMenuBottomBarArrangement: Int = 0,
+    /** 底栏按钮尺寸百分比，100 为标准尺寸。 */
+    val readMenuBottomBarButtonScale: Int = 100,
+    val readMenuBottomBarCapsule: Boolean = false,
     val readMenuBottomCornerRadius: Int = 32,
     val readMenuFloatingBottomBar: Boolean = true,
     val readMenuTopBarBlurMode: Int = ReadMenuBlurMode.None,

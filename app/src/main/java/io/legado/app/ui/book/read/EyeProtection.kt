@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ColorMatrix as ComposeColorMatrix
@@ -28,23 +31,68 @@ object EyeProtection {
     )
 
     fun temperatureForIntensity(intensity: Int): Int {
-        val normalized = intensity.coerceIn(MIN_INTENSITY, MAX_INTENSITY)
-        return (MAX_FILTER_TEMPERATURE - (MAX_FILTER_TEMPERATURE - MIN_FILTER_TEMPERATURE) * normalized / MAX_INTENSITY.toFloat())
+        val normalized = ((intensity.coerceIn(MIN_INTENSITY, MAX_INTENSITY) - 50) / 50f)
+            .coerceIn(0f, 1f)
+        return (MAX_FILTER_TEMPERATURE - (MAX_FILTER_TEMPERATURE - MIN_FILTER_TEMPERATURE) * normalized / 1f)
             .toInt()
     }
 
-    fun matrixValuesForIntensity(intensity: Int): FloatArray {
-        if (intensity <= MIN_INTENSITY) return IDENTITY_MATRIX.copyOf()
+    fun matrixValuesForIntensity(intensity: Int): FloatArray =
+        matrixValuesForStyle(
+            temperature = intensity,
+            softTintEnabled = false,
+            softTint = 0,
+        )
 
-        val cct = temperatureForIntensity(intensity).toFloat()
-        val cctSquared = cct * cct
-        val red = cctSquared * coefficients[0] + cct * coefficients[1] + coefficients[2]
-        val green = cctSquared * coefficients[3] + cct * coefficients[4] + coefficients[5]
-        val blue = cctSquared * coefficients[6] + cct * coefficients[7] + coefficients[8]
+    /**
+     * 色温以 50 为中性原点：0 最冷、50 不偏色、100 最暖。
+     * 淡彩按饱和度矩阵叠加在色温之后，两者共用一个 ColorMatrix，避免两层图层。
+     */
+    fun matrixValuesForStyle(
+        temperature: Int,
+        softTintEnabled: Boolean,
+        softTint: Int,
+    ): FloatArray {
+        val t = temperature.coerceIn(0, 100)
+        val red: Float
+        val green: Float
+        val blue: Float
+        if (t == 50) {
+            red = 1f
+            green = 1f
+            blue = 1f
+        } else if (t > 50) {
+            val cct = temperatureForIntensity(t).toFloat()
+            val cctSquared = cct * cct
+            red = (cctSquared * coefficients[0] + cct * coefficients[1] + coefficients[2])
+                .coerceIn(0.35f, 1.08f)
+            green = (cctSquared * coefficients[3] + cct * coefficients[4] + coefficients[5])
+                .coerceIn(0.35f, 1.05f)
+            blue = (cctSquared * coefficients[6] + cct * coefficients[7] + coefficients[8])
+                .coerceIn(0.35f, 1.05f)
+        } else {
+            val f = (50 - t) / 50f
+            red = 1f - 0.18f * f
+            green = 1f - 0.05f * f
+            blue = 1f + 0.16f * f
+        }
+        if (!softTintEnabled || softTint <= 0) {
+            return floatArrayOf(
+                red, 0f, 0f, 0f, 0f,
+                0f, green, 0f, 0f, 0f,
+                0f, 0f, blue, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            )
+        }
+        val s = (1f - 0.82f * (softTint.coerceIn(0, 100) / 100f)).coerceIn(0.18f, 1f)
+        val inv = 1f - s
+        val lr = 0.299f
+        val lg = 0.587f
+        val lb = 0.114f
         return floatArrayOf(
-            red, 0f, 0f, 0f, 0f,
-            0f, green, 0f, 0f, 0f,
-            0f, 0f, blue, 0f, 0f,
+            red * (lr * inv + s), red * (lg * inv), red * (lb * inv), 0f, 0f,
+            green * (lr * inv), green * (lg * inv + s), green * (lb * inv), 0f, 0f,
+            blue * (lr * inv), blue * (lg * inv), blue * (lb * inv + s), 0f, 0f,
             0f, 0f, 0f, 1f, 0f,
         )
     }
@@ -98,12 +146,20 @@ object EyeProtection {
 @Composable
 fun Modifier.eyeProtectionColorFilter(
     enabled: Boolean,
-    intensity: Int,
+    temperature: Int,
+    softTintEnabled: Boolean,
+    softTint: Int,
 ): Modifier {
-    val cachedColorFilter = remember(enabled, intensity) {
+    val cachedColorFilter = remember(enabled, temperature, softTintEnabled, softTint) {
         if (enabled) {
             ColorFilter.colorMatrix(
-                ComposeColorMatrix(EyeProtection.matrixValuesForIntensity(intensity))
+                ComposeColorMatrix(
+                    EyeProtection.matrixValuesForStyle(
+                        temperature = temperature,
+                        softTintEnabled = softTintEnabled,
+                        softTint = softTint,
+                    )
+                )
             )
         } else {
             null
@@ -113,6 +169,49 @@ fun Modifier.eyeProtectionColorFilter(
 
     return graphicsLayer {
         colorFilter = cachedColorFilter
+    }
+}
+
+/**
+ * 纸纹叠层。用确定性的短纤维和细颗粒画出纸张手感，不引入位图资源；
+ * 只在护眼模式开启且用户打开「模拟纸纹」时参与绘制。
+ */
+fun Modifier.eyeProtectionPaperOverlay(
+    enabled: Boolean,
+    strength: Int,
+    isDark: Boolean,
+): Modifier {
+    if (!enabled || strength <= 0) return this
+    return drawWithContent {
+        drawContent()
+        val amount = (strength / 100f).coerceIn(0f, 1f)
+        val fiberColor = if (isDark) Color.White else Color(0xFF6A4C31)
+        val fiberAlpha = (0.018f + 0.08f * amount) * if (isDark) 0.75f else 1f
+        val width = size.width
+        val height = size.height
+        if (width <= 0f || height <= 0f) return@drawWithContent
+        val fiberCount = 360
+        repeat(fiberCount) { index ->
+            val fx = ((index * 0.61803399f) % 1f) * width
+            val fy = ((index * 0.75487766f) % 1f) * height
+            val length = 2f + (index % 7) * 1.1f
+            drawLine(
+                color = fiberColor.copy(alpha = fiberAlpha * (0.55f + (index % 5) * 0.1f)),
+                start = Offset(fx, fy),
+                end = Offset(fx + length, fy + 0.55f),
+                strokeWidth = 0.7f,
+            )
+        }
+        val speckCount = 180
+        repeat(speckCount) { index ->
+            val sx = ((index * 0.41421356f) % 1f) * width
+            val sy = ((index * 0.73205081f) % 1f) * height
+            drawCircle(
+                color = fiberColor.copy(alpha = fiberAlpha * 0.7f),
+                radius = 0.8f,
+                center = Offset(sx, sy),
+            )
+        }
     }
 }
 

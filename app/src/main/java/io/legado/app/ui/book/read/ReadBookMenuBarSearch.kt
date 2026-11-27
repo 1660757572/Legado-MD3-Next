@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.text.AnimatedText
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 internal fun SearchBottomMenuContent(
@@ -181,7 +181,7 @@ private fun SearchMenuActionButton(
     onClick: () -> Unit,
 ) {
     SearchPillSurface(modifier = modifier, onClick = onClick) {
-        Icon(
+        AppIcon(
             imageVector = icon,
             contentDescription = iconContentDescription,
             tint = LegadoTheme.colorScheme.primary,

@@ -332,6 +332,10 @@ data class MainRouteTxtTocRulePreview(
 @Serializable
 data object MainRouteAllBookmark : MainRoute
 
+/** 阅读成就与徽章页（我的页入口与可选一级页共用）。 */
+@Serializable
+data object MainRouteAchievement : MainRoute
+
 /** 朗读设置 hub（设置 → 朗读设置）：变声器 / 引擎 / 识别 / 正则角色。 */
 @Serializable
 data object MainRouteMultiRoleRule : MainRoute

@@ -174,6 +174,7 @@ import io.legado.app.ui.config.themeManage.ThemeManageRouteScreen
 import io.legado.app.ui.config.translation.TranslationConfigRouteScreen
 import io.legado.app.ui.dict.rule.DictRuleRouteScreen
 import io.legado.app.ui.highlightTagRule.HighlightTagRuleRouteScreen
+import io.legado.app.ui.main.achievement.AchievementRouteScreen
 import io.legado.app.ui.main.my.TagLibraryScreen
 import io.legado.app.ui.login.SourceLoginIntent
 import io.legado.app.ui.login.SourceLoginRoute
@@ -555,7 +556,17 @@ fun MainActivity.mainEntryProvider(
             capsuleAnchorPreview = capsuleAnchorPreview,
             onNavigationRailWidthChanged = onNavigationRailWidthChanged,
             onMainDestinationChanged = {
-                if (panesEnabled) onNavigateToRoute(MainRouteHome)
+                if (panesEnabled) {
+                    // 必须走全局栈重置。走 entry 内的 onNavigateToRoute 会被
+                    // MainEntryNavigation 当成"在当前栏里再开一页"，Settings /
+                    // Appearance 还留在栈上，第三列就永远退不掉。
+                    MainNavigator.navigateToRoute(
+                        backStack = backStack,
+                        route = MainRouteHome,
+                        tracker = navRouteTracker,
+                        resetToHome = true,
+                    )
+                }
             },
             onOpenSettings = {
                 onNavigateToRoute(MainRouteSettings)
@@ -675,6 +686,9 @@ fun MainActivity.mainEntryProvider(
             },
             onNavigateToAllBookmark = {
                 onNavigateToRoute(MainRouteAllBookmark)
+            },
+            onNavigateToAchievement = {
+                onNavigateToRoute(MainRouteAchievement)
             },
             onNavigateToAbout = {
                 onNavigateToRoute(MainRouteAbout)
@@ -1011,6 +1025,9 @@ fun MainActivity.mainEntryProvider(
                 controller.onPause()
             }
 
+            DisposableEffect(Unit) {
+                onDispose { io.legado.app.help.ambience.AmbienceController.stop() }
+            }
             ReadBookRouteScreen(
                 viewModel = readBookViewModel,
                 readerSessionViewModel = readerSessionViewModel,
@@ -1558,8 +1575,8 @@ fun MainActivity.mainEntryProvider(
                         bookUrl = bookUrl,
                         inBookshelf = inBookshelf,
                         chapterChanged = chapterChanged,
-                        // 与详情页封面登记在同一个 key 上，封面才能从详情页继续飞进阅读页。
-                        sharedCoverKey = route.sharedCoverKey ?: bookCoverSharedElementKey(bookUrl),
+                        // 详情页「开始阅读」的展开锚点：与按钮同一 key，封面隐藏时也能从按钮长成正文。
+                        sharedCoverKey = readerStartButtonSharedElementKey(bookUrl),
                     )
                 )
             },
@@ -1920,6 +1937,10 @@ fun MainActivity.mainEntryProvider(
 
     entry<MainRouteAllBookmark> {
         AllBookmarkRouteScreen(onBack = { onNavigateBack() })
+    }
+
+    entry<MainRouteAchievement> {
+        AchievementRouteScreen(onBackClick = { onNavigateBack() })
     }
 
     entry<MainRouteMultiRoleRule> {

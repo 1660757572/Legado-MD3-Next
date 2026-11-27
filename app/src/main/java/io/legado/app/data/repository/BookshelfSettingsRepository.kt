@@ -75,6 +75,7 @@ internal fun Preferences.toBookshelfSettings() = BookshelfSettings(
     bookshelfTitleCenter = compatDsBoolean(PreferKey.bookshelfTitleCenter) ?: true,
     bookshelfTitleMaxLines = compatDsInt(PreferKey.bookshelfTitleMaxLines) ?: 2,
     bookshelfCoverShadow = compatDsBoolean(PreferKey.bookshelfCoverShadow) ?: false,
+    bookshelfSpineEffect = compatDsBoolean(PreferKey.bookshelfSpineEffect) ?: false,
     bookshelfCoverShadowStrength =
         (compatDsInt(PreferKey.bookshelfCoverShadowStrength) ?: 40).coerceIn(0, 100),
     bookshelfCardColor = compatDsInt(PreferKey.bookshelfCardColor) ?: 0,
@@ -88,6 +89,7 @@ internal fun Preferences.toBookshelfSettings() = BookshelfSettings(
         (compatDsInt(PreferKey.bookshelfTypeBadgePosition) ?: 3).coerceIn(0, 3),
     bookshelfGridFixedColumns = compatDsBoolean(PreferKey.bookshelfGridFixedColumns) ?: true,
     bookshelfGridFixedCoverWidth = compatDsBoolean(PreferKey.bookshelfGridFixedCoverWidth) ?: true,
+    bookshelfGridImmersive = compatDsBoolean(PreferKey.bookshelfGridImmersive) ?: false,
     bookshelfCoverCornerTopStart =
         (compatDsInt(PreferKey.bookshelfCoverCornerTopStart) ?: 4).coerceIn(0, 48),
     bookshelfCoverCornerTopEnd =
@@ -147,6 +149,7 @@ internal fun BookshelfSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.bookshelfTitleCenter to bookshelfTitleCenter,
     PreferKey.bookshelfTitleMaxLines to bookshelfTitleMaxLines,
     PreferKey.bookshelfCoverShadow to bookshelfCoverShadow,
+    PreferKey.bookshelfSpineEffect to bookshelfSpineEffect,
     PreferKey.bookshelfCoverShadowStrength to bookshelfCoverShadowStrength,
     PreferKey.bookshelfCardColor to bookshelfCardColor,
     PreferKey.bookshelfCardColorDark to bookshelfCardColorDark,
@@ -162,6 +165,7 @@ internal fun BookshelfSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.bookshelfCoverCornerBottomStart to bookshelfCoverCornerBottomStart,
     PreferKey.bookshelfGridFixedColumns to bookshelfGridFixedColumns,
     PreferKey.bookshelfGridFixedCoverWidth to bookshelfGridFixedCoverWidth,
+    PreferKey.bookshelfGridImmersive to bookshelfGridImmersive,
     PreferKey.bookshelfSearchActionDirectToSearch to bookshelfSearchActionDirectToSearch,
     PreferKey.bookshelfSearchShowKeyboard to bookshelfSearchShowKeyboard,
     PreferKey.autoRefresh to autoRefreshBook,

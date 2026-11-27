@@ -64,6 +64,8 @@ data class ThemeExportData(
     val showHome: Boolean = true,
     val showDiscovery: Boolean = true,
     val showRss: Boolean = true,
+    val showStatistics: Boolean = false,
+    val showAchievement: Boolean = false,
     val showStatusBar: Boolean = true,
     val swipeAnimation: Boolean = true,
     val showBottomView: Boolean = true,

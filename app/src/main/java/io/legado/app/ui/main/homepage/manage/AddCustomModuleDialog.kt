@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.legado.app.R
 import io.legado.app.domain.model.HomepageModuleType
@@ -30,6 +31,7 @@ import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.divider.PillHeaderDivider
 import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
+import io.legado.app.ui.widget.components.settingItem.CompactSliderSettingItem
 import io.legado.app.ui.widget.components.text.AppText
 
 data class AddDialogPrefill(
@@ -125,6 +127,66 @@ fun <T> AddCustomModuleDialog(
                         style = LegadoTheme.typography.bodySmall,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
+                }
+
+                if (HomepageViewModel.isInfinite(type, null)) {
+                    val layoutJson = remember(layoutConfig) {
+                        runCatching {
+                            JsonParser.parseString(layoutConfig).asJsonObject
+                        }.getOrElse { JsonObject() }
+                    }
+                    // 旧模块可能写的是 layout_columns，也可能只写了 columns；两者都兼容。
+                    val portraitColumns = runCatching {
+                        (layoutJson.get("columns") ?: layoutJson.get("layout_columns")).asInt
+                    }.getOrNull() ?: 2
+                    val landscapeColumns = runCatching {
+                        (
+                            layoutJson.get("columns_landscape")
+                                ?: layoutJson.get("layout_columns_landscape")
+                            ).asInt
+                    }.getOrNull() ?: portraitColumns
+
+                    GlassCard(containerColor = LegadoTheme.colorScheme.onSheetContent) {
+                        Column(Modifier.fillMaxWidth()) {
+                            CompactSliderSettingItem(
+                                title = stringResource(R.string.homepage_layout_columns_portrait),
+                                description = stringResource(
+                                    R.string.homepage_layout_columns_portrait_summary
+                                ),
+                                value = portraitColumns.toFloat(),
+                                valueRange = 1f..6f,
+                                steps = 4,
+                                onValueChange = { columns ->
+                                    val jsonObject = runCatching {
+                                        JsonParser.parseString(layoutConfig).asJsonObject
+                                    }.getOrElse { JsonObject() }
+                                    jsonObject.addProperty("columns", columns.toInt())
+                                    jsonObject.remove("layout_columns")
+                                    layoutConfig = jsonObject.toString()
+                                }
+                            )
+                            CompactSliderSettingItem(
+                                title = stringResource(R.string.homepage_layout_columns_landscape),
+                                description = stringResource(
+                                    R.string.homepage_layout_columns_landscape_summary
+                                ),
+                                value = landscapeColumns.toFloat(),
+                                valueRange = 1f..6f,
+                                steps = 4,
+                                onValueChange = { columns ->
+                                    val jsonObject = runCatching {
+                                        JsonParser.parseString(layoutConfig).asJsonObject
+                                    }.getOrElse { JsonObject() }
+                                    jsonObject.addProperty(
+                                        "columns_landscape",
+                                        columns.toInt()
+                                    )
+                                    jsonObject.remove("layout_columns_landscape")
+                                    layoutConfig = jsonObject.toString()
+                                }
+                            )
+                        }
+                    }
                 }
 
                 AppTextField(

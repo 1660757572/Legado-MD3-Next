@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
@@ -61,6 +62,10 @@ class HomeDashboardUseCase(
     fun observeVisibleSections(): Flow<List<HomeDashboardSection>> =
         gateway.observeVisibleSections()
 
+    fun observeDailyGoal(): Flow<Int> =
+        gateway.observeDailyGoal(DEFAULT_DAILY_READING_GOAL_MINUTES)
+            .map { it.coerceIn(1, MAX_DAILY_READING_GOAL_MINUTES) }
+
     fun observeHomepageModulesEnabled(): Flow<Boolean> =
         gateway.observeHomepageModulesEnabled()
 
@@ -72,6 +77,9 @@ class HomeDashboardUseCase(
 
     fun observeRecentProgressStyle(): Flow<Int> =
         gateway.observeRecentProgressStyle()
+
+    fun observeLongPressEditEnabled(): Flow<Boolean> =
+        gateway.observeLongPressEditEnabled()
 
     suspend fun updateSelectedSourceSetUrl(sourceUrl: String) {
         gateway.updateSelectedSourceSetUrl(sourceUrl)
@@ -97,6 +105,10 @@ class HomeDashboardUseCase(
         gateway.updateRecentProgressStyle(style)
     }
 
+    suspend fun updateLongPressEditEnabled(enabled: Boolean) {
+        gateway.updateLongPressEditEnabled(enabled)
+    }
+
     private fun currentDate(): Flow<String> = flow {
         while (true) {
             val now = clock.now()
@@ -113,7 +125,7 @@ class HomeDashboardUseCase(
     }.distinctUntilChanged()
 
     private companion object {
-        const val RECENT_BOOK_LIMIT = 10
+        const val RECENT_BOOK_LIMIT = 12
         const val MIN_DATE_REFRESH_DELAY_MILLIS = 1_000L
     }
 }

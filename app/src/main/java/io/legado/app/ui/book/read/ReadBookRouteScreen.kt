@@ -84,7 +84,10 @@ import io.legado.app.feature.reader.core.model.readerBackgroundAlpha
 import io.legado.app.feature.reader.core.transition.ReaderPageTurnSpeed
 import io.legado.app.feature.reader.core.transition.ReaderTransitionMode
 import io.legado.app.feature.reader.platform.ReaderPerfTrace
+import io.legado.app.domain.gateway.LabSettingsGateway
 import io.legado.app.help.IntentHelp
+import io.legado.app.help.ReadingLiveActivity
+import io.legado.app.help.glide.ImageLoader
 import io.legado.app.model.ReadBook
 import io.legado.app.model.SourceCallBack
 import io.legado.app.model.translation.TranslationChapterStatus
@@ -93,6 +96,7 @@ import io.legado.app.ui.book.read.sheet.CastSheetVisuals
 import io.legado.app.ui.book.read.sheet.LocalCastSheetVisuals
 import io.legado.app.ui.book.read.sheet.ReaderBookSheetRoute
 import io.legado.app.ui.book.read.sheet.ReaderBookSourceActions
+import io.legado.app.ui.book.read.sheet.ReaderSearchSheetHost
 import io.legado.app.ui.book.read.sheet.TextSelectMenuConfigSheet
 import io.legado.app.ui.book.searchContent.SearchContentResult
 import io.legado.app.ui.login.SourceLoginType
@@ -108,9 +112,11 @@ import io.legado.app.utils.takePersistablePermissionSafely
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -206,9 +212,49 @@ fun ReadBookRouteScreen(
     )
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val labSettingsGateway = org.koin.compose.koinInject<LabSettingsGateway>()
+    val labSettings by labSettingsGateway.settings.collectAsStateWithLifecycle(
+        initialValue = labSettingsGateway.currentSettings
+    )
     val appUiConfiguration = LocalAppUiConfiguration.current
     val isDarkTheme = appUiConfiguration.isDarkTheme
     val isEInkMode = appUiConfiguration.theme.appTheme == "4"
+    val liveBook = state.book
+    var liveActivityCover by remember(liveBook?.bookUrl) {
+        mutableStateOf<android.graphics.Bitmap?>(null)
+    }
+    LaunchedEffect(liveBook?.bookUrl, liveBook?.getDisplayCover()) {
+        val path = liveBook?.getDisplayCover()
+        liveActivityCover = if (path == null) null else withContext(Dispatchers.IO) {
+            runCatching {
+                ImageLoader.loadBitmap(context, path).submit(192, 256).get()
+            }.getOrNull()
+        }
+    }
+    LaunchedEffect(
+        labSettings.readingLiveActivity,
+        labSettings.readingLiveActivityCompactProgress,
+        liveBook?.bookUrl,
+        liveBook?.durChapterIndex,
+        liveBook?.totalChapterNum,
+        liveActivityCover,
+    ) {
+        if (!labSettings.readingLiveActivity) {
+            ReadingLiveActivity.cancel(context)
+            return@LaunchedEffect
+        }
+        liveBook?.let {
+            ReadingLiveActivity.show(
+                context = context,
+                book = it,
+                cover = liveActivityCover,
+                compactProgress = labSettings.readingLiveActivityCompactProgress,
+            )
+        }
+    }
+    DisposableEffect(liveBook?.bookUrl) {
+        onDispose { ReadingLiveActivity.cancel(context) }
+    }
     val eyeProtectionActive = rememberEyeProtectionActive(
         enabled = state.eyeProtection.enabled,
         autoNight = state.eyeProtection.autoNight,
@@ -218,6 +264,9 @@ fun ReadBookRouteScreen(
         endTime = state.eyeProtection.endTime,
     )
     val effectsReady = remember(viewModel) { CompletableDeferred<Unit>() }
+    // 阅读页全文搜索改为 sheet 呈现，避免整屏二级页跳转的生硬切换。
+    var readerSearchVisible by remember { mutableStateOf(false) }
+    var readerSearchWord by remember { mutableStateOf<String?>(null) }
     val menuBackdrop = rememberLayerBackdrop()
     val selectionBackdrop = if (LegadoTheme.composeEngine == ComposeEngine.Miuix &&
         appUiConfiguration.theme.useHyperOs4Components &&
@@ -256,6 +305,7 @@ fun ReadBookRouteScreen(
 
     BackHandler(enabled = canHandleBack) {
         when {
+            state.activeDialog != null -> viewModel.onIntent(ReadBookIntent.DismissDialog)
             state.activeSheet != null -> viewModel.onIntent(ReadBookIntent.DismissSheet)
             state.isShowingSearchResult -> viewModel.onIntent(ReadBookIntent.ExitSearch)
             state.isAutoPage -> viewModel.onIntent(ReadBookIntent.StopAutoPage)
@@ -315,6 +365,8 @@ fun ReadBookRouteScreen(
         }
     }
 
+    // AI 对话改为阅读页底部 sheet：打开后不离开正文，划词「问 AI」可预填选中文本。
+    var readerAiChatRequest by remember { mutableStateOf<ReaderAiChatRequest?>(null) }
     val launchReadStyleFilePicker = rememberReadStyleFilePickers(viewModel::onIntent)
 
     var pendingMenuCustomIconId by remember { mutableStateOf<String?>(null) }
@@ -418,18 +470,20 @@ fun ReadBookRouteScreen(
                                 }
                             }
                             is ReadBookEffect.OpenSearch -> {
-                                onOpenSearch(effect.word, effect.bookUrl, effect.autoFocus)
+                                readerSearchWord = effect.word
+                                readerSearchVisible = true
                             }
                             is ReadBookEffect.OpenBookVoiceCasting -> {
                                 onOpenVoiceCasting(effect.bookUrl)
                             }
                             is ReadBookEffect.OpenAiChat -> {
-                                onOpenAiChat(
-                                    effect.bookUrl,
-                                    effect.bookName,
-                                    effect.bookAuthor,
-                                    effect.chapterIndex,
-                                    effect.chapterTitle,
+                                readerAiChatRequest = ReaderAiChatRequest(
+                                    bookUrl = effect.bookUrl,
+                                    bookName = effect.bookName,
+                                    bookAuthor = effect.bookAuthor,
+                                    chapterIndex = effect.chapterIndex,
+                                    chapterTitle = effect.chapterTitle,
+                                    initialDraft = effect.initialInput,
                                 )
                             }
                             is ReadBookEffect.OpenReadAloudSubPage -> {
@@ -595,9 +649,14 @@ fun ReadBookRouteScreen(
         controller.onReaderMessageChanged()
     }
     val readerSnackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(controller) {
+    val useMochiToast = LegadoTheme.composeEngine == ComposeEngine.Mochi
+    LaunchedEffect(controller, useMochiToast) {
         controller.composeBoundaryMessages.collect { message ->
-            readerSnackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
+            if (useMochiToast) {
+                context.toastOnUi(message)
+            } else {
+                readerSnackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
+            }
         }
     }
     LaunchedEffect(readerPageWindow.current?.id, readerPageWindow.current?.layoutRevision) {
@@ -642,6 +701,13 @@ fun ReadBookRouteScreen(
     val readerTransitioningOut = animatedVisibilityScope?.transition?.let { transition ->
         transition.targetState != EnterExitState.Visible
     } == true
+    ReadRestReminderEffect(
+        enabled = labSettings.enabled && labSettings.readRestReminder,
+        intervalMinutes = labSettings.readRestReminderMinutes,
+        nightEnabled = labSettings.enabled && labSettings.nightRestReminder,
+        nightTime = labSettings.nightRestReminderTime,
+        active = !readerTransitioningOut,
+    )
     LaunchedEffect(readerEntranceSettled) {
         controller.onReaderEntranceStateChanged(readerEntranceSettled)
         if (readerEntranceSettled) viewModel.onReaderEntranceSettled()
@@ -757,6 +823,16 @@ fun ReadBookRouteScreen(
                     )
                     .layerBackdrop(menuBackdrop)
                     .then(
+                        // 通透模式：整页降低不透明度，让底层页面/页缝透出来，模拟真实书页。
+                        // 上限 0.7 保证正文仍然可读；真正的“看到下一页文字”依赖翻页栈叠页，
+                        // 这里先保证视觉通透与设置可调。
+                        if (state.eyeProtection.transparencyEnabled) {
+                            Modifier.graphicsLayer {
+                                alpha = 1f - state.eyeProtection.transparency * 0.003f
+                            }
+                        } else Modifier
+                    )
+                    .then(
                         if (selectionBackdrop != null) {
                             with(selectionBackdrop) { Modifier.recordReaderWhileSelecting(selectionMenuState) }
                         } else Modifier,
@@ -845,12 +921,14 @@ fun ReadBookRouteScreen(
                     )
                 }
             }
-            // 触边界提示：对照旧 `PageDelegate` 的 Snackbar（LENGTH_SHORT），不再用 Toast，
+            // 触边界提示：Mochi 主题走根部的 MochiToastHost；其他主题保留 Snackbar。
             // 重复由控制器侧 1.5s 抑制窗口挡掉。
-            SnackbarHost(
-                hostState = readerSnackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            if (!useMochiToast) {
+                SnackbarHost(
+                    hostState = readerSnackbarHostState,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         }
         ReaderPerfTrace.marker("compose.chrome.begin")
         if (!readerTransitioningOut) ReadBookColorTheme(
@@ -924,6 +1002,11 @@ fun ReadBookRouteScreen(
                                             }
                                         },
                                         onDismissRequest = dismissSheet,
+                                        onSearchFullText = { word ->
+                                            dismissSheet()
+                                            readerSearchWord = word
+                                            readerSearchVisible = true
+                                        },
                                         onChapterClick = { index, chapterPos ->
                                             dismissSheet()
                                             viewModel.onIntent(
@@ -1045,6 +1128,16 @@ fun ReadBookRouteScreen(
             ReaderPerfTrace.marker("compose.selection.end")
         }
         ReaderPerfTrace.marker("compose.chrome.end")
+        if (readerSearchVisible) {
+            state.book?.bookUrl?.let { bookUrl ->
+                ReaderSearchSheetHost(
+                    bookUrl = bookUrl,
+                    searchWord = readerSearchWord,
+                    autoFocus = true,
+                    onDismiss = { readerSearchVisible = false },
+                )
+            }
+        }
 
         // 附件条进入的封面层：共享元素从 36×48 的那一格长到满屏（Crop），
         // 展开完成后封面再淡出，露出已经在下面铺好的正文。
@@ -1087,6 +1180,17 @@ fun ReadBookRouteScreen(
                         .graphicsLayer { alpha = coverAlpha },
                 )
             }
+        }
+
+        readerAiChatRequest?.let { request ->
+            ReaderAiChatSheet(
+                request = request,
+                onDismiss = { readerAiChatRequest = null },
+                onOpenBookInfo = { name, author, bookUrl ->
+                    readerAiChatRequest = null
+                    onOpenBookInfo(name, author, bookUrl)
+                },
+            )
         }
     }
     ReaderPerfTrace.marker("compose.screen.end")

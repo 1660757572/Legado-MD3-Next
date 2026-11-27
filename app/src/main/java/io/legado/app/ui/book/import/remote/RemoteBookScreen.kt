@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -96,6 +95,7 @@ import io.legado.app.utils.startActivityForBook
 import io.legado.app.utils.toastOnUi
 import org.json.JSONObject
 import org.koin.androidx.compose.koinViewModel
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 sealed class RemoteBookDialog {
     data class DownloadArchive(val remoteBook: RemoteBook) : RemoteBookDialog()
@@ -535,7 +535,7 @@ private fun ServerConfigSheetContent(
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                    Icon(
+                    AppIcon(
                         if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                         contentDescription = stringResource(
                             if (passwordVisible) R.string.hide_password else R.string.show_password
@@ -615,7 +615,7 @@ private fun PathNavigationBar(
                     )
 
                     if (!isLast) {
-                        Icon(
+                        AppIcon(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
                             modifier = Modifier.size(12.dp),
@@ -666,7 +666,7 @@ private fun RemoteBookItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
 
-            Icon(
+            AppIcon(
                 imageVector = when {
                     book.isDir -> Icons.Default.Folder
                     book.isOnBookShelf -> Icons.Outlined.Book

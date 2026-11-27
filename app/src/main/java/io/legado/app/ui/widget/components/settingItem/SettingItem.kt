@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.Composable
@@ -42,6 +41,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.legado.app.ui.widget.components.icon.AppIcon
 import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Item as CouiItem
@@ -178,11 +178,11 @@ fun SettingItem(
                 if (enabled) couiColors.summary else couiColors.disabled
             } else LegadoTheme.colorScheme.onSurfaceVariant
             if (painter != null) {
-                Icon(painter = painter, contentDescription = null, tint = tint)
+                AppIcon(painter = painter, contentDescription = null, tint = tint)
             } else if (imageVector != null) {
                 // Mochi 主题下统一替换成同名语义的 Ionicons filled；没有映射时保留原图。
                 val vector = AppIcons.leadingOrNull(imageVector) ?: imageVector
-                Icon(imageVector = vector, contentDescription = null, tint = tint)
+                AppIcon(imageVector = vector, contentDescription = null, tint = tint)
             }
         }
     } else null
@@ -217,7 +217,7 @@ fun SettingItem(
         Box(contentAlignment = Alignment.Center) {
             if (isExpandable && trailingContent == null) {
                 val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
                     modifier = Modifier.rotate(rotation),

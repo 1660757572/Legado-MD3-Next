@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +87,7 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -96,6 +96,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun ExploreRouteScreen(
     viewModel: ExploreViewModel = koinViewModel(),
+    scrollToTopRequest: Long = 0L,
+    onScrollToTopRequestHandled: (Long) -> Unit = {},
     onOpenExploreShow: (title: String?, sourceUrl: String, exploreUrl: String?) -> Unit,
     onOpenLogin: (sourceUrl: String) -> Unit,
     onOpenEdit: (sourceUrl: String) -> Unit,
@@ -139,6 +141,8 @@ fun ExploreRouteScreen(
 
     ExploreScreen(
         state = uiState,
+        scrollToTopRequest = scrollToTopRequest,
+        onScrollToTopRequestHandled = onScrollToTopRequestHandled,
         onIntent = viewModel::onIntent,
         onOpenExploreShow = onOpenExploreShow,
         embeddedPadding = embeddedPadding,
@@ -149,6 +153,8 @@ fun ExploreRouteScreen(
 @Composable
 fun ExploreScreen(
     state: ExploreViewModel.ExploreUiState,
+    scrollToTopRequest: Long = 0L,
+    onScrollToTopRequestHandled: (Long) -> Unit = {},
     onIntent: (ExploreIntent) -> Unit,
     onOpenExploreShow: (title: String?, sourceUrl: String, exploreUrl: String?) -> Unit,
     embeddedPadding: PaddingValues? = null,
@@ -162,6 +168,12 @@ fun ExploreScreen(
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    LaunchedEffect(scrollToTopRequest) {
+        if (scrollToTopRequest > 0L) {
+            listState.animateScrollToItem(0)
+            onScrollToTopRequestHandled(scrollToTopRequest)
+        }
+    }
 
     val stickyHeaderSource by remember(listItems, state.items) {
         derivedStateOf {
@@ -490,7 +502,7 @@ fun ExploreSourceHeader(
                             modifier = Modifier.size(18.dp)
                         )
                     } else {
-                        Icon(
+                        AppIcon(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
                             modifier = Modifier
@@ -512,7 +524,7 @@ fun ExploreSourceHeader(
                                 modifier = Modifier.size(18.dp)
                             )
                         } else {
-                            Icon(
+                            AppIcon(
                                 imageVector = Icons.Default.ChevronRight,
                                 contentDescription = null,
                                 modifier = Modifier

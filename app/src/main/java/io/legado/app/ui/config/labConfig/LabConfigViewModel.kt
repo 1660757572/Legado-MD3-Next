@@ -44,7 +44,21 @@ class LabConfigViewModel(
             settingsGateway.update { settings ->
                 when (intent) {
                     is LabConfigIntent.SetEnabled -> settings.copy(enabled = intent.value)
+                    is LabConfigIntent.SetHdrHighlight ->
+                        settings.copy(hdrHighlight = intent.value)
                     is LabConfigIntent.SetEInkDisplay -> settings.copy(eInkDisplay = intent.value)
+                    is LabConfigIntent.SetReadRestReminder ->
+                        settings.copy(readRestReminder = intent.value)
+                    is LabConfigIntent.SetReadRestReminderMinutes ->
+                        settings.copy(readRestReminderMinutes = intent.value.coerceIn(10, 180))
+                    is LabConfigIntent.SetNightRestReminder ->
+                        settings.copy(nightRestReminder = intent.value)
+                    is LabConfigIntent.SetNightRestReminderTime ->
+                        settings.copy(nightRestReminderTime = intent.value)
+                    is LabConfigIntent.SetReadingLiveActivity ->
+                        settings.copy(readingLiveActivity = intent.value)
+                    is LabConfigIntent.SetReadingLiveActivityCompactProgress ->
+                        settings.copy(readingLiveActivityCompactProgress = intent.value)
                     LabConfigIntent.ExportPageEstimateDiagnostics -> settings
                 }
             }

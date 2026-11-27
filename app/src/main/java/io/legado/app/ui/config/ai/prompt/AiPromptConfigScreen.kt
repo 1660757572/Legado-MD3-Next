@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,6 +34,7 @@ import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun AiPromptConfigRouteScreen(
@@ -104,7 +104,7 @@ fun AiPromptConfigScreen(
                                         onIntent(AiPromptConfigIntent.ResetPrompt(item.taskType))
                                     }
                                 ) {
-                                    Icon(
+                                    AppIcon(
                                         imageVector = Icons.Default.Restore,
                                         contentDescription = stringResource(R.string.ai_prompt_reset_single)
                                     )

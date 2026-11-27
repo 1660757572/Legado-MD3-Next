@@ -85,14 +85,14 @@ class MainAdaptiveLayoutTest {
     fun alwaysModeCannotOverrideMinimumContentOrHeight() {
         assertNull(
             environment(
-                width = 839f,
+                width = 759f,
                 railWidth = 96f,
                 mode = MultiPaneMode.Always
             ).paneLayout(true)
         )
         assertNotNull(
             environment(
-                width = 840f,
+                width = 760f,
                 railWidth = 96f,
                 mode = MultiPaneMode.Always
             ).paneLayout(true)
@@ -103,7 +103,7 @@ class MainAdaptiveLayoutTest {
 
     @Test
     fun insetsAreExcludedFromMinimumSpaceAndRetainedInCoordinates() {
-        assertNull(environment(width = 860f, bounds = Rect(24f, 0f, 836f, 1000f)).paneLayout(false))
+        assertNull(environment(width = 740f, bounds = Rect(24f, 0f, 764f, 1000f)).paneLayout(false))
         val layout =
             checkNotNull(environment(bounds = Rect(24f, 40f, 976f, 980f)).paneLayout(false))
         assertEquals(24f, layout.listBounds.left)

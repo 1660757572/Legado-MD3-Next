@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -38,6 +39,11 @@ abstract class BaseBookWidgetProvider : AppWidgetProvider() {
     @get:LayoutRes
     protected abstract val layoutId: Int
 
+    /** 构建失败时也要用一套一定能被桌面宿主 inflate 的纯系统控件布局，避免出现“载入小组件时出现问题”。 */
+    @get:LayoutRes
+    protected open val fallbackLayoutId: Int
+        get() = layoutId
+
     internal abstract suspend fun buildViews(context: Context, appWidgetId: Int): RemoteViews
 
     override fun onUpdate(
@@ -50,7 +56,7 @@ abstract class BaseBookWidgetProvider : AppWidgetProvider() {
             try {
                 appWidgetIds.forEach { appWidgetId ->
                     val views = runCatching { buildViews(context, appWidgetId) }.getOrNull()
-                        ?: RemoteViews(context.packageName, layoutId)
+                        ?: RemoteViews(context.packageName, fallbackLayoutId)
                     appWidgetManager.updateAppWidget(appWidgetId, views)
                 }
             } finally {
@@ -77,7 +83,7 @@ abstract class BaseBookWidgetProvider : AppWidgetProvider() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             ids.forEach { appWidgetId ->
                 val views = runCatching { buildViews(context, appWidgetId) }.getOrNull()
-                    ?: RemoteViews(context.packageName, layoutId)
+                    ?: RemoteViews(context.packageName, fallbackLayoutId)
                 manager.updateAppWidget(appWidgetId, views)
             }
         }
@@ -258,6 +264,8 @@ class RecentReadingWidgetProvider : BaseBookWidgetProvider() {
 
     override suspend fun buildViews(context: Context, appWidgetId: Int): RemoteViews {
         val views = RemoteViews(context.packageName, layoutId)
+        val night = context.isNightMode()
+        applyRecentWidgetTheme(views, night)
         updateRecentActionStyle(views, DEFAULT_WIDGET_ACCENT)
         val book = BookWidgetRepository.getRecentBook()
         if (book == null) {
@@ -316,11 +324,194 @@ class RecentReadingWidgetProvider : BaseBookWidgetProvider() {
     }
 }
 
+/** 「随机推荐」：五张封面横向扇形堆叠，每张卡内显示书名/作者，点击进入最上面那本。 */
+abstract class RandomRecommendWidgetProviderBase : BaseBookWidgetProvider() {
+
+    protected abstract val transparent: Boolean
+
+    override val layoutId: Int = R.layout.widget_random
+
+    // 主布局里只要有一个桌面宿主不支持的控件，updateAppWidget 就会直接报
+    // “载入桌面窗口小部件时出现问题”。失败时退回纯 FrameLayout + TextView，
+    // 至少能稳定显示占位内容，而不是系统错误页。
+    override val fallbackLayoutId: Int = R.layout.widget_random_fallback
+
+    private val frames = intArrayOf(
+        R.id.widget_random_frame_0,
+        R.id.widget_random_frame_1,
+        R.id.widget_random_frame_2,
+        R.id.widget_random_frame_3,
+        R.id.widget_random_frame_4,
+        R.id.widget_random_frame_5,
+    )
+
+    private val covers = intArrayOf(
+        R.id.widget_random_cover_0,
+        R.id.widget_random_cover_1,
+        R.id.widget_random_cover_2,
+        R.id.widget_random_cover_3,
+        R.id.widget_random_cover_4,
+        R.id.widget_random_cover_5,
+    )
+
+    private val titles = intArrayOf(
+        R.id.widget_random_title_0,
+        R.id.widget_random_title_1,
+        R.id.widget_random_title_2,
+        R.id.widget_random_title_3,
+        R.id.widget_random_title_4,
+        R.id.widget_random_title_5,
+    )
+
+    private val authors = intArrayOf(
+        R.id.widget_random_author_0,
+        R.id.widget_random_author_1,
+        R.id.widget_random_author_2,
+        R.id.widget_random_author_3,
+        R.id.widget_random_author_4,
+        R.id.widget_random_author_5,
+    )
+
+    override suspend fun buildViews(context: Context, appWidgetId: Int): RemoteViews {
+        val views = RemoteViews(context.packageName, layoutId)
+        val night = context.isNightMode()
+        applyRandomWidgetTheme(views, night, transparent)
+        val books = BookWidgetRepository.getRandomRecommendations(covers.size)
+        val bitmaps = coroutineScope {
+            books.map { book -> async { loadCover(context, book) } }.awaitAll()
+        }
+        frames.forEachIndexed { index, frameId ->
+            val book = books.getOrNull(index)
+            views.setViewVisibility(
+                frameId,
+                if (book != null) View.VISIBLE else View.GONE,
+            )
+            if (book != null) {
+                val bitmap = bitmaps.getOrNull(index)
+                if (bitmap != null) {
+                    views.setImageViewBitmap(covers[index], bitmap)
+                } else {
+                    views.setImageViewResource(covers[index], R.drawable.image_cover_default)
+                }
+                views.setTextViewText(titles[index], book.name)
+                views.setTextViewText(authors[index], book.author)
+                // 每张卡各自可点：根布局曾经统一挂最上面那本的 PendingIntent，
+                // 结果点最左侧露出的卡也只会打开最右边那本。
+                views.setOnClickPendingIntent(
+                    frameId,
+                    openBookDetailIntent(context, book, appWidgetId * 16 + index),
+                )
+            }
+        }
+        if (books.isEmpty()) {
+            views.setViewVisibility(R.id.widget_random_hint, View.VISIBLE)
+            views.setTextViewText(
+                R.id.widget_random_hint,
+                context.getString(R.string.widget_random_empty),
+            )
+            return views
+        }
+        views.setViewVisibility(R.id.widget_random_hint, View.GONE)
+        return views
+    }
+}
+
+class RandomRecommendWidgetProvider : RandomRecommendWidgetProviderBase() {
+    override val transparent: Boolean = false
+
+    companion object {
+        fun refreshAll(context: Context) =
+            refreshProvider(context, RandomRecommendWidgetProvider::class.java)
+    }
+}
+
+class RandomRecommendTransparentWidgetProvider : RandomRecommendWidgetProviderBase() {
+    override val transparent: Boolean = true
+
+    companion object {
+        fun refreshAll(context: Context) =
+            refreshProvider(context, RandomRecommendTransparentWidgetProvider::class.java)
+    }
+}
+
+private fun <T : BaseBookWidgetProvider> refreshProvider(
+    context: Context,
+    providerClass: Class<T>,
+) {
+    val manager = AppWidgetManager.getInstance(context)
+    val ids = manager.getAppWidgetIds(ComponentName(context, providerClass))
+    if (ids.isEmpty()) return
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        ids.forEach { id ->
+            val provider = providerClass.getDeclaredConstructor().newInstance()
+            val views = runCatching {
+                provider.buildViews(context.applicationContext, id)
+            }.getOrNull() ?: return@forEach
+            manager.updateAppWidget(id, views)
+        }
+    }
+}
+
+private fun Context.isNightMode(): Boolean =
+    resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+        Configuration.UI_MODE_NIGHT_YES
+
+private fun applyRecentWidgetTheme(views: RemoteViews, night: Boolean) {
+    views.setInt(
+        R.id.widget_recent_card,
+        "setBackgroundResource",
+        if (night) R.drawable.widget_recent_card_dark else R.drawable.widget_recent_card,
+    )
+    val primary = if (night) 0xFFF2EFE8.toInt() else 0xFF1E211F.toInt()
+    val secondary = if (night) 0xFFBDB6AA.toInt() else 0xFF69655D.toInt()
+    val tertiary = if (night) 0xFF9A9488.toInt() else 0xFF7A756B.toInt()
+    views.setTextColor(R.id.widget_recent_label, secondary)
+    views.setTextColor(R.id.widget_recent_title, primary)
+    views.setTextColor(R.id.widget_recent_author, secondary)
+    views.setTextColor(R.id.widget_recent_time, tertiary)
+}
+
+private fun applyRandomWidgetTheme(views: RemoteViews, night: Boolean, transparent: Boolean) {
+    views.setInt(
+        R.id.widget_random_card,
+        "setBackgroundResource",
+        when {
+            transparent -> android.R.color.transparent
+            night -> R.drawable.widget_recent_card_dark
+            else -> R.drawable.widget_recent_card
+        },
+    )
+    // 每张卡片都是白底封面，文字固定用深色，深色模式下也不反转。
+    val primary = 0xFF1E211F.toInt()
+    val secondary = 0xFF69655D.toInt()
+    val titleIds = intArrayOf(
+        R.id.widget_random_title_0,
+        R.id.widget_random_title_1,
+        R.id.widget_random_title_2,
+        R.id.widget_random_title_3,
+        R.id.widget_random_title_4,
+        R.id.widget_random_title_5,
+    )
+    val authorIds = intArrayOf(
+        R.id.widget_random_author_0,
+        R.id.widget_random_author_1,
+        R.id.widget_random_author_2,
+        R.id.widget_random_author_3,
+        R.id.widget_random_author_4,
+        R.id.widget_random_author_5,
+    )
+    titleIds.forEach { views.setTextColor(it, primary) }
+    authorIds.forEach { views.setTextColor(it, secondary) }
+    views.setTextColor(R.id.widget_random_hint, if (night) 0xFFBDB6AA.toInt() else 0xFF7A756B.toInt())
+}
+
 /** 应用回到前台时刷新两个组件，保证阅读进度和最近一本是最新的。 */
 object BookWidgets {
     fun refreshAll(context: Context) {
         ShelfSpineWidgetProvider.refreshAll(context)
         RecentReadingWidgetProvider.refreshAll(context)
+        RandomRecommendWidgetProvider.refreshAll(context)
+        RandomRecommendTransparentWidgetProvider.refreshAll(context)
     }
 }
 

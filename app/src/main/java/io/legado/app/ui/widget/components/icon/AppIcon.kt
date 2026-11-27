@@ -2,6 +2,7 @@ package io.legado.app.ui.widget.components.icon
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -32,7 +33,7 @@ fun AppIcon(
     modifier: Modifier = Modifier,
     tint: Color = Color.Unspecified,
 ) {
-    val defaultTintColor = LegadoTheme.colorScheme.onSurface
+    val defaultTintColor = LocalContentColor.current
     val finalTint = tint.takeOrElse { defaultTintColor }
 
     val colorFilter = remember(finalTint) {

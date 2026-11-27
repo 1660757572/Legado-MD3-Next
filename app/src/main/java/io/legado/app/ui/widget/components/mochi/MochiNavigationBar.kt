@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import ui.feice.mochi.basic.MochiTabBar
 import ui.feice.mochi.basic.MochiTabBarDefaults
+import ui.feice.mochi.basic.MochiTabBarScrollBehavior
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.theme.MochiTheme
 
@@ -29,6 +30,8 @@ internal fun AppMochiNavigationBar(
     glass: Boolean = true,
     /** MochiTabBar 自带的 bottomAccessory：固定贴在标签栏上方，和标签栏共用同一块玻璃。 */
     accessory: (@Composable (inline: Boolean) -> Unit)? = null,
+    /** 内容向下滚动时收起成只显示当前图标的小胶囊；为 null 时不收起。 */
+    scrollBehavior: MochiTabBarScrollBehavior? = null,
 ) {
     MochiTabBar(
         items = items,
@@ -58,5 +61,6 @@ internal fun AppMochiNavigationBar(
         windowInsets = WindowInsets(0),
         material = if (glass) MochiTheme.materials.bar else null,
         accessory = accessory,
+        scrollBehavior = scrollBehavior,
     )
 }

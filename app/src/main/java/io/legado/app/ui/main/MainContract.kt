@@ -10,10 +10,11 @@ data class MainUiState(
     val destinations: ImmutableList<MainDestination> = MainDestination.mainDestinations,
     val defaultHomePage: String = "bookshelf",
     val showBottomView: Boolean = true,
-    val useFloatingBottomBar: Boolean = false,
+    val useFloatingBottomBar: Boolean = true,
     val mochiNavAccessory: Boolean = false,
     val recentBook: MainRecentBookUi? = null,
-    val useFloatingBottomBarLiquidGlass: Boolean = false,
+    val useFloatingBottomBarLiquidGlass: Boolean = true,
+    val mochiNavCollapseOnScroll: Boolean = false,
     val pagerSwipeEnabled: Boolean = true,
     val labelVisibilityMode: String = "auto",
     val navExtended: Boolean = false,
@@ -37,6 +38,7 @@ data class MainUiState(
         MainDestination.Explore -> navIconExplore
         MainDestination.Rss -> navIconRss
         MainDestination.My -> navIconMy
+        MainDestination.Statistics, MainDestination.Achievement -> ""
     }
 
     fun selectedCustomIconPath(destination: MainDestination): String = when (destination) {
@@ -45,6 +47,7 @@ data class MainUiState(
         MainDestination.Explore -> navIconExploreSelected
         MainDestination.Rss -> navIconRssSelected
         MainDestination.My -> navIconMySelected
+        MainDestination.Statistics, MainDestination.Achievement -> ""
     }
 }
 

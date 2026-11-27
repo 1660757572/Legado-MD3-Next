@@ -338,9 +338,17 @@ class AiChatViewModel(
         viewModelScope.launch {
             aiChatGateway.deleteConversation(conversationId)
             if (currentConversationId.value == conversationId) {
+                streamingJob?.cancel()
                 currentConversationId.value = null
                 _uiState.update { it.copy(messages = persistentListOf(), currentConversationId = null) }
-                createConversation()
+                // 删除后不能无条件新建会话：否则列表里会立刻多出一个同名 "New Chat"，
+                // 看起来像删除失败。优先切到剩余会话；确实为空时才新建。
+                val remaining = _uiState.value.conversations.firstOrNull { it.id != conversationId }
+                if (remaining != null) {
+                    selectConversation(remaining.id)
+                } else {
+                    createConversation()
+                }
             }
         }
     }

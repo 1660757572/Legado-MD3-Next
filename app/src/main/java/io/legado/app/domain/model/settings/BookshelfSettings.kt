@@ -45,6 +45,8 @@ data class BookshelfSettings(
     val bookshelfTitleCenter: Boolean = true,
     val bookshelfTitleMaxLines: Int = 2,
     val bookshelfCoverShadow: Boolean = false,
+    /** 全局书脊光影：所有封面左侧绘制书脊高光与阴影。 */
+    val bookshelfSpineEffect: Boolean = false,
     /** 封面投影强度（0–100），越大越深、扩散越广。 */
     val bookshelfCoverShadowStrength: Int = 40,
     val bookshelfCardColor: Int = 0,
@@ -61,6 +63,11 @@ data class BookshelfSettings(
     val bookshelfGridFixedColumns: Boolean = true,
     /** 网格固定封面宽度；关闭后封面铺满列宽（两者至少开一个）。 */
     val bookshelfGridFixedCoverWidth: Boolean = true,
+    /**
+     * 网格沉浸模式：封面之间只留 1dp、去掉左右屏幕边距与封面圆角。
+     * 只在紧凑/仅封面样式下有效，统一走 [gridImmersiveActive]。
+     */
+    val bookshelfGridImmersive: Boolean = false,
     /** 书架封面四角圆角（dp），四个角可分别设置。 */
     val bookshelfCoverCornerTopStart: Int = 4,
     val bookshelfCoverCornerTopEnd: Int = 4,
@@ -71,4 +78,8 @@ data class BookshelfSettings(
     val bookshelfSearchShowKeyboard: Boolean = true,
     val autoRefreshBook: Boolean = false,
     val saveTabPosition: Long = BookGroup.IdAll,
-)
+) {
+    /** 沉浸网格是否真正生效：样式为紧凑(1)/仅封面(2)时才贴边排布。 */
+    val gridImmersiveActive: Boolean
+        get() = bookshelfGridImmersive && bookshelfGridLayout != 0
+}

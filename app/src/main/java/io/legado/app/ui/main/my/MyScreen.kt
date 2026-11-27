@@ -23,15 +23,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import io.legado.app.ui.widget.components.coui.appVerticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FindReplace
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Label
@@ -55,7 +55,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
-import io.legado.app.ui.file.FileManageActivity
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.widget.components.AppScaffold
@@ -79,6 +78,7 @@ fun MyRouteScreen(
     viewModel: MyViewModel = koinViewModel(),
     onOpenSettings: () -> Unit,
     onNavigateToChat: () -> Unit,
+    onOpenAchievement: () -> Unit,
     onNavigate: (PrefClickEvent) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -106,6 +106,7 @@ fun MyRouteScreen(
         onIntent = viewModel::onIntent,
         onOpenSettings = onOpenSettings,
         onNavigateToChat = onNavigateToChat,
+        onOpenAchievement = onOpenAchievement,
         onNavigate = onNavigate,
     )
 }
@@ -117,6 +118,7 @@ fun MyScreen(
     onIntent: (MyIntent) -> Unit,
     onOpenSettings: () -> Unit,
     onNavigateToChat: () -> Unit,
+    onOpenAchievement: () -> Unit,
     onNavigate: (PrefClickEvent) -> Unit,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
@@ -215,9 +217,14 @@ fun MyScreen(
                     }
                 )
                 ClickableSettingItem(
-                    title = stringResource(R.string.bookmark),
+                    title = stringResource(R.string.all_bookmark),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Bookmark),
                     onClick = { onNavigate(PrefClickEvent.OpenAllBookmark) }
+                )
+                ClickableSettingItem(
+                    title = stringResource(R.string.achievement),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.EmojiEvents),
+                    onClick = { onOpenAchievement() }
                 )
                 ClickableSettingItem(
                     title = stringResource(R.string.read_record),
@@ -234,24 +241,10 @@ fun MyScreen(
                     }
                 )
                 ClickableSettingItem(
-                    title = stringResource(R.string.file_manage),
-                    imageVector = AppIcons.leadingOrNull(Icons.Default.Folder),
-                    onClick = {
-                        onNavigate(PrefClickEvent.StartActivity(FileManageActivity::class.java))
-                    }
-                )
-                ClickableSettingItem(
                     title = stringResource(R.string.about),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Info),
                     onClick = {
                         onNavigate(PrefClickEvent.OpenAbout)
-                    }
-                )
-                ClickableSettingItem(
-                    title = stringResource(R.string.exit),
-                    imageVector = AppIcons.leadingOrNull(Icons.AutoMirrored.Filled.ExitToApp),
-                    onClick = {
-                        onNavigate(PrefClickEvent.ExitApp)
                     }
                 )
             }

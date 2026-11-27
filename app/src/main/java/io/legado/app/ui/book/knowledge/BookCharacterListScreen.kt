@@ -47,6 +47,7 @@ import io.legado.app.ui.ai.AiReasoningModeButton
 import io.legado.app.ui.ai.AiTaskResultSheet
 import io.legado.app.ui.ai.chat.ReasoningCard
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppFloatingActionButton
 import io.legado.app.ui.widget.components.AppScaffold
@@ -58,6 +59,8 @@ import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.progressIndicator.AppCircularProgressIndicator
 import io.legado.app.ui.widget.components.tabRow.AppTabRow
 import io.legado.app.ui.widget.components.text.AnimatedTextLine
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
@@ -182,31 +185,64 @@ private fun CharacterIdentifySheet(
         title = stringResource(R.string.ai_identify_characters),
         startAction = if (sheet != null) {
             {
-                MediumTonalButton(
-                    onClick = { onIntent(CharacterListIntent.RunAiIdentify) },
-                    icon = Icons.Default.Refresh,
-                    contentDescription = stringResource(R.string.retry),
-                    enabled = !sheet.loading,
-                )
+                if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                    MochiIconButton(
+                        onClick = { onIntent(CharacterListIntent.RunAiIdentify) },
+                        enabled = !sheet.loading,
+                        style = MochiButtonStyle.Outlined,
+                    ) {
+                        AppIcon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.retry),
+                        )
+                    }
+                } else {
+                    MediumTonalButton(
+                        onClick = { onIntent(CharacterListIntent.RunAiIdentify) },
+                        icon = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.retry),
+                        enabled = !sheet.loading,
+                    )
+                }
             }
         } else null,
         endAction = if (sheet != null) {
             {
-                Row {
-                    AiReasoningModeButton(
-                        level = sheet.reasoningLevel,
-                        enabled = !sheet.loading,
-                        onLevelChange = {
-                            onIntent(CharacterListIntent.SetAiIdentifyReasoningLevel(it))
-                        },
-                    )
-                    if (sheet.candidates.isNotEmpty()) {
-                        MediumTonalButton(
-                            onClick = { onIntent(CharacterListIntent.SaveAiCandidates) },
-                            contentDescription = stringResource(R.string.ai_identify_characters_save),
-                            icon = Icons.Default.Save,
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // 人物已识别出来后不再需要切换思考模式：只保留运行前的入口。
+                    if (sheet.candidates.isEmpty()) {
+                        AiReasoningModeButton(
+                            level = sheet.reasoningLevel,
                             enabled = !sheet.loading,
+                            onLevelChange = {
+                                onIntent(CharacterListIntent.SetAiIdentifyReasoningLevel(it))
+                            },
                         )
+                    }
+                    if (sheet.candidates.isNotEmpty()) {
+                        if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                            MochiIconButton(
+                                onClick = { onIntent(CharacterListIntent.SaveAiCandidates) },
+                                enabled = !sheet.loading,
+                                style = MochiButtonStyle.Filled,
+                            ) {
+                                AppIcon(
+                                    imageVector = Icons.Default.Save,
+                                    contentDescription = stringResource(
+                                        R.string.ai_identify_characters_save
+                                    ),
+                                )
+                            }
+                        } else {
+                            MediumTonalButton(
+                                onClick = { onIntent(CharacterListIntent.SaveAiCandidates) },
+                                contentDescription = stringResource(
+                                    R.string.ai_identify_characters_save
+                                ),
+                                icon = Icons.Default.Save,
+                                enabled = !sheet.loading,
+                            )
+                        }
                     }
                 }
             }

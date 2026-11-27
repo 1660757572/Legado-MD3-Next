@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +59,7 @@ import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.time.Duration.Companion.milliseconds
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -140,36 +139,29 @@ fun TextSelectMenuConfigSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.8f)
-                .padding(bottom = 16.dp),
+                .padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            LazyColumn(
-                state = lazyListState,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .weight(1f),
-            ) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .animateItem()
-                            .padding(top = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        TinySwitchSettingItem(
-                            title = stringResource(R.string.expand_text_menu),
-                            checked = expandTextMenu,
-                            onCheckedChange = onExpandTextMenuChange
-                        )
-                        TinySwitchSettingItem(
-                            title = stringResource(R.string.show_select_menu_icon),
-                            checked = showSelectMenuIcon,
-                            onCheckedChange = onShowSelectMenuIconChange
-                        )
-                    }
-                }
+            TinySwitchSettingItem(
+                title = stringResource(R.string.expand_text_menu),
+                checked = expandTextMenu,
+                onCheckedChange = onExpandTextMenuChange
+            )
+            TinySwitchSettingItem(
+                title = stringResource(R.string.show_select_menu_icon),
+                checked = showSelectMenuIcon,
+                onCheckedChange = onShowSelectMenuIconChange
+            )
+        }
 
-                stickyHeader(key = "group1") {
+        LazyColumn(
+            state = lazyListState,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            stickyHeader(key = "group1") {
                     SheetHeader(
                         isCollapsed = !group1Expanded,
                         onToggle = { group1Expanded = !group1Expanded },
@@ -323,7 +315,6 @@ fun TextSelectMenuConfigSheet(
             }
         }
     }
-}
 
 @Composable
 private fun SelectMenuItemRow(
@@ -347,7 +338,7 @@ private fun SelectMenuItemRow(
                 onClick = onGroupAction,
                 modifier = Modifier.size(36.dp),
             ) {
-                Icon(
+                AppIcon(
                     imageVector = groupActionIcon,
                     contentDescription = groupActionContentDescription,
                     tint = LegadoTheme.colorScheme.onSurfaceVariant,
@@ -358,7 +349,7 @@ private fun SelectMenuItemRow(
                 onClick = onMoveToHidden,
                 modifier = Modifier.size(36.dp),
             ) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.VisibilityOff,
                     contentDescription = stringResource(R.string.hidden_items),
                     tint = LegadoTheme.colorScheme.onSurfaceVariant,
@@ -409,7 +400,7 @@ private fun HiddenItemsFlowView(
                         fontSize = 12.sp,
                     )
 
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Default.Add,
                         contentDescription = null,
                         tint = LegadoTheme.colorScheme.primary,
@@ -445,7 +436,7 @@ private fun LazyItemScope.SheetHeader(
             description = subtitle,
             color = LegadoTheme.colorScheme.surfaceContainerHigh,
             trailingContent = {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
                     tint = LegadoTheme.colorScheme.onSurfaceVariant,

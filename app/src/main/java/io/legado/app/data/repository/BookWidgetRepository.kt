@@ -16,6 +16,10 @@ object BookWidgetRepository {
     suspend fun getRecentBook(): Book? =
         appDb.bookDao.getWidgetRecentBook()
 
+    /** 桌面「随机推荐」：只从书架里取，打乱后取前几本，避免每次打开都是同一批。 */
+    suspend fun getRandomRecommendations(limit: Int): List<Book> =
+        appDb.bookDao.getWidgetShelfBooks(60).shuffled().take(limit)
+
     suspend fun getTodayReadMinutes(): Int {
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val millis = appDb.readRecordDao.observeReadTimeByDate(date).first() ?: 0L

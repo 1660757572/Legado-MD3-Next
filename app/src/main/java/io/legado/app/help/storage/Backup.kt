@@ -155,6 +155,7 @@ object Backup {
 
     private suspend fun backup(context: Context, path: String?, mode: String = "both") {
         LogUtils.d(TAG, "开始备份 path:$path")
+        BackupProgress.begin()
         LocalConfig.lastBackup = System.currentTimeMillis()
         val aes = BackupAES()
         FileUtils.delete(backupPath)
@@ -246,6 +247,7 @@ object Backup {
             }
         }
         currentCoroutineContext().ensureActive()
+        BackupProgress.update(0.5f)
         if (!BackupConfig.backupIgnoreReadConfig) {
             readStyleGateway.exportConfigsJson().let {
                 FileUtils.createFileIfNotExist(backupPath + File.separator + ReadBookConfig.configFileName)
@@ -322,6 +324,7 @@ object Backup {
         xmlBuilder.append("</map>")
         FileUtils.createFileIfNotExist(backupPath + File.separator + "config.xml")
             .writeText(xmlBuilder.toString())
+        BackupProgress.update(0.65f)
 
         currentCoroutineContext().ensureActive()
         backupBubblePackages(backupPath)
@@ -339,7 +342,9 @@ object Backup {
         } else {
             zipFileName
         }
+        BackupProgress.update(0.75f)
         if (ZipUtils.zipFiles(paths, zipFilePath)) {
+            BackupProgress.update(0.85f)
             if (mode == "both" || mode == "local") {
                 when {
                     path.isNullOrBlank() -> {
@@ -362,6 +367,7 @@ object Backup {
                     AppLog.put("上传备份至webdav失败\n$e", e)
                 }
             }
+            BackupProgress.update(0.95f)
         }
         FileUtils.delete(backupPath)
         FileUtils.delete(zipFilePath)
@@ -375,6 +381,8 @@ object Backup {
         }.let {
             AppWebDav.upBgs(it.toTypedArray())
         }
+        BackupProgress.finish()
+        BackupProgress.clear()
     }
 
     /**

@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.readRecord
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -21,6 +22,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -55,6 +61,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -189,7 +196,11 @@ fun ReadRecordScreen(
     var showActionsSheet by remember { mutableStateOf(false) }
     var heatmapMode by remember { mutableStateOf(HeatmapMode.COUNT) }
     var selectedItemKeys by remember { mutableStateOf(emptySet<String>()) }
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     val listState = rememberLazyListState()
+    // 横屏双列改真瀑布流：各行日期卡高度不同，固定两两一行会在短卡下方留下大片空白。
+    val gridState = rememberLazyStaggeredGridState()
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val inSelectionMode = selectedItemKeys.isNotEmpty()
 
@@ -215,17 +226,20 @@ fun ReadRecordScreen(
             pendingDeleteAction = action
         }
     }
-    val stickyDate by remember(displayMode, listState) {
+    val stickyDate by remember(displayMode, listState, gridState, isLandscape) {
         derivedStateOf {
             if (displayMode == DisplayMode.LATEST) return@derivedStateOf null
-            val stickyKey = listState.layoutInfo.visibleItemsInfo
-                .firstOrNull { info ->
-                    val key = info.key.toString()
-                    key.startsWith("header_") ||
-                        key.startsWith("timeline_header_") ||
-                        key.startsWith("agg_item_") ||
-                        key.startsWith("timeline_item_")
-                }?.key?.toString() ?: return@derivedStateOf null
+            val visibleKeys = if (isLandscape) {
+                gridState.layoutInfo.visibleItemsInfo.map { it.key.toString() }
+            } else {
+                listState.layoutInfo.visibleItemsInfo.map { it.key.toString() }
+            }
+            val stickyKey = visibleKeys.firstOrNull { key ->
+                key.startsWith("header_") ||
+                    key.startsWith("timeline_header_") ||
+                    key.startsWith("agg_item_") ||
+                    key.startsWith("timeline_item_")
+            } ?: return@derivedStateOf null
 
             when {
                 stickyKey.startsWith("header_") -> stickyKey.removePrefix("header_")
@@ -236,12 +250,21 @@ fun ReadRecordScreen(
             }
         }
     }
-    val floatingDate by remember(stickyDate, listState, displayMode) {
+    val floatingDate by remember(stickyDate, listState, gridState, displayMode, isLandscape) {
         derivedStateOf {
             if (displayMode == DisplayMode.LATEST) return@derivedStateOf null
             if (stickyDate == null) return@derivedStateOf null
-            val shouldStick = listState.firstVisibleItemIndex > 1 ||
-                listState.firstVisibleItemScrollOffset > 24
+            val firstIndex = if (isLandscape) {
+                gridState.firstVisibleItemIndex
+            } else {
+                listState.firstVisibleItemIndex
+            }
+            val firstOffset = if (isLandscape) {
+                gridState.firstVisibleItemScrollOffset
+            } else {
+                listState.firstVisibleItemScrollOffset
+            }
+            val shouldStick = firstIndex > 1 || firstOffset > 24
             if (shouldStick) stickyDate else null
         }
     }
@@ -401,6 +424,68 @@ fun ReadRecordScreen(
 
                 "CONTENT" -> {
                     Box(modifier = Modifier.fillMaxSize()) {
+                        if (isLandscape) {
+                            // 横屏真正的两列瀑布流：日期卡按实测高度落到当前较短的一列，
+                            // 不再两两配行，短卡下方不会空出半个屏。
+                            LazyVerticalStaggeredGrid(
+                                columns = StaggeredGridCells.Fixed(2),
+                                state = gridState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalItemSpacing = 0.dp,
+                                contentPadding = adaptiveContentPaddingOnlyVertical(
+                                    top = padding.calculateTopPadding(),
+                                    bottom = padding.calculateBottomPadding() + 16.dp
+                                )
+                            ) {
+                                item(
+                                    key = "summary_card",
+                                    span = StaggeredGridItemSpan.FullLine,
+                                ) {
+                                    SummarySection(
+                                        state = state,
+                                        loadBookCover = loadBookCover,
+                                        onSummaryClick = onSummaryClick,
+                                        applyHorizontalPadding = false,
+                                    )
+                                }
+                                renderStaggeredGridByMode(
+                                    displayMode = displayMode,
+                                    state = state,
+                                    onIntent = onIntent,
+                                    loadBookCover = loadBookCover,
+                                    loadChapterTitle = loadChapterTitle,
+                                    onBookClick = onBookClick,
+                                    onConfirmDelete = onConfirmDelete,
+                                    selectedItemKeys = selectedItemKeys,
+                                    inSelectionMode = inSelectionMode,
+                                    onToggleSelection = { key ->
+                                        selectedItemKeys = if (selectedItemKeys.contains(key)) {
+                                            selectedItemKeys - key
+                                        } else {
+                                            selectedItemKeys + key
+                                        }
+                                    },
+                                    onEnterSelection = { key ->
+                                        selectedItemKeys = selectedItemKeys + key
+                                    },
+                                    onMergeClick = { record ->
+                                        scope.launch {
+                                            val candidates = loadMergeCandidates(record)
+                                            if (candidates.isEmpty()) {
+                                                snackbarHostState.showSnackbar(
+                                                    noMergeCandidatesMessage
+                                                )
+                                            } else {
+                                                mergeDialogData = record to candidates
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        } else {
                         FastScrollLazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -443,8 +528,10 @@ fun ReadRecordScreen(
                                             mergeDialogData = record to candidates
                                         }
                                     }
-                                }
+                                },
+                                twoColumns = false,
                             )
+                        }
                         }
 
                         TopFloatingStickyItem(
@@ -826,7 +913,8 @@ private fun SelectionCheckmark(
 fun SummarySection(
     state: ReadRecordUiState,
     loadBookCover: suspend (String, String) -> String?,
-    onSummaryClick: () -> Unit
+    onSummaryClick: () -> Unit,
+    applyHorizontalPadding: Boolean = true,
 ) {
     val selectedDate = state.selectedDate
 
@@ -848,7 +936,8 @@ fun SummarySection(
                 totalTimeMillis = dailyTime,
                 bookNamesForCover = distinctBooks.take(3),
                 loadBookCover = loadBookCover,
-                onClick = onSummaryClick
+                onClick = onSummaryClick,
+                applyHorizontalPadding = applyHorizontalPadding,
             )
         }
     } else {
@@ -860,9 +949,13 @@ fun SummarySection(
                 title = stringResource(R.string.read_record_total_achievement),
                 bookCount = allBooksCount,
                 totalTimeMillis = totalTime,
-                bookNamesForCover = state.latestRecords.take(5).map { it.bookName to it.bookAuthor },
+                // 宽屏（横屏双列）时右侧装饰书脊排 8 本，竖屏仍为 5 本。
+                bookNamesForCover = state.latestRecords
+                    .take(if (applyHorizontalPadding) 5 else 8)
+                    .map { it.bookName to it.bookAuthor },
                 loadBookCover = loadBookCover,
-                onClick = onSummaryClick
+                onClick = onSummaryClick,
+                applyHorizontalPadding = applyHorizontalPadding,
             )
         }
     }
@@ -877,7 +970,9 @@ fun HeatmapCalendarSection(
     currentMode: HeatmapMode,
     selectedDate: LocalDate?,
     onDateSelected: ((LocalDate) -> Unit)?,
-    config: HeatmapConfig = HeatmapConfig()
+    config: HeatmapConfig = HeatmapConfig(),
+    /** 首页卡片压缩上下留白，让下面的 WebDAV 卡片能和左侧最近阅读对齐。 */
+    compact: Boolean = false,
 ) {
     val (startDate, endDate) = rememberDateRange(dailyReadCounts, dailyReadTimes)
     val days = rememberDaysInRange(startDate, endDate)
@@ -895,8 +990,8 @@ fun HeatmapCalendarSection(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .padding(bottom = 32.dp)
+            .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp)
+            .padding(bottom = if (compact) 24.dp else 32.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
             WeekdayLabelsColumn(
@@ -940,12 +1035,95 @@ fun HeatmapCalendarSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(if (compact) 10.dp else 16.dp))
 
         HeatmapLegend(
             mode = currentMode,
             config = config
         )
+    }
+}
+
+/**
+ * 横屏双列的瀑布流版本：每个日期卡/记录卡是独立 item，由 StaggeredGrid 自己落到较短的一列。
+ *
+ * 竖屏仍走 [renderListByMode]，保持单列懒加载与快速滚动条。
+ */
+fun LazyStaggeredGridScope.renderStaggeredGridByMode(
+    displayMode: DisplayMode,
+    state: ReadRecordUiState,
+    onIntent: (ReadRecordIntent) -> Unit,
+    loadBookCover: suspend (String, String) -> String?,
+    loadChapterTitle: suspend (String, String, Long) -> String?,
+    onBookClick: (String, String) -> Unit,
+    onConfirmDelete: (Int, () -> Unit) -> Unit,
+    selectedItemKeys: Set<String>,
+    inSelectionMode: Boolean,
+    onToggleSelection: (String) -> Unit,
+    onEnterSelection: (String) -> Unit,
+    onMergeClick: (ReadRecord) -> Unit,
+) {
+    when (displayMode) {
+        DisplayMode.AGGREGATE -> {
+            state.groupedRecords.entries.forEach { (date, details) ->
+                item(key = "header_$date") {
+                    AggregateDateCard(
+                        date = date,
+                        details = details,
+                        onIntent = onIntent,
+                        onBookClick = onBookClick,
+                        onConfirmDelete = onConfirmDelete,
+                        selectedItemKeys = selectedItemKeys,
+                        inSelectionMode = inSelectionMode,
+                        onToggleSelection = onToggleSelection,
+                        onEnterSelection = onEnterSelection,
+                        loadBookCover = loadBookCover,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            }
+        }
+
+        DisplayMode.TIMELINE -> {
+            state.timelineRecords.entries.forEach { (date, sessions) ->
+                item(key = "timeline_header_$date") {
+                    TimelineDateCard(
+                        date = date,
+                        sessions = sessions,
+                        onIntent = onIntent,
+                        onBookClick = onBookClick,
+                        onConfirmDelete = onConfirmDelete,
+                        selectedItemKeys = selectedItemKeys,
+                        inSelectionMode = inSelectionMode,
+                        onToggleSelection = onToggleSelection,
+                        onEnterSelection = onEnterSelection,
+                        loadBookCover = loadBookCover,
+                        loadChapterTitle = loadChapterTitle,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            }
+        }
+
+        DisplayMode.LATEST -> {
+            state.latestRecords.forEach { record ->
+                item(key = "latest_${record.selectionKey()}") {
+                    LatestRecordCell(
+                        record = record,
+                        onIntent = onIntent,
+                        onBookClick = onBookClick,
+                        onConfirmDelete = onConfirmDelete,
+                        onMergeClick = onMergeClick,
+                        selectedItemKeys = selectedItemKeys,
+                        inSelectionMode = inSelectionMode,
+                        onToggleSelection = onToggleSelection,
+                        onEnterSelection = onEnterSelection,
+                        loadBookCover = loadBookCover,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -961,193 +1139,389 @@ fun LazyListScope.renderListByMode(
     inSelectionMode: Boolean,
     onToggleSelection: (String) -> Unit,
     onEnterSelection: (String) -> Unit,
-    onMergeClick: (ReadRecord) -> Unit
+    onMergeClick: (ReadRecord) -> Unit,
+    twoColumns: Boolean = false,
 ) {
 
     when (displayMode) {
         DisplayMode.AGGREGATE -> {
-            state.groupedRecords.forEach { (date, details) ->
-                item(key = "header_$date") {
-                    GlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateItem()
-                            .adaptiveHorizontalPadding()
-                            .padding(vertical = 8.dp),
-                        cornerRadius = 12.dp,
-                        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        DateHeader(date, details.sumOf { it.readTime })
-                        HorizontalDivider(
-                            color = LegadoTheme.colorScheme.surface,
-                        )
-                        details.forEachIndexed { index, detail ->
-                            if (index > 0) {
-                                HorizontalDivider(
-                                    color = LegadoTheme.colorScheme.surface,
-                                )
-                            }
-                            key(detail.selectionKey()) {
-                                val itemKey = detail.selectionKey()
-                                val isSelected = selectedItemKeys.contains(itemKey)
-                                val itemContent: @Composable (Modifier) -> Unit = { modifier ->
-                                    ReadRecordItem(
-                                        detail,
-                                        loadBookCover,
-                                        onClick = {
-                                            if (inSelectionMode) {
-                                                onToggleSelection(itemKey)
-                                            } else {
-                                                onBookClick(detail.bookName, detail.bookAuthor)
-                                            }
-                                        },
-                                        onLongClick = { onEnterSelection(itemKey) },
+            val groups = state.groupedRecords.entries.toList()
+            if (twoColumns) {
+                groups.chunked(2).forEach { pair ->
+                    item(key = "header_${pair.first().key}") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem()
+                                .adaptiveHorizontalPadding()
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            pair.forEach { (date, details) ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    AggregateDateCard(
+                                        date = date,
+                                        details = details,
+                                        onIntent = onIntent,
+                                        onBookClick = onBookClick,
+                                        onConfirmDelete = onConfirmDelete,
+                                        selectedItemKeys = selectedItemKeys,
                                         inSelectionMode = inSelectionMode,
-                                        isSelected = isSelected,
-                                        modifier = modifier,
+                                        onToggleSelection = onToggleSelection,
+                                        onEnterSelection = onEnterSelection,
+                                        loadBookCover = loadBookCover,
                                     )
                                 }
-                                val deleteActionDescription = stringResource(R.string.del_read_record)
-                                if (inSelectionMode) {
-                                    itemContent(Modifier)
-                                } else {
-                                    SwipeActionContainer(
-                                        startAction = SwipeAction(
-                                            icon = Icons.Default.Delete,
-                                            background = LegadoTheme.colorScheme.error,
-                                            onSwipe = {
-                                                onConfirmDelete(1) {
-                                                    onIntent(ReadRecordIntent.DeleteDetail(detail))
-                                                }
-                                            },
-                                            contentDescription = deleteActionDescription,
-                                        )
-                                    ) {
-                                        itemContent(Modifier)
-                                    }
-                                }
                             }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                         }
+                    }
+                }
+            } else {
+                groups.forEach { (date, details) ->
+                    item(key = "header_$date") {
+                        AggregateDateCard(
+                            date = date,
+                            details = details,
+                            onIntent = onIntent,
+                            onBookClick = onBookClick,
+                            onConfirmDelete = onConfirmDelete,
+                            selectedItemKeys = selectedItemKeys,
+                            inSelectionMode = inSelectionMode,
+                            onToggleSelection = onToggleSelection,
+                            onEnterSelection = onEnterSelection,
+                            loadBookCover = loadBookCover,
+                            modifier = Modifier
+                                .animateItem()
+                                .adaptiveHorizontalPadding()
+                                .padding(vertical = 8.dp),
+                        )
                     }
                 }
             }
         }
 
         DisplayMode.TIMELINE -> {
-            state.timelineRecords.forEach { (date, sessions) ->
-                item(key = "timeline_header_$date") {
-                    GlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateItem()
-                            .adaptiveHorizontalPadding()
-                            .padding(vertical = 8.dp),
-                        cornerRadius = 12.dp,
-                        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        DateHeader(date)
-                        HorizontalDivider(
-                            color = LegadoTheme.colorScheme.surface,
-                        )
-                        sessions.forEach { session ->
-                            key(session.id) {
-                                val itemKey = session.selectionKey()
-                                val isSelected = selectedItemKeys.contains(itemKey)
-                                val itemContent: @Composable (Modifier) -> Unit = { modifier ->
-                                    TimelineSessionItem(
-                                        item = TimelineItem(session, true),
-                                        onBookClick = { bookName, bookAuthor ->
-                                            if (inSelectionMode) {
-                                                onToggleSelection(itemKey)
-                                            } else {
-                                                onBookClick(bookName, bookAuthor)
-                                            }
-                                        },
-                                        onLongClick = { onEnterSelection(itemKey) },
+            val groups = state.timelineRecords.entries.toList()
+            if (twoColumns) {
+                groups.chunked(2).forEach { pair ->
+                    item(key = "timeline_header_${pair.first().key}") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem()
+                                .adaptiveHorizontalPadding()
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            pair.forEach { (date, sessions) ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    TimelineDateCard(
+                                        date = date,
+                                        sessions = sessions,
+                                        onIntent = onIntent,
+                                        onBookClick = onBookClick,
+                                        onConfirmDelete = onConfirmDelete,
+                                        selectedItemKeys = selectedItemKeys,
                                         inSelectionMode = inSelectionMode,
-                                        isSelected = isSelected,
+                                        onToggleSelection = onToggleSelection,
+                                        onEnterSelection = onEnterSelection,
                                         loadBookCover = loadBookCover,
                                         loadChapterTitle = loadChapterTitle,
-                                        modifier = modifier,
                                     )
                                 }
-                                val deleteActionDescription = stringResource(R.string.del_read_record)
-                                if (inSelectionMode) {
-                                    itemContent(Modifier)
-                                } else {
-                                    SwipeActionContainer(
-                                        startAction = SwipeAction(
-                                            icon = Icons.Default.Delete,
-                                            background = LegadoTheme.colorScheme.error,
-                                            onSwipe = {
-                                                onConfirmDelete(0) {
-                                                    onIntent(ReadRecordIntent.DeleteSession(session))
-                                                }
-                                            },
-                                            contentDescription = deleteActionDescription,
-                                        )
-                                    ) {
-                                        itemContent(Modifier)
-                                    }
-                                }
                             }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                         }
+                    }
+                }
+            } else {
+                groups.forEach { (date, sessions) ->
+                    item(key = "timeline_header_$date") {
+                        TimelineDateCard(
+                            date = date,
+                            sessions = sessions,
+                            onIntent = onIntent,
+                            onBookClick = onBookClick,
+                            onConfirmDelete = onConfirmDelete,
+                            selectedItemKeys = selectedItemKeys,
+                            inSelectionMode = inSelectionMode,
+                            onToggleSelection = onToggleSelection,
+                            onEnterSelection = onEnterSelection,
+                            loadBookCover = loadBookCover,
+                            loadChapterTitle = loadChapterTitle,
+                            modifier = Modifier
+                                .animateItem()
+                                .adaptiveHorizontalPadding()
+                                .padding(vertical = 8.dp),
+                        )
                     }
                 }
             }
         }
 
         DisplayMode.LATEST -> {
-            items(items = state.latestRecords, key = { "${it.deviceId}_${it.bookName}_${it.bookAuthor}" }) { record ->
-                val itemKey = record.selectionKey()
+            val records = state.latestRecords
+            if (twoColumns) {
+                records.chunked(2).forEach { pair ->
+                    item(key = "latest_${pair.first().selectionKey()}") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem()
+                                .adaptiveHorizontalPadding()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            pair.forEach { record ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    LatestRecordCell(
+                                        record = record,
+                                        onIntent = onIntent,
+                                        onBookClick = onBookClick,
+                                        onConfirmDelete = onConfirmDelete,
+                                        onMergeClick = onMergeClick,
+                                        selectedItemKeys = selectedItemKeys,
+                                        inSelectionMode = inSelectionMode,
+                                        onToggleSelection = onToggleSelection,
+                                        onEnterSelection = onEnterSelection,
+                                        loadBookCover = loadBookCover,
+                                    )
+                                }
+                            }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
+                records.forEach { record ->
+                    item(key = "${record.deviceId}_${record.bookName}_${record.bookAuthor}") {
+                        LatestRecordCell(
+                            record = record,
+                            onIntent = onIntent,
+                            onBookClick = onBookClick,
+                            onConfirmDelete = onConfirmDelete,
+                            onMergeClick = onMergeClick,
+                            selectedItemKeys = selectedItemKeys,
+                            inSelectionMode = inSelectionMode,
+                            onToggleSelection = onToggleSelection,
+                            onEnterSelection = onEnterSelection,
+                            loadBookCover = loadBookCover,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AggregateDateCard(
+    date: String,
+    details: List<ReadRecordDetail>,
+    onIntent: (ReadRecordIntent) -> Unit,
+    onBookClick: (String, String) -> Unit,
+    onConfirmDelete: (Int, () -> Unit) -> Unit,
+    selectedItemKeys: Set<String>,
+    inSelectionMode: Boolean,
+    onToggleSelection: (String) -> Unit,
+    onEnterSelection: (String) -> Unit,
+    loadBookCover: suspend (String, String) -> String?,
+    modifier: Modifier = Modifier,
+) {
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 12.dp,
+        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
+    ) {
+        DateHeader(date, details.sumOf { it.readTime })
+        HorizontalDivider(
+            color = LegadoTheme.colorScheme.surface,
+        )
+        details.forEachIndexed { index, detail ->
+            if (index > 0) {
+                HorizontalDivider(
+                    color = LegadoTheme.colorScheme.surface,
+                )
+            }
+            key(detail.selectionKey()) {
+                val itemKey = detail.selectionKey()
                 val isSelected = selectedItemKeys.contains(itemKey)
-                val itemContent: @Composable (Modifier) -> Unit = { modifier ->
-                    LatestReadItem(
-                        record = record,
-                        loadBookCover = loadBookCover,
+                val itemContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                    ReadRecordItem(
+                        detail,
+                        loadBookCover,
                         onClick = {
                             if (inSelectionMode) {
                                 onToggleSelection(itemKey)
                             } else {
-                                onBookClick(record.bookName, record.bookAuthor)
+                                onBookClick(detail.bookName, detail.bookAuthor)
                             }
                         },
                         onLongClick = { onEnterSelection(itemKey) },
                         inSelectionMode = inSelectionMode,
                         isSelected = isSelected,
-                        modifier = modifier
+                        modifier = contentModifier,
                     )
                 }
                 val deleteActionDescription = stringResource(R.string.del_read_record)
-                val mergeActionDescription = stringResource(R.string.a11y_merge_same_name_read_records)
                 if (inSelectionMode) {
-                    itemContent(Modifier.animateItem())
+                    itemContent(Modifier)
                 } else {
                     SwipeActionContainer(
-                        modifier = Modifier.animateItem(),
                         startAction = SwipeAction(
                             icon = Icons.Default.Delete,
                             background = LegadoTheme.colorScheme.error,
                             onSwipe = {
                                 onConfirmDelete(1) {
-                                    onIntent(ReadRecordIntent.DeleteRecord(record))
+                                    onIntent(ReadRecordIntent.DeleteDetail(detail))
                                 }
                             },
-                            contentDescription = deleteActionDescription
-                        ),
-                        endAction = SwipeAction(
-                            icon = Icons.Default.Merge,
-                            background = LegadoTheme.colorScheme.primary,
-                            onSwipe = {
-                                onMergeClick(record)
-                            },
-                            contentDescription = mergeActionDescription
+                            contentDescription = deleteActionDescription,
                         )
                     ) {
                         itemContent(Modifier)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TimelineDateCard(
+    date: String,
+    sessions: List<ReadRecordSession>,
+    onIntent: (ReadRecordIntent) -> Unit,
+    onBookClick: (String, String) -> Unit,
+    onConfirmDelete: (Int, () -> Unit) -> Unit,
+    selectedItemKeys: Set<String>,
+    inSelectionMode: Boolean,
+    onToggleSelection: (String) -> Unit,
+    onEnterSelection: (String) -> Unit,
+    loadBookCover: suspend (String, String) -> String?,
+    loadChapterTitle: suspend (String, String, Long) -> String?,
+    modifier: Modifier = Modifier,
+) {
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 12.dp,
+        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
+    ) {
+        DateHeader(date)
+        HorizontalDivider(
+            color = LegadoTheme.colorScheme.surface,
+        )
+        sessions.forEach { session ->
+            key(session.id) {
+                val itemKey = session.selectionKey()
+                val isSelected = selectedItemKeys.contains(itemKey)
+                val itemContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                    TimelineSessionItem(
+                        item = TimelineItem(session, true),
+                        onBookClick = { bookName, bookAuthor ->
+                            if (inSelectionMode) {
+                                onToggleSelection(itemKey)
+                            } else {
+                                onBookClick(bookName, bookAuthor)
+                            }
+                        },
+                        onLongClick = { onEnterSelection(itemKey) },
+                        inSelectionMode = inSelectionMode,
+                        isSelected = isSelected,
+                        loadBookCover = loadBookCover,
+                        loadChapterTitle = loadChapterTitle,
+                        modifier = contentModifier,
+                    )
+                }
+                val deleteActionDescription = stringResource(R.string.del_read_record)
+                if (inSelectionMode) {
+                    itemContent(Modifier)
+                } else {
+                    SwipeActionContainer(
+                        startAction = SwipeAction(
+                            icon = Icons.Default.Delete,
+                            background = LegadoTheme.colorScheme.error,
+                            onSwipe = {
+                                onConfirmDelete(0) {
+                                    onIntent(ReadRecordIntent.DeleteSession(session))
+                                }
+                            },
+                            contentDescription = deleteActionDescription,
+                        )
+                    ) {
+                        itemContent(Modifier)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LatestRecordCell(
+    record: ReadRecord,
+    onIntent: (ReadRecordIntent) -> Unit,
+    onBookClick: (String, String) -> Unit,
+    onConfirmDelete: (Int, () -> Unit) -> Unit,
+    onMergeClick: (ReadRecord) -> Unit,
+    selectedItemKeys: Set<String>,
+    inSelectionMode: Boolean,
+    onToggleSelection: (String) -> Unit,
+    onEnterSelection: (String) -> Unit,
+    loadBookCover: suspend (String, String) -> String?,
+    modifier: Modifier = Modifier,
+) {
+    val itemKey = record.selectionKey()
+    val isSelected = selectedItemKeys.contains(itemKey)
+    val itemContent: @Composable (Modifier) -> Unit = { contentModifier ->
+        LatestReadItem(
+            record = record,
+            loadBookCover = loadBookCover,
+            onClick = {
+                if (inSelectionMode) {
+                    onToggleSelection(itemKey)
+                } else {
+                    onBookClick(record.bookName, record.bookAuthor)
+                }
+            },
+            onLongClick = { onEnterSelection(itemKey) },
+            inSelectionMode = inSelectionMode,
+            isSelected = isSelected,
+            modifier = contentModifier,
+        )
+    }
+    val deleteActionDescription = stringResource(R.string.del_read_record)
+    val mergeActionDescription = stringResource(R.string.a11y_merge_same_name_read_records)
+    if (inSelectionMode) {
+        Box(modifier = modifier.fillMaxWidth()) { itemContent(Modifier) }
+    } else {
+        SwipeActionContainer(
+            modifier = modifier.fillMaxWidth(),
+            startAction = SwipeAction(
+                icon = Icons.Default.Delete,
+                background = LegadoTheme.colorScheme.error,
+                onSwipe = {
+                    onConfirmDelete(1) {
+                        onIntent(ReadRecordIntent.DeleteRecord(record))
+                    }
+                },
+                contentDescription = deleteActionDescription
+            ),
+            endAction = SwipeAction(
+                icon = Icons.Default.Merge,
+                background = LegadoTheme.colorScheme.primary,
+                onSwipe = {
+                    onMergeClick(record)
+                },
+                contentDescription = mergeActionDescription
+            )
+        ) {
+            itemContent(Modifier)
         }
     }
 }
@@ -1548,7 +1922,8 @@ fun ReadingSummaryCard(
     totalTimeMillis: Long,
     bookNamesForCover: List<Pair<String, String>>,
     loadBookCover: suspend (String, String) -> String?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    applyHorizontalPadding: Boolean = true,
 ) {
 
     val coverPaths by produceState(initialValue = emptyList(), key1 = bookNamesForCover) {
@@ -1573,7 +1948,10 @@ fun ReadingSummaryCard(
                 contentDescription = cardDescription
                 role = Role.Button
             }
-            .adaptiveHorizontalPadding(vertical = 8.dp),
+            .then(
+                if (applyHorizontalPadding) Modifier.adaptiveHorizontalPadding(vertical = 8.dp)
+                else Modifier
+            ),
         containerColor = LegadoTheme.colorScheme.surfaceContainerLow
     ) {
         Row(
@@ -1638,7 +2016,8 @@ fun ReadingSummaryCard(
 
 @Composable
 fun BookStackView(books: List<Pair<Pair<String, String>, String?>>) {
-    val xOffsetStep = 12.dp
+    // 8 本时稍微拉开间距，避免书脊挤成一片；5 本保持原间距。
+    val xOffsetStep = if (books.size > 5) 14.dp else 12.dp
     val stackWidth = 44.dp + (xOffsetStep * (books.size - 1).coerceAtLeast(0))
 
     Box(

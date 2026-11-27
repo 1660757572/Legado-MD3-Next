@@ -23,3 +23,6 @@ fun bookInfoCoverSharedElementKey(bookUrl: String, openRequestId: Long = 0L): St
     BookCoverSharedElement.forDetail(bookUrl).let { key ->
         if (openRequestId == 0L) key else "$key:request:$openRequestId"
     }
+
+/** 详情页「开始阅读」按钮 → 阅读页正文的展开锚点；独立于封面键，避免封面隐藏时断链。 */
+fun readerStartButtonSharedElementKey(bookUrl: String): String = "reader-start:$bookUrl"

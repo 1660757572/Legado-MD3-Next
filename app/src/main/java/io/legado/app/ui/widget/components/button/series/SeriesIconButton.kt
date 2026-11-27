@@ -215,7 +215,8 @@ internal fun SeriesButtonContent(
     textStyle: TextStyle,
     contentColor: Color,
     padding: PaddingValues,
-    spacing: Dp
+    spacing: Dp,
+    leadingContent: (@Composable (Color) -> Unit)? = null,
 ) {
     val hasText = text != null
     require(hasText || !contentDescription.isNullOrBlank()) {
@@ -229,7 +230,9 @@ internal fun SeriesButtonContent(
         ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) {
+        if (leadingContent != null) {
+            leadingContent(contentColor)
+        } else if (icon != null) {
             AppIcon(
                 imageVector = icon,
                 contentDescription = contentDescription,

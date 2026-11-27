@@ -79,6 +79,9 @@ object MainNavigator {
         if (resetToHome) {
             backStack.clear()
             backStack.add(MainRouteHome)
+            // 栈已经原地清成 Home 时下面会直接 return；这里必须先把新栈推给
+            // tracker，否则三栏布局仍按旧栈（Home/Settings/Appearance）拼列。
+            tracker?.onBackStackChanged(backStack)
         }
         val currentRoute = backStack.lastOrNull()
         if (currentRoute == route) return
@@ -418,6 +421,9 @@ object MainNavigator {
 
             // 「我的 → 标签管理」二级页。只压栈不清栈，返回时回到「我的」。
             MainRouteTagLibrary -> backStack.add(route)
+
+            // 「我的 → 阅读成就」二级页。同样只压栈，返回时回到「我的」。
+            MainRouteAchievement -> backStack.add(route)
 
             MainRouteAbout -> {
                 if (currentRoute == MainRouteHome) {

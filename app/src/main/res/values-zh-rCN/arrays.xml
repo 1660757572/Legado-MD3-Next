@@ -214,6 +214,7 @@
 
     <string-array name="read_slider_mode">
         <item>常驻</item>
+        <item>常驻（隐藏翻章按钮）</item>
         <item>不显示</item>
     </string-array>
 
@@ -272,4 +273,30 @@
 
 
     <string name="all_version">所有版本</string>
+
+    <string-array name="read_rest_reminder_messages">
+        <item>已经连续读了一会儿，起来走走，给眼睛放个假吧。</item>
+        <item>书页不会跑，先伸个懒腰、喝口水，再回来继续。</item>
+        <item>连续阅读时间有点长啦，远眺 20 秒，眼睛会谢谢你。</item>
+        <item>该休息一下了。站起来活动活动肩颈，比多读一页更重要。</item>
+        <item>读到精彩处也别忘了身体，休息五分钟再继续吧。</item>
+        <item>眼睛和大脑都需要喘口气，放下手机，看看窗外。</item>
+        <item>你已经坚持阅读很久了，给自己一个小小的休息奖励。</item>
+        <item>休息不是偷懒，是为了下一段更久的专注。</item>
+        <item>连续阅读提醒：起来动一动，手腕和颈椎也要照顾。</item>
+        <item>先停一停，眨眨眼、深呼吸，再继续这段故事。</item>
+    </string-array>
+    <string-array name="night_rest_reminder_messages">
+        <item>夜深了，今天的阅读就到这里，早点休息吧。</item>
+        <item>该睡觉啦，故事明天还在，身体需要恢复。</item>
+        <item>夜间阅读提醒：放下手机，让眼睛和大脑都歇一歇。</item>
+        <item>已经很晚了，关灯睡觉，明天再续读。</item>
+        <item>夜深人静，最适合好好睡一觉。晚安。</item>
+        <item>再好看的书，也不如一夜好眠。该休息了。</item>
+        <item>夜间提醒：把屏幕调暗不如直接放下，去睡吧。</item>
+        <item>今天的章节先记在这里，明早精神更好。</item>
+        <item>睡意来了就别硬撑，晚安，明天见。</item>
+        <item>夜里读太久容易伤眼，现在去休息吧。</item>
+    </string-array>
+
 </resources>

@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import io.legado.app.ui.widget.components.AppSlider
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import io.legado.app.ui.widget.components.ValueStepper
 import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.menu.AppChoiceOption
 import io.legado.app.ui.widget.components.sliderAccessibility
+import io.legado.app.ui.widget.components.icon.AppIcon
 import kotlinx.collections.immutable.toImmutableList
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
@@ -66,7 +66,7 @@ fun CompactDropdownSettingItem(
             val selectedIndex = entryValues.indexOf(selectedValue).coerceAtLeast(0)
             val spinnerItems = displayEntries.toList()
             val startAction: (@Composable () -> Unit)? = if (imageVector != null) {
-                { Icon(imageVector = imageVector, contentDescription = null) }
+                { AppIcon(imageVector = imageVector, contentDescription = null) }
             } else null
             val onSelectedIndexChange: (Int) -> Unit = { index ->
                 onValueChange(entryValues[index])
@@ -336,7 +336,7 @@ fun CompactClickableSettingItem(
                 color = color,
                 cornerRadius = cornerRadius,
                 trailingContent = trailingContent ?: {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = null,
                         tint = LegadoTheme.colorScheme.onSurfaceVariant

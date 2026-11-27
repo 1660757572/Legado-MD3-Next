@@ -167,6 +167,11 @@ data class ReadSheetConfigUiState(
     val paddingBottom: Int = 0,
     val paddingLeft: Int = 0,
     val paddingRight: Int = 0,
+    val bookmarkBadgeCorner: Int = 0,
+    val bookmarkBadgeOffsetTop: Int = 0,
+    val bookmarkBadgeOffsetBottom: Int = 0,
+    val bookmarkBadgeOffsetLeft: Int = 0,
+    val bookmarkBadgeOffsetRight: Int = 0,
     val headerPaddingTop: Int = 0,
     val headerPaddingBottom: Int = 0,
     val headerPaddingLeft: Int = 0,
@@ -446,6 +451,12 @@ data class ReadBookUiState(
 data class EyeProtectionUiState(
     val enabled: Boolean = false,
     val intensity: Int = 50,
+    val softTintEnabled: Boolean = false,
+    val softTint: Int = 30,
+    val paperEnabled: Boolean = false,
+    val paperStrength: Int = 30,
+    val transparencyEnabled: Boolean = false,
+    val transparency: Int = 18,
     val autoNight: Boolean = false,
     val schedule: Boolean = false,
     val startTime: String = "22:00",
@@ -494,6 +505,13 @@ data class ReadMenuConfig(
     val readMenuBottomCornerRadius: Int = 32,
     val readMenuIconItemsPerRow: Int = 5,
     val readMenuIconRowCount: Int = 1,
+    val readMenuBottomBarArrangement: Int = 0,
+    val readMenuBottomBarButtonScale: Int = 100,
+    val readMenuBottomBarCapsule: Boolean = false,
+    /** 胶囊模式时放在中间胶囊左侧的独立圆钮 id；空串表示不显示。 */
+    val bottomBarLeftButton: String = "more_actions",
+    /** 胶囊模式时放在中间胶囊右侧的独立圆钮 id；空串表示不显示。 */
+    val bottomBarRightButton: String = "book_info",
     val readMenuBorderWidth: Int = 1,
     val readMenuBorderColor: Int = 0,
     val readMenuBorderColorNight: Int = 0,
@@ -547,12 +565,14 @@ internal val ReadBookButtonIds = listOf(
     "ai_chat",
     "ai_summary",
     "ai_rewrite",
+    "book_info",
     "more_actions",
     "search",
     "auto_page",
     "catalog",
     "read_aloud",
     "eye_protection",
+    "ambience",
     "setting",
     "addBookmark",
     "theme",
@@ -575,7 +595,7 @@ internal val MoreActionIds = listOf(
     "ai_chat", "edit_content", "add_bookmark",
     "text_processing", "reverse_content", "re_segment",
     "del_ruby", "del_h", "toc_rule", "charset", "image_style", "page_anim",
-    "simulated_reading", "get_progress", "cover_progress", "highlight_rule", "read_style",
+    "simulated_reading", "ambience", "get_progress", "cover_progress", "highlight_rule", "read_style",
     "bubble_style", "bottom_button_config", "log",
 )
 
@@ -665,6 +685,11 @@ sealed interface ReadBookIntent {
         ReadBookIntent
     data object ToggleTranslation : ReadBookIntent
     data object OpenAiChat : ReadBookIntent
+    data class OpenAiChatAboutSelection(
+        val text: String,
+        val chapterIndex: Int,
+        val chapterPosition: Int,
+    ) : ReadBookIntent
     data object OpenChapterSummary : ReadBookIntent
     data object OpenAiCurrentChapterRewrite : ReadBookIntent
     data object RetryChapterSummary : ReadBookIntent
@@ -862,6 +887,8 @@ sealed interface ReadBookIntent {
     data class OpenMenuCustomIconPicker(val id: String) : ReadBookIntent
     data class OpenTitleBarCustomIconPicker(val id: String) : ReadBookIntent
     data class SaveMenuButtonConfig(val items: List<ReadBookButtonConfigItem>) : ReadBookIntent
+    /** 胶囊合并后左右两个独立圆钮，允许分别选择按钮；空串表示关闭该侧。 */
+    data class SetBottomBarSideButton(val left: Boolean, val buttonId: String) : ReadBookIntent
     data class SaveTitleBarButtonConfig(val items: List<ReadBookButtonConfigItem>) : ReadBookIntent
 
     /** 保存顶栏按钮顺序与开关。 */
@@ -876,6 +903,12 @@ sealed interface ReadBookIntent {
     data object ToggleEyeProtection : ReadBookIntent
     data class EyeProtectionEnabledChanged(val value: Boolean) : ReadBookIntent
     data class EyeProtectionIntensityChanged(val value: Int) : ReadBookIntent
+    data class EyeProtectionSoftTintEnabledChanged(val value: Boolean) : ReadBookIntent
+    data class EyeProtectionSoftTintChanged(val value: Int) : ReadBookIntent
+    data class EyeProtectionPaperEnabledChanged(val value: Boolean) : ReadBookIntent
+    data class EyeProtectionPaperStrengthChanged(val value: Int) : ReadBookIntent
+    data class EyeProtectionTransparencyEnabledChanged(val value: Boolean) : ReadBookIntent
+    data class EyeProtectionTransparencyChanged(val value: Int) : ReadBookIntent
     data class EyeProtectionAutoNightChanged(val value: Boolean) : ReadBookIntent
     data class EyeProtectionScheduleChanged(val value: Boolean) : ReadBookIntent
     data class EyeProtectionStartTimeChanged(val value: String) : ReadBookIntent
@@ -1289,6 +1322,8 @@ sealed interface ReadBookEffect {
         val bookAuthor: String?,
         val chapterIndex: Int?,
         val chapterTitle: String?,
+        /** 划词「问 AI」预填的问题；普通打开对话时为 null。 */
+        val initialInput: String? = null,
     ) : ReadBookEffect
     data class OpenReadAloudSubPage(val page: ReadAloudSubPage) : ReadBookEffect
     data object OpenHighlightRuleImportPicker : ReadBookEffect
@@ -1325,6 +1360,9 @@ sealed interface ReadBookSheet {
     data object AudioDownload : ReadBookSheet
     data object Charset : ReadBookSheet
     data object SimulatedReading : ReadBookSheet
+
+    /** 沉浸阅读音景：内置预设 + 自由搭配 + 自存组合，关掉面板声音继续。 */
+    data object Ambience : ReadBookSheet
     data object ToolButtonConfig : ReadBookSheet
     data object EyeProtection : ReadBookSheet
     data object FloatingBarIconConfig : ReadBookSheet
@@ -1901,6 +1939,15 @@ sealed interface ConfigUpdate {
     data class MenuIconRowCount(val value: Int) : ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
+    data class MenuBottomBarArrangement(val value: Int) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+    data class MenuBottomBarButtonScale(val value: Int) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+    data class MenuBottomBarCapsule(val value: Boolean) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
     data class MenuBottomCornerRadius(val value: Int) : ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
@@ -2029,6 +2076,9 @@ sealed interface ConfigUpdate {
             ConfigUpdateAction.ReloadContent,
         )
     }
+    data class ShowBookGutter(val value: Boolean) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
     data class ProgressBarBehavior(val value: String) : ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
@@ -2049,6 +2099,22 @@ sealed interface ConfigUpdate {
     }
 
     data class BookmarkBadgeSize(val value: Int) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+    data class BookmarkBadgeCorner(val value: Int) : ConfigUpdate {
+        override val actions = setOf(ConfigUpdateAction.UpdateStyle)
+    }
+
+    data class BookmarkBadgeOffsetTop(val value: Int) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+    data class BookmarkBadgeOffsetBottom(val value: Int) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+    data class BookmarkBadgeOffsetLeft(val value: Int) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+    data class BookmarkBadgeOffsetRight(val value: Int) : ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
     data class ParagraphCommentHeight(val percent: Int) : ConfigUpdate {

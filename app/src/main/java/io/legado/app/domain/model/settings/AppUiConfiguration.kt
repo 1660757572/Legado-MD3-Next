@@ -5,6 +5,10 @@ data class AppUiConfiguration(
     val appShell: AppShellSettings = AppShellSettings(),
     val theme: ThemeSettings = ThemeSettings(),
     val cover: CoverSettings = CoverSettings(),
+    /** 书架展示设置；首页封面圆角等跨页面封面也读取这里的四角配置。 */
+    val bookshelf: BookshelfSettings = BookshelfSettings(),
+    /** 全局书脊光影开关，供所有封面组件读取。 */
+    val bookshelfSpineEffect: Boolean = false,
     val isSystemDarkTheme: Boolean = false,
 ) {
     val isDarkTheme: Boolean

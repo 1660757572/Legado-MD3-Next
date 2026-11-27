@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,10 +14,14 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -35,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -43,9 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.Backdrop
 import io.legado.app.R
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppVerticalSlider
 import kotlinx.coroutines.flow.StateFlow
+import ui.feice.mochi.effect.elastic.mochiPressDeform
+import ui.feice.mochi.effect.glow.mochiPressGlow
+import ui.feice.mochi.effect.glow.rememberMochiGlowState
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -75,12 +85,15 @@ internal fun MenuBottomBar(
     }
     var sliderDragging by remember { mutableStateOf(false) }
     var previewPageIndex by remember { mutableIntStateOf(seek.seekProgress.coerceIn(0, seekMax)) }
-    val toolButtonsBottomPadding = if (buttonGlassEnabled) 6.dp else 0.dp
-    val contentBottomPadding = if (bottomPadding > toolButtonsBottomPadding) {
-        bottomPadding - toolButtonsBottomPadding
-    } else {
-        0.dp
-    }
+    // 胶囊行不再额外上抬：左右独立圆钮恢复 beta2 的 48dp 玻璃外径后，
+    // 整行按底边对齐，胶囊与圆钮的底边才会落在同一条线上。
+    val contentBottomPadding = bottomPadding
+    // 底栏按钮尺寸：设置值为百分比，80%..140%，100% 为标准尺寸。
+    val buttonScale = state.menuConfig.readMenuBottomBarButtonScale
+        .coerceIn(80, 140) / 100f
+    // 48dp 的独立圆钮和 40dp 胶囊虽然按底边对齐，但胶囊玻璃外沿比内容多出约 4dp；
+    // 截图里圆钮底边仍高出一条线，这里把左右圆钮整体下移 4dp 追上胶囊下沿。
+    val sideButtonYOffset = if (buttonGlassEnabled) 4.dp * buttonScale else 0.dp
     val progressCurrent = sliderValue.roundToInt().coerceIn(0, seekMax) + 1
     val progressTotal = seekMax + 1
     val progressValueDescription = stringResource(
@@ -159,24 +172,35 @@ internal fun MenuBottomBar(
 
         // Seek bar row: prev + slider + next
         AnimatedVisibility(visible = state.menuConfig.readSliderMode != "1") {
+            // 模式 2：保留进度条，但隐藏左右翻章按钮，滑块向两侧延伸到页边距
+            val showChapterButtons = state.menuConfig.readSliderMode != "2"
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth(0.9f)
+                    .align(Alignment.CenterHorizontally)
                     .padding(vertical = 4.dp)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = if (showChapterButtons) {
+                    Arrangement.spacedBy(8.dp)
+                } else {
+                    Arrangement.Center
+                }
             ) {
-                BottomBarGlassIconButton(
-                    onClick = { onIntent(ReadBookIntent.PrevChapter) },
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    colors = colors,
-                    backdrop = backdrop,
-                    menuConfig = state.menuConfig,
-                    glassEnabled = buttonGlassEnabled,
-                    contentDescription = stringResource(R.string.previous_chapter),
-                    mochiIconName = "arrow-back",
-                )
+                if (showChapterButtons) {
+                    BottomBarGlassIconButton(
+                        onClick = { onIntent(ReadBookIntent.PrevChapter) },
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        colors = colors,
+                        backdrop = backdrop,
+                        menuConfig = state.menuConfig,
+                        glassEnabled = buttonGlassEnabled,
+                        contentDescription = stringResource(R.string.previous_chapter),
+                        mochiIconName = "arrow-back",
+                        // 与下方左右独立圆钮同宽同高，保证两行按钮的水平中心一致
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
 
                 ReadMenuSlider(
                     value = sliderValue.coerceIn(0f, sliderMax),
@@ -186,7 +210,11 @@ internal fun MenuBottomBar(
                     },
                     onValueCommit = ::commitSliderValue,
                     valueRange = 0f..sliderMax,
-                    steps = (seekMax - 1).coerceAtLeast(0),
+                    steps = if (progressBarBehavior == "page") {
+                        (seekMax - 1).coerceAtLeast(0)
+                    } else {
+                        0
+                    },
                     enabled = seekMax > 0,
                     backdrop = backdrop,
                     glassThumbEnabled = buttonGlassEnabled,
@@ -194,23 +222,27 @@ internal fun MenuBottomBar(
                     accessibilityValue = progressValueDescription,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = if (showChapterButtons) 8.dp else 0.dp)
                 )
 
-                BottomBarGlassIconButton(
-                    onClick = { onIntent(ReadBookIntent.NextChapter) },
-                    icon = Icons.AutoMirrored.Filled.ArrowForward,
-                    colors = colors,
-                    backdrop = backdrop,
-                    menuConfig = state.menuConfig,
-                    glassEnabled = buttonGlassEnabled,
-                    contentDescription = stringResource(R.string.next_chapter),
-                    mochiIconName = "arrow-forward",
-                )
+                if (showChapterButtons) {
+                    BottomBarGlassIconButton(
+                        onClick = { onIntent(ReadBookIntent.NextChapter) },
+                        icon = Icons.AutoMirrored.Filled.ArrowForward,
+                        colors = colors,
+                        backdrop = backdrop,
+                        menuConfig = state.menuConfig,
+                        glassEnabled = buttonGlassEnabled,
+                        contentDescription = stringResource(R.string.next_chapter),
+                        mochiIconName = "arrow-forward",
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        // 进度条与底部按钮过近会挤压；这里从 12dp 收到 4dp，让滑块整体下移贴近按钮行。
+        Spacer(Modifier.height(4.dp))
 
         // Tool buttons
         // isActive 是这里的快照，开关态必须进 key 列表，否则点击后高亮不刷新
@@ -241,6 +273,8 @@ internal fun MenuBottomBar(
         val pageSize = (itemsPerRow * rowCount).coerceAtLeast(1)
         val pageCount = ceil(toolButtons.size / pageSize.toFloat()).roundToInt().coerceAtLeast(1)
         val pagerState = rememberPagerState(pageCount = { pageCount })
+        val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+        val mochiCapsuleGlow = rememberMochiGlowState()
 
         // 按钮会随书变化（换源/下载等只对在线书显示），页数可能变少，把停留页收进合法范围
         LaunchedEffect(pageCount) {
@@ -249,24 +283,122 @@ internal fun MenuBottomBar(
             }
         }
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxWidth(),
-        ) { page ->
+        val capsule = state.menuConfig.readMenuBottomBarCapsule
+        val arrangement = state.menuConfig.readMenuBottomBarArrangement.coerceIn(0, 1)
+        val leftSideButton = if (capsule) {
+            loadSideToolButton(
+                context = context,
+                state = state,
+                eyeProtectionEnabled = eyeProtectionEnabled,
+                onIntent = onIntent,
+                id = state.menuConfig.bottomBarLeftButton,
+            )
+        } else null
+        val rightSideButton = if (capsule) {
+            loadSideToolButton(
+                context = context,
+                state = state,
+                eyeProtectionEnabled = eyeProtectionEnabled,
+                onIntent = onIntent,
+                id = state.menuConfig.bottomBarRightButton,
+            )
+        } else null
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            // 底边对齐：左右圆钮是 48dp 玻璃外径、中间胶囊是 40dp，按中心对齐会让
+            // 胶囊底边高出 4dp。改成底部对齐后，两者下沿重合，胶囊也自然下移 4dp。
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            leftSideButton?.let { button ->
+                key("side-left", button.id) {
+                    ToolButtonItem(
+                        button = button,
+                        state = state,
+                        colors = colors,
+                        backdrop = backdrop,
+                        glassEnabled = buttonGlassEnabled,
+                        labelColor = labelColor,
+                        onIntent = onIntent,
+                        modifier = Modifier
+                            .padding(start = 16.dp, end = 4.dp)
+                            .offset(y = sideButtonYOffset),
+                        compactSize = false,
+                        sizeScale = buttonScale,
+                    )
+                }
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f),
+            ) { page ->
             val pageButtons = toolButtons.drop(page * pageSize).take(pageSize)
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = toolButtonsBottomPadding),
+                    .padding(horizontal = 16.dp),
             ) {
+                val centered = arrangement == 0
+                val capsuleShape = RoundedCornerShape(50)
                 pageButtons.chunked(itemsPerRow).forEach { rowButtons ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .then(
+                                if (capsule && centered) {
+                                    Modifier.wrapContentWidth(Alignment.CenterHorizontally)
+                                } else {
+                                    Modifier.fillMaxWidth()
+                                }
+                            )
+                            .then(
+                                // 玻璃胶囊复用顶栏的 InteractiveHighlight：整条胶囊一起缩放/跟手。
+                                // 这条 modifier 必须放在玻璃外层，放在里面只会带动图标，胶囊背景不动。
+                                if (capsule && isMochi && !buttonGlassEnabled) {
+                                    Modifier.mochiPressDeform(scale = 0.98f, follow = 1.dp)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .then(
+                                if (capsule && buttonGlassEnabled) {
+                                    Modifier.readMenuLiquidGlass(
+                                        backdrop = backdrop,
+                                        colors = colors,
+                                        shape = capsuleShape,
+                                        useTopBarStyle = true,
+                                        useLens = false,
+                                        interactive = true,
+                                        menuConfig = state.menuConfig,
+                                    )
+                                } else if (capsule) {
+                                    Modifier
+                                        .clip(capsuleShape)
+                                        .background(
+                                            LegadoTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.62f),
+                                            capsuleShape,
+                                        )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .then(
+                                // 无玻璃胶囊的降级：形变在背景外，高光在背景内，二者都覆盖整条胶囊。
+                                if (capsule && isMochi && !buttonGlassEnabled) {
+                                    Modifier.mochiPressGlow(mochiCapsuleGlow, capsuleShape)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .then(if (capsule) Modifier else Modifier),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = when {
+                            centered && capsule -> Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally)
+                            centered -> Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)
+                            else -> Arrangement.SpaceBetween
+                        },
                     ) {
                         rowButtons.forEach { button ->
                             // 按 id 记槽位：按钮列表随书/配置变化时，长按展开态不会错配
@@ -279,17 +411,64 @@ internal fun MenuBottomBar(
                                     glassEnabled = buttonGlassEnabled,
                                     labelColor = labelColor,
                                     onIntent = onIntent,
-                                    modifier = Modifier.width(
-                                        if (buttonGlassEnabled) 48.dp else 40.dp
-                                    ),
+                                    sizeScale = buttonScale,
+                                    capsuleMerged = capsule,
                                 )
                             }
                         }
                     }
                 }
             }
+            }
+
+            rightSideButton?.let { button ->
+                key("side-right", button.id) {
+                    ToolButtonItem(
+                        button = button,
+                        state = state,
+                        colors = colors,
+                        backdrop = backdrop,
+                        glassEnabled = buttonGlassEnabled,
+                        labelColor = labelColor,
+                        onIntent = onIntent,
+                        modifier = Modifier
+                            .padding(start = 4.dp, end = 16.dp)
+                            .offset(y = sideButtonYOffset),
+                        compactSize = false,
+                        sizeScale = buttonScale,
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun loadSideToolButton(
+    context: Context,
+    state: ReadBookUiState,
+    eyeProtectionEnabled: Boolean,
+    onIntent: (ReadBookIntent) -> Unit,
+    id: String,
+): ToolButtonDef? {
+    if (id.isBlank()) return null
+    val def = buildAllReadMenuActionDefs(
+        context = context,
+        state = state,
+        eyeProtectionActive = eyeProtectionEnabled,
+        onIntent = onIntent,
+    )[id] ?: return null
+    if (!def.applicable) return null
+    return ToolButtonDef(
+        id = def.id,
+        icon = def.icon,
+        description = def.label,
+        customIconPath = state.menuConfig.readMenuCustomIcons[def.id],
+        isActive = def.isActive,
+        onClick = def.onClick,
+        onLongClick = def.onLongClick,
+        longPressMenu = def.longPressMenu,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -303,6 +482,7 @@ private fun BottomBarGlassIconButton(
     glassEnabled: Boolean,
     contentDescription: String? = null,
     mochiIconName: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     ReadMenuGlassIconButton(
         onClick = onClick,
@@ -313,6 +493,7 @@ private fun BottomBarGlassIconButton(
         glassEnabled = glassEnabled,
         contentDescription = contentDescription,
         mochiIconName = mochiIconName,
+        modifier = modifier,
     )
 }
 

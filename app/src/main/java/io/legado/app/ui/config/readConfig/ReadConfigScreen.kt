@@ -599,6 +599,12 @@ fun ReadConfigScreen(
         show = state.activeSheet == ReadConfigSheet.EyeProtection,
         enabled = state.eyeProtection.enabled,
         intensity = state.eyeProtection.intensity,
+        softTintEnabled = state.eyeProtection.softTintEnabled,
+        softTint = state.eyeProtection.softTint,
+        paperEnabled = state.eyeProtection.paperEnabled,
+        paperStrength = state.eyeProtection.paperStrength,
+        transparencyEnabled = state.eyeProtection.transparencyEnabled,
+        transparency = state.eyeProtection.transparency,
         autoNight = state.eyeProtection.autoNight,
         schedule = state.eyeProtection.schedule,
         startTime = state.eyeProtection.startTime,
@@ -606,6 +612,18 @@ fun ReadConfigScreen(
         onDismissRequest = { onIntent(ReadConfigIntent.DismissSheet) },
         onEnabledChange = { onIntent(ReadConfigIntent.EyeProtectionEnabledChanged(it)) },
         onIntensityChange = { onIntent(ReadConfigIntent.EyeProtectionIntensityChanged(it)) },
+        onSoftTintEnabledChange = {
+            onIntent(ReadConfigIntent.EyeProtectionSoftTintEnabledChanged(it))
+        },
+        onSoftTintChange = { onIntent(ReadConfigIntent.EyeProtectionSoftTintChanged(it)) },
+        onPaperEnabledChange = {
+            onIntent(ReadConfigIntent.EyeProtectionPaperEnabledChanged(it))
+        },
+        onPaperStrengthChange = { onIntent(ReadConfigIntent.EyeProtectionPaperStrengthChanged(it)) },
+        onTransparencyEnabledChange = {
+            onIntent(ReadConfigIntent.EyeProtectionTransparencyEnabledChanged(it))
+        },
+        onTransparencyChange = { onIntent(ReadConfigIntent.EyeProtectionTransparencyChanged(it)) },
         onAutoNightChange = { onIntent(ReadConfigIntent.EyeProtectionAutoNightChanged(it)) },
         onScheduleChange = { onIntent(ReadConfigIntent.EyeProtectionScheduleChanged(it)) },
         onStartTimeChange = { onIntent(ReadConfigIntent.EyeProtectionStartTimeChanged(it)) },

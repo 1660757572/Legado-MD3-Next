@@ -27,9 +27,11 @@ import io.legado.app.help.config.compatDsBoolean
 import io.legado.app.help.config.compatDsFloat
 import io.legado.app.help.config.compatDsInt
 import io.legado.app.help.config.compatDsString
+import io.legado.app.utils.isPad
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import splitties.init.appCtx
 
 class AppShellSettingsRepository : AppShellSettingsGateway {
     override val currentSettings: AppShellSettings
@@ -221,14 +223,31 @@ internal fun CoverSettings.toPrefMap(): Map<String, Any?> = mapOf(
 
 internal fun Preferences.toLabSettings(): LabSettings = LabSettings(
     enabled = compatDsBoolean(PreferKey.labEnabled) ?: false,
+    hdrHighlight = compatDsBoolean(PreferKey.labHdrHighlight) ?: false,
     eInkDisplay = compatDsBoolean(PreferKey.labEInkDisplay) ?: false,
     eyeProtection = compatDsBoolean(PreferKey.labEyeProtection) ?: false,
+    readRestReminder = compatDsBoolean(PreferKey.labReadRestReminder) ?: false,
+    readRestReminderMinutes = (compatDsInt(PreferKey.labReadRestReminderMinutes) ?: 60)
+        .coerceIn(10, 180),
+    nightRestReminder = compatDsBoolean(PreferKey.labNightRestReminder) ?: false,
+    nightRestReminderTime = (compatDsString(PreferKey.labNightRestReminderTime)
+        ?: "23:00").takeIf { it.matches(Regex("\\d{2}:\\d{2}")) } ?: "23:00",
+    readingLiveActivity = compatDsBoolean(PreferKey.labReadingLiveActivity) ?: false,
+    readingLiveActivityCompactProgress =
+        compatDsBoolean(PreferKey.labReadingLiveActivityCompactProgress) ?: false,
 )
 
 internal fun LabSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.labEnabled to enabled,
+    PreferKey.labHdrHighlight to hdrHighlight,
     PreferKey.labEInkDisplay to eInkDisplay,
     PreferKey.labEyeProtection to eyeProtection,
+    PreferKey.labReadRestReminder to readRestReminder,
+    PreferKey.labReadRestReminderMinutes to readRestReminderMinutes.coerceIn(10, 180),
+    PreferKey.labNightRestReminder to nightRestReminder,
+    PreferKey.labNightRestReminderTime to nightRestReminderTime,
+    PreferKey.labReadingLiveActivity to readingLiveActivity,
+    PreferKey.labReadingLiveActivityCompactProgress to readingLiveActivityCompactProgress,
 )
 
 internal fun Preferences.toTranslationSettings(): TranslationSettings {
@@ -286,12 +305,16 @@ internal fun BackupSettings.toPrefMap(): Map<String, Any?> = mapOf(
 internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettings(
     themeMode = compatDsString(PreferKey.themeMode) ?: "0",
     fontScale = compatDsInt(PreferKey.fontScale) ?: 10,
-    composeEngine = compatDsString(PreferKey.composeEngine) ?: "material",
+    composeEngine = compatDsString(PreferKey.composeEngine) ?: "mochi",
     showHome = compatDsBoolean(PreferKey.showHome) ?: true,
     showDiscovery = compatDsBoolean(PreferKey.showDiscovery) ?: true,
     showRss = compatDsBoolean(PreferKey.showRss) ?: true,
-    showStatusBar = compatDsBoolean(PreferKey.showStatusBar) ?: true,
-    showNavigationBar = compatDsBoolean(PreferKey.showNavigationBar) ?: true,
+    showStatistics = compatDsBoolean(PreferKey.showStatistics) ?: false,
+    showAchievement = compatDsBoolean(PreferKey.showAchievement) ?: false,
+    // 大屏首次启动默认收起系统状态栏和手势条，把整块屏幕留给内容；
+    // 手机仍默认显示，用户手动改过之后以偏好值为准。
+    showStatusBar = compatDsBoolean(PreferKey.showStatusBar) ?: !appCtx.isPad,
+    showNavigationBar = compatDsBoolean(PreferKey.showNavigationBar) ?: !appCtx.isPad,
     swipeAnimation = compatDsBoolean(PreferKey.swipeAnimation) ?: true,
     predictiveBackEnabled = compatDsBoolean(PreferKey.isPredictiveBackEnabled) ?: true,
     navigationAnimationStyle = NavigationAnimationStyle.fromStoredValue(
@@ -300,10 +323,12 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     textAnimationLevel = TextAnimationLevel.fromStoredValue(compatDsString(PreferKey.textAnimationLevel)),
     readerSharedElementEnabled = compatDsBoolean(PreferKey.readerSharedElementEnabled) ?: true,
     showBottomView = compatDsBoolean(PreferKey.showBottomView) ?: true,
-    useFloatingBottomBar = compatDsBoolean(PreferKey.useFloatingBottomBar) ?: false,
+    useFloatingBottomBar = compatDsBoolean(PreferKey.useFloatingBottomBar) ?: true,
     mochiNavAccessory = compatDsBoolean(PreferKey.mochiNavAccessory) ?: false,
     useFloatingBottomBarLiquidGlass =
-        compatDsBoolean(PreferKey.useFloatingBottomBarLiquidGlass) ?: false,
+        compatDsBoolean(PreferKey.useFloatingBottomBarLiquidGlass) ?: true,
+    mochiNavCollapseOnScroll =
+        compatDsBoolean(PreferKey.mochiNavCollapseOnScroll) ?: false,
     pagerSwipeEnabled = compatDsBoolean(PreferKey.pagerSwipeEnabled) ?: true,
     tabletInterface = compatDsString(PreferKey.tabletInterface) ?: "auto",
     multiPaneMode = compatDsString(PreferKey.multiPaneMode) ?: "auto",
@@ -334,6 +359,8 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.showHome to showHome,
     PreferKey.showDiscovery to showDiscovery,
     PreferKey.showRss to showRss,
+    PreferKey.showStatistics to showStatistics,
+    PreferKey.showAchievement to showAchievement,
     PreferKey.showStatusBar to showStatusBar,
     PreferKey.showNavigationBar to showNavigationBar,
     PreferKey.swipeAnimation to swipeAnimation,
@@ -345,6 +372,7 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.useFloatingBottomBar to useFloatingBottomBar,
     PreferKey.mochiNavAccessory to mochiNavAccessory,
     PreferKey.useFloatingBottomBarLiquidGlass to useFloatingBottomBarLiquidGlass,
+    PreferKey.mochiNavCollapseOnScroll to mochiNavCollapseOnScroll,
     PreferKey.pagerSwipeEnabled to pagerSwipeEnabled,
     PreferKey.tabletInterface to tabletInterface,
     PreferKey.multiPaneMode to multiPaneMode,
@@ -445,6 +473,8 @@ internal fun Preferences.toThemeSettings(): ThemeSettings = ThemeSettings(
     bookInfoInputColor = compatDsInt(PreferKey.bookInfoInputColor) ?: 0,
     backgroundImageLight = compatDsString(PreferKey.bgImage),
     backgroundImageDark = compatDsString(PreferKey.bgImageN),
+    navRailTintFromBackground =
+        compatDsBoolean(PreferKey.navRailTintFromBackground) ?: false,
     backgroundImageBlurring = compatDsInt(PreferKey.bgImageBlurring) ?: 0,
     backgroundImageDarkBlurring = compatDsInt(PreferKey.bgImageNBlurring) ?: 0,
     largeContainerBackgroundImageLight = compatDsString(PreferKey.largeContainerBackgroundImageLight),
@@ -460,6 +490,12 @@ internal fun Preferences.toThemeSettings(): ThemeSettings = ThemeSettings(
     itemDividerColor = compatDsInt(PreferKey.itemDividerColor) ?: 0,
     eyeProtectionEnabled = compatDsBoolean(PreferKey.eyeProtectionEnabled) ?: false,
     colorTemperature = compatDsInt(PreferKey.colorTemperature) ?: 50,
+    eyeProtectionSoftTintEnabled = compatDsBoolean(PreferKey.eyeProtectionSoftTintEnabled) ?: false,
+    eyeProtectionSoftTint = compatDsInt(PreferKey.eyeProtectionSoftTint) ?: 30,
+    eyeProtectionPaperEnabled = compatDsBoolean(PreferKey.eyeProtectionPaperEnabled) ?: false,
+    eyeProtectionPaperStrength = compatDsInt(PreferKey.eyeProtectionPaperStrength) ?: 30,
+    eyeProtectionTransparencyEnabled = compatDsBoolean(PreferKey.eyeProtectionTransparencyEnabled) ?: false,
+    eyeProtectionTransparency = compatDsInt(PreferKey.eyeProtectionTransparency) ?: 18,
     eyeProtectionAutoNight = compatDsBoolean(PreferKey.eyeProtectionAutoNight) ?: false,
     eyeProtectionSchedule = compatDsBoolean(PreferKey.eyeProtectionSchedule) ?: false,
     eyeProtectionStartTime = compatDsString(PreferKey.eyeProtectionStartTime) ?: "22:00",
@@ -537,6 +573,7 @@ internal fun ThemeSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.bookInfoCoverCornerBottomStart to bookInfoCoverCornerBottomStart,
     PreferKey.bgImage to backgroundImageLight,
     PreferKey.bgImageN to backgroundImageDark,
+    PreferKey.navRailTintFromBackground to navRailTintFromBackground,
     PreferKey.bgImageBlurring to backgroundImageBlurring,
     PreferKey.bgImageNBlurring to backgroundImageDarkBlurring,
     PreferKey.largeContainerBackgroundImageLight to largeContainerBackgroundImageLight,
@@ -552,6 +589,12 @@ internal fun ThemeSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.itemDividerColor to itemDividerColor,
     PreferKey.eyeProtectionEnabled to eyeProtectionEnabled,
     PreferKey.colorTemperature to colorTemperature,
+    PreferKey.eyeProtectionSoftTintEnabled to eyeProtectionSoftTintEnabled,
+    PreferKey.eyeProtectionSoftTint to eyeProtectionSoftTint,
+    PreferKey.eyeProtectionPaperEnabled to eyeProtectionPaperEnabled,
+    PreferKey.eyeProtectionPaperStrength to eyeProtectionPaperStrength,
+    PreferKey.eyeProtectionTransparencyEnabled to eyeProtectionTransparencyEnabled,
+    PreferKey.eyeProtectionTransparency to eyeProtectionTransparency,
     PreferKey.eyeProtectionAutoNight to eyeProtectionAutoNight,
     PreferKey.eyeProtectionSchedule to eyeProtectionSchedule,
     PreferKey.eyeProtectionStartTime to eyeProtectionStartTime,

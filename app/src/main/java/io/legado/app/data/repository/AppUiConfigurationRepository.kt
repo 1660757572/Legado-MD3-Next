@@ -1,10 +1,12 @@
 package io.legado.app.data.repository
 
 import androidx.datastore.preferences.core.Preferences
+import io.legado.app.constant.PreferKey
 import io.legado.app.domain.gateway.AppLocaleGateway
 import io.legado.app.domain.gateway.AppUiConfigurationGateway
 import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.help.config.AppConfigStore
+import io.legado.app.help.config.compatDsBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,5 +59,7 @@ internal fun Preferences.toAppUiConfiguration(
         appShell = toAppShellSettings(),
         theme = toThemeSettings(),
         cover = toCoverSettings(),
+        bookshelf = toBookshelfSettings(),
+        bookshelfSpineEffect = compatDsBoolean(PreferKey.bookshelfSpineEffect) ?: false,
         isSystemDarkTheme = isSystemDarkTheme,
     )

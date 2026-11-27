@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +39,7 @@ import io.legado.app.domain.model.AiMessagePart
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.card.NormalCard
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 /**
  * A card displaying a group of thinking steps (reasoning + tool calls).
@@ -81,7 +81,7 @@ fun AiThinkingStepsCard(
                         .clickable { expanded = !expanded },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = if (expanded)
                             Icons.Default.KeyboardArrowDown
                         else
@@ -179,7 +179,7 @@ private fun ToolStepRow(
                     .background(LegadoTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.Build,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
@@ -211,7 +211,7 @@ private fun ToolStepRow(
             )
 
             if (hasContent) {
-                Icon(
+                AppIcon(
                     imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),

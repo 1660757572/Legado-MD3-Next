@@ -25,7 +25,9 @@ import io.legado.app.ui.widget.components.navigation.shouldUseListDetail
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 
-internal const val MainPaneMinWidth = 360f
+// 800dp 级平板横屏：左栏带导航侧栏（约 80dp）后，360+80+24+360 会超出 4dp 导致永不触发。
+// 单栏下限收到 320dp 后，744dp 断点（320+80+24+320）和 800dp 窗口都能稳定分成两栏。
+internal const val MainPaneMinWidth = 320f
 internal const val MainPaneMinHeight = 320f
 internal const val MainPaneGap = 24f
 
@@ -49,6 +51,8 @@ internal data class MainPaneLayout(
     val listBounds: Rect,
     val detailBounds: Rect,
     val usesHinge: Boolean,
+    /** 三级页面时的第三栏；为空表示当前只排两栏。 */
+    val thirdBounds: Rect? = null,
 )
 
 internal fun mainContentBounds(
@@ -148,7 +152,10 @@ internal fun MainAdaptiveLayoutEnvironment.safeRegions(): List<Rect> {
     return regions
 }
 
-internal fun MainAdaptiveLayoutEnvironment.paneLayout(isContainer: Boolean): MainPaneLayout? {
+internal fun MainAdaptiveLayoutEnvironment.paneLayout(
+    isContainer: Boolean,
+    paneCount: Int = 2,
+): MainPaneLayout? {
     if (mode == MultiPaneMode.Off) return null
     if (mode == MultiPaneMode.Landscape && windowSize.width <= windowSize.height) return null
     val listMinWidth = MainPaneMinWidth + if (isContainer) navigationRailWidth.value else 0f
@@ -174,10 +181,46 @@ internal fun MainAdaptiveLayoutEnvironment.paneLayout(isContainer: Boolean): Mai
         )
     ) return null
     val preferred = if (isContainer) maxOf(420f, listMinWidth) else listMinWidth
+    if (paneCount >= 3) {
+        // 三级页面（列表 / 二级 / 三级）只在横向余量足够时排三栏；
+        // 余量不足时由场景策略退回两栏，不把三页挤成无法阅读的窄条。
+        val required = listMinWidth + MainPaneGap * 2 + MainPaneMinWidth * 2
+        if (region.width < required) return null
+        val listWidth = preferred.coerceAtMost(
+            region.width - MainPaneGap * 2 - MainPaneMinWidth * 2
+        )
+        val detailWidth = (region.width - listWidth - MainPaneGap * 2) / 2f
+        if (detailWidth < MainPaneMinWidth) return null
+        return MainPaneLayout(
+            Rect(0f, 0f, listWidth, windowSize.height.value),
+            Rect(
+                listWidth + MainPaneGap,
+                0f,
+                listWidth + MainPaneGap + detailWidth,
+                windowSize.height.value,
+            ),
+            usesHinge = false,
+            thirdBounds = Rect(
+                listWidth + MainPaneGap * 2 + detailWidth,
+                0f,
+                bounds.width,
+                windowSize.height.value,
+            ),
+        )
+    }
     val listWidth = preferred.coerceAtMost(region.width - MainPaneGap - MainPaneMinWidth)
+    // 非折叠屏的双栏窗格按「主内容区」坐标系返回：横向上 root Row 已经让出了系统栏，
+    // 纵向则整窗贯通，由各页面自己的顶栏/浮动底栏去处理状态栏与导航栏 inset。
+    // 之前直接用安全区绝对坐标，会把状态栏高度既算进窗格偏移、又被 consume 掉，
+    // 退出双栏后首页就出现顶栏钻到状态栏下面、底栏贴底的现象。
     return MainPaneLayout(
-        Rect(region.left, region.top, region.left + listWidth, region.bottom),
-        Rect(region.left + listWidth + MainPaneGap, region.top, region.right, region.bottom),
+        Rect(0f, 0f, listWidth, windowSize.height.value),
+        Rect(
+            listWidth + MainPaneGap,
+            0f,
+            bounds.width,
+            windowSize.height.value,
+        ),
         usesHinge = false,
     )
 }

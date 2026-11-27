@@ -925,6 +925,12 @@ class ReadBookViewModel(
             }
             is ReadBookIntent.ToggleTranslation -> toggleTranslation()
             ReadBookIntent.OpenAiChat -> aiDelegate.openAiChat(_effects::tryEmit)
+            is ReadBookIntent.OpenAiChatAboutSelection -> aiDelegate.openAiChatAboutSelection(
+                text = intent.text,
+                chapterIndex = intent.chapterIndex,
+                chapterPosition = intent.chapterPosition,
+                emitEffect = _effects::tryEmit,
+            )
             is ReadBookIntent.OpenChapterSummary -> aiDelegate.openChapterSummary()
             is ReadBookIntent.OpenAiCurrentChapterRewrite -> aiDelegate.openAiCurrentChapterRewrite()
             is ReadBookIntent.RetryChapterSummary -> aiDelegate.retryChapterSummary()
@@ -1301,6 +1307,8 @@ class ReadBookViewModel(
             }
             is ReadBookIntent.SaveMenuButtonConfig ->
                 buttonConfigDelegate.saveMenuButtons(intent.items)
+            is ReadBookIntent.SetBottomBarSideButton ->
+                buttonConfigDelegate.saveBottomBarSideButton(intent.left, intent.buttonId)
             is ReadBookIntent.SaveTitleBarButtonConfig ->
                 buttonConfigDelegate.saveTitleBarButtons(intent.items)
             is ReadBookIntent.SaveTitleBarActionConfig ->
@@ -1635,6 +1643,24 @@ class ReadBookViewModel(
             }
             is ReadBookIntent.EyeProtectionIntensityChanged -> styleDelegate.updateEyeProtection {
                 it.copy(colorTemperature = intent.value.coerceIn(0, 100))
+            }
+            is ReadBookIntent.EyeProtectionSoftTintEnabledChanged -> styleDelegate.updateEyeProtection {
+                it.copy(eyeProtectionSoftTintEnabled = intent.value)
+            }
+            is ReadBookIntent.EyeProtectionSoftTintChanged -> styleDelegate.updateEyeProtection {
+                it.copy(eyeProtectionSoftTint = intent.value.coerceIn(0, 100))
+            }
+            is ReadBookIntent.EyeProtectionPaperEnabledChanged -> styleDelegate.updateEyeProtection {
+                it.copy(eyeProtectionPaperEnabled = intent.value)
+            }
+            is ReadBookIntent.EyeProtectionPaperStrengthChanged -> styleDelegate.updateEyeProtection {
+                it.copy(eyeProtectionPaperStrength = intent.value.coerceIn(0, 100))
+            }
+            is ReadBookIntent.EyeProtectionTransparencyEnabledChanged -> styleDelegate.updateEyeProtection {
+                it.copy(eyeProtectionTransparencyEnabled = intent.value)
+            }
+            is ReadBookIntent.EyeProtectionTransparencyChanged -> styleDelegate.updateEyeProtection {
+                it.copy(eyeProtectionTransparency = intent.value.coerceIn(0, 100))
             }
             is ReadBookIntent.EyeProtectionAutoNightChanged -> styleDelegate.updateEyeProtection {
                 it.copy(eyeProtectionAutoNight = intent.value)
@@ -2023,6 +2049,11 @@ class ReadBookViewModel(
         paddingBottom = ReadBookConfig.paddingBottom,
         paddingLeft = ReadBookConfig.paddingLeft,
         paddingRight = ReadBookConfig.paddingRight,
+        bookmarkBadgeCorner = ReadBookConfig.bookmarkBadgeCorner,
+        bookmarkBadgeOffsetTop = ReadBookConfig.bookmarkBadgeOffsetTop,
+        bookmarkBadgeOffsetBottom = ReadBookConfig.bookmarkBadgeOffsetBottom,
+        bookmarkBadgeOffsetLeft = ReadBookConfig.bookmarkBadgeOffsetLeft,
+        bookmarkBadgeOffsetRight = ReadBookConfig.bookmarkBadgeOffsetRight,
         headerPaddingTop = ReadBookConfig.headerPaddingTop,
         headerPaddingBottom = ReadBookConfig.headerPaddingBottom,
         headerPaddingLeft = ReadBookConfig.headerPaddingLeft,
@@ -2127,6 +2158,9 @@ class ReadBookViewModel(
                 readMenuBottomCornerRadius = ReadBookConfig.readMenuBottomCornerRadius,
                 readMenuIconItemsPerRow = ReadBookConfig.readMenuIconItemsPerRow,
                 readMenuIconRowCount = ReadBookConfig.readMenuIconRowCount,
+                readMenuBottomBarArrangement = ReadBookConfig.readMenuBottomBarArrangement,
+                readMenuBottomBarButtonScale = ReadBookConfig.readMenuBottomBarButtonScale,
+                readMenuBottomBarCapsule = ReadBookConfig.readMenuBottomBarCapsule,
                 readMenuBorderWidth = ReadBookConfig.readMenuBorderWidth,
                 readMenuBorderColor = ReadBookConfig.readMenuBorderColor,
                 readMenuBorderColorNight = ReadBookConfig.readMenuBorderColorNight,
@@ -2245,11 +2279,18 @@ class ReadBookViewModel(
     }
 
     private var closeReadBookKeepReadAloud = false
+    private var addToShelfPromptShown = false
 
     private fun closeReadBook(keepReadAloud: Boolean = false) {
         closeReadBookKeepReadAloud = keepReadAloud
         val book = ReadBook.book
-        if (!ReadBook.inBookshelf && book != null && otherSettingsGateway.currentSettings.showAddToShelfAlert) {
+        // “加入书架”只提示一次。否则用户连续按返回时，每次都重新弹同一个提示，
+        // 看起来像阅读页退不出去。提示过之后再退出就直接清理未收藏书籍。
+        if (!ReadBook.inBookshelf && book != null &&
+            otherSettingsGateway.currentSettings.showAddToShelfAlert &&
+            !addToShelfPromptShown
+        ) {
+            addToShelfPromptShown = true
             _uiState.update {
                 it.copy(activeDialog = ReadBookDialog.ConfirmAddToBookshelf(book.name))
             }

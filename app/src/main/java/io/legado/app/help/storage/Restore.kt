@@ -98,6 +98,7 @@ object Restore : KoinComponent {
     suspend fun restore(context: Context, uri: Uri) {
         BackupRestoreLock.withLock {
             LogUtils.d(TAG, "开始恢复备份 uri:$uri")
+            BackupProgress.begin()
             val unzipResult = kotlin.runCatching {
                 FileUtils.delete(Backup.backupPath)
                 if (uri.isContentScheme()) {
@@ -111,6 +112,7 @@ object Restore : KoinComponent {
                 AppLog.put("复制解压文件出错\n${it.localizedMessage}", it)
             }
             if (unzipResult.isSuccess) {
+                BackupProgress.update(0.2f)
                 kotlin.runCatching {
                     restoreUnzipped(Backup.backupPath)
                     LocalConfig.lastBackup = System.currentTimeMillis()
@@ -159,6 +161,7 @@ object Restore : KoinComponent {
                 }
             }
         }
+        BackupProgress.update(0.32f)
         // 书签与划线/想法笔记（book_marks）视为一体，统一受既有 bookmark 忽略项控制
         if (BackupConfig.dbIsNotIgnored("bookmark")) {
             fileToListT<Bookmark>(path, "bookmark.json")?.let {
@@ -349,6 +352,7 @@ object Restore : KoinComponent {
                 AppLog.put("恢复服务器配置出错\n${it.localizedMessage}", it)
             }
         }
+        BackupProgress.update(0.55f)
         File(path, DirectLinkUpload.ruleFileName).takeIf {
             it.exists()
         }?.runCatching {
@@ -423,6 +427,7 @@ object Restore : KoinComponent {
         }
 
         // 恢复配置文件 (手动解析 XML，替代反射逻辑)
+        BackupProgress.update(0.78f)
         val configFile = File(path, "config.xml")
         if (configFile.exists()) {
             try {
@@ -436,6 +441,8 @@ object Restore : KoinComponent {
         }
 
         appCtx.toastOnUi(R.string.restore_success)
+        BackupProgress.finish()
+        BackupProgress.clear()
         withContext(Main) {
             delay(100)
             get<AppLocaleGateway>().apply { setLanguage(currentLanguage) }

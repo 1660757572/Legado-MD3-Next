@@ -25,6 +25,9 @@ import ui.feice.mochi.ios.iosMaterials
 
 internal val LocalMochiScrollBlurProgress = compositionLocalOf<MutableState<() -> Float>?> { null }
 
+/** 主题揭开状态：设置页切明暗时用它在整棵界面外拍照并揭开新配色。 */
+val LocalMochiThemeRevealState = compositionLocalOf<ui.feice.mochi.effect.content.MochiThemeRevealState?> { null }
+
 /** Uses the app's resolved palette and fonts; the app host retains ownership of system bars. */
 @Composable
 internal fun ProvideMochiTheme(

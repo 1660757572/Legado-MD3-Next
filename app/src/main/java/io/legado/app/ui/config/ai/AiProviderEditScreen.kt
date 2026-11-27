@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -67,6 +66,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun AiProviderEditRouteScreen(
@@ -302,7 +302,7 @@ fun AiProviderEditScreen(
                             stringResource(R.string.show_password)
                         }
                         IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
-                            Icon(imageVector = image, contentDescription = description)
+                            AppIcon(imageVector = image, contentDescription = description)
                         }
                     }
                 )
@@ -401,7 +401,7 @@ private fun HeaderRowsEditor(
                     singleLine = true
                 )
                 IconButton(onClick = { onRowsChange(rows.filterIndexed { i, _ -> i != index }) }) {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = stringResource(R.string.ai_delete_header)
                     )
@@ -413,7 +413,7 @@ private fun HeaderRowsEditor(
             onClick = { onRowsChange(rows + AiProviderHeaderUi()) },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(imageVector = Icons.Default.Add, contentDescription = null)
+            AppIcon(imageVector = Icons.Default.Add, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
             AppText(text = stringResource(R.string.ai_add_header))
         }

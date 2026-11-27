@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +79,7 @@ import io.legado.app.ui.widget.components.image.cover.BookCoverImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.time.Duration.Companion.milliseconds
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 /**
  * 朗读悬浮胶囊。
@@ -424,7 +424,7 @@ private fun CapsuleContent(
                         .clickable(enabled = expansion >= 1f, onClick = onTogglePause),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                         contentDescription = stringResource(
                             if (isPaused) R.string.resume_read_aloud else R.string.pause_read_aloud
@@ -445,7 +445,7 @@ private fun CapsuleContent(
                         color = mutedColor,
                         trackColor = mutedColor.copy(alpha = 0.25f),
                     )
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.stop_read_aloud),
                         modifier = Modifier

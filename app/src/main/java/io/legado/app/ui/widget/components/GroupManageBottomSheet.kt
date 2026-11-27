@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -46,6 +45,7 @@ import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.checkBox.AppCheckbox
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.settingItem.SettingItem
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -303,13 +303,13 @@ private fun GroupItem(
             } else {
                 Row {
                     IconButton(onClick = { expanded = !expanded }) {
-                        Icon(
+                        AppIcon(
                             Icons.Default.Edit,
                             contentDescription = stringResource(id = R.string.edit)
                         )
                     }
                     IconButton(onClick = { onDeleteGroup(group) }) {
-                        Icon(
+                        AppIcon(
                             Icons.Default.Delete,
                             contentDescription = stringResource(id = R.string.delete)
                         )

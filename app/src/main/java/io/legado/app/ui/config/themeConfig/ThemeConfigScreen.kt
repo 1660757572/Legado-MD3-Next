@@ -39,7 +39,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -78,6 +77,7 @@ import io.legado.app.domain.model.settings.ThemeSettings
 import io.legado.app.domain.model.settings.isEyeProtectionConfigured
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalMochiThemeRevealState
 import io.legado.app.ui.theme.ThemeEngine
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.adaptiveContentPadding
@@ -98,6 +98,8 @@ import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
+import io.legado.app.ui.widget.components.icon.AppIcon
+import ui.feice.mochi.effect.content.revealIfShadeChanges
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -113,6 +115,7 @@ fun ThemeConfigScreen(
     val theme = state.theme
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val context = LocalContext.current
+    val themeRevealState = LocalMochiThemeRevealState.current
     val resources = LocalResources.current
     fun updateTheme(transform: (ThemeSettings) -> ThemeSettings) =
         onIntent(ThemeConfigIntent.UpdateTheme(transform))
@@ -151,6 +154,21 @@ fun ThemeConfigScreen(
                 // 不显示项目自绘色板预览卡，也不提供主题配色列表。
                 val useBuiltInPaletteEngine = isMiuixEngine || isCouiEngine
                 val isDarkTheme = LegadoTheme.isDark
+
+                fun applyThemeMode(mode: String) {
+                    val systemDark = (
+                        context.resources.configuration.uiMode and
+                            android.content.res.Configuration.UI_MODE_NIGHT_MASK
+                        ) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+                    val targetDark = when (mode) {
+                        "1" -> false
+                        "2" -> true
+                        else -> systemDark
+                    }
+                    themeRevealState.revealIfShadeChanges(isDarkTheme, targetDark) {
+                        onIntent(ThemeConfigIntent.SetThemeMode(mode))
+                    }
+                }
 
                 if (!useBuiltInPaletteEngine) {
                     Column(
@@ -199,9 +217,7 @@ fun ThemeConfigScreen(
                                 displayEntries = stringArrayResource(R.array.theme_mode),
                                 entryValues = stringArrayResource(R.array.theme_mode_v),
                                 onValueChange = { mode ->
-                                    onIntent(
-                                        ThemeConfigIntent.SetThemeMode(mode)
-                                    )
+                                    applyThemeMode(mode)
                                 }
                             )
                         }
@@ -244,7 +260,7 @@ fun ThemeConfigScreen(
                             ThemeModeSelector(
                                 selectedMode = appShell.themeMode,
                                 onModeSelected = { mode ->
-                                    onIntent(ThemeConfigIntent.SetThemeMode(mode))
+                                    applyThemeMode(mode)
                                 }
                             )
                         }
@@ -1342,7 +1358,7 @@ fun ThemeModeSelector(
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 }
             ) {
-                Icon(imageVector = icon, contentDescription = null)
+                AppIcon(imageVector = icon, contentDescription = null)
                 Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
                 Text(text = label, overflow = TextOverflow.Ellipsis, maxLines = 1)
             }
@@ -1474,7 +1490,7 @@ fun ThemeColorButton(
                             .clip(RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = Icons.Default.Check,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,

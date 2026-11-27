@@ -951,12 +951,12 @@ fun ReaderCanvasSurface(
             if (!canTurn(ReaderTurnDirection.NEXT)) latestAutoPageStop() else latestNextPage()
             return@LaunchedEffect
         }
-        var previousFrame = withFrameNanos { it }
-        while (true) {
-            val frame = withFrameNanos { it }
-            val elapsedMs = (frame - previousFrame) / 1_000_000f
-            previousFrame = frame
-            if (transitionMode == ReaderTransitionMode.SCROLL) {
+        if (transitionMode == ReaderTransitionMode.SCROLL) {
+            var previousFrame = withFrameNanos { it }
+            while (true) {
+                val frame = withFrameNanos { it }
+                val elapsedMs = (frame - previousFrame) / 1_000_000f
+                previousFrame = frame
                 val window = currentPageWindow()
                 val page = window.current ?: continue
                 val viewport = page.scrollViewportExtentPx()
@@ -976,19 +976,18 @@ fun ReaderCanvasSurface(
                 // isScroll 分支只把累计偏移交给 curPage.scroll() 钳制，"失败即 stop"这条
                 // 路径只存在于分页模式的 progress >= height 分支。这里同样保持开关开启态，
                 // 由用户停止，避免翻到书末自动阅读被悄悄关掉。
-            } else {
-                val viewport = current.heightPx.toFloat().coerceAtLeast(1f)
-                val delta = viewport /
-                    ReaderAutoPagePolicy.pageDurationMillis(autoReadSpeedSeconds).toFloat() * elapsedMs
-                autoRevealPx += delta
-                if (autoRevealPx >= viewport) {
-                    if (!canTurn(ReaderTurnDirection.NEXT)) {
-                        latestAutoPageStop()
-                        break
-                    }
-                    latestNextPage()
-                    autoRevealPx = 0f
+            }
+        } else {
+            // 分页模式不再用从上往下的揭页进度模拟翻页：计时结束后直接走「点击下一页」
+            // 的同一套 tapPageTurn，翻页方向、动画、跨章行为和手势点击完全一致。
+            autoRevealPx = 0f
+            while (true) {
+                delay(ReaderAutoPagePolicy.pageDurationMillis(autoReadSpeedSeconds))
+                if (!canTurn(ReaderTurnDirection.NEXT)) {
+                    latestAutoPageStop()
+                    break
                 }
+                tapPageTurn(ReaderTurnDirection.NEXT)
             }
         }
     }
@@ -1842,6 +1841,10 @@ fun ReaderCanvasSurface(
                     selectionPreviewStyle,
                     cachedImage,
                     loadImage,
+                    drawBookmarkBadge = !(
+                        role == PagedLayerRole.CURRENT &&
+                            ReaderViewportLayerPolicy.usesFixedPageChrome(transitionMode)
+                        ),
                     redrawSignal = redrawSignal,
                 )
             }
@@ -2934,6 +2937,8 @@ private fun ReaderPageCanvas(
     loadImage: suspend (ReaderElement.Image) -> Bitmap?,
     drawBackground: Boolean = true,
     drawDecoration: Boolean = true,
+    /** 固定页饰层（带书签入场动画的 overlay）已经画角标时，页面画布不要再画一份静态角标。 */
+    drawBookmarkBadge: Boolean = true,
     redrawSignal: State<Long>,
 ) {
     val isolatedBackgroundImage = remember(backgroundImage) { backgroundImage?.isolatedCopy() }
@@ -3177,7 +3182,15 @@ private fun ReaderPageCanvas(
         // 之外），不受 `visibleRect` 约束；页脚整体位于 `contentBottomPx` 之下、页眉在
         // `contentTopPx` 之上，若留在裁剪里会被整条裁掉。
         native.restoreToCount(contentClipSave)
-        if (drawDecoration) drawPageDecoration(native, page, tipPaints, badgeImage)
+        if (drawDecoration) {
+            drawPageDecoration(
+                canvas = native,
+                page = page,
+                tipPaints = tipPaints,
+                badgeImage = badgeImage.takeIf { drawBookmarkBadge },
+                bookmarkBadge = page.decoration.bookmarkBadge.takeIf { drawBookmarkBadge },
+            )
+        }
     }
 }
 
@@ -3366,15 +3379,50 @@ private fun ReaderPage.dynamicEmphasisUnderlineRuns(): List<ReaderEmphasisUnderl
 @Composable
 private fun ReaderPageDecorationOverlay(page: ReaderPage, modifier: Modifier) {
     val badge = page.decoration.bookmarkBadge
-    val cachedBadgeImage = badge?.let(ReaderBookmarkBadgeRenderer::cachedResult)
-    val badgeImage by produceState(cachedBadgeImage, badge) {
-        value = badge?.let { it to withContext(Dispatchers.IO) { ReaderBookmarkBadgeRenderer.load(it) } }
+    var lastBadge by remember {
+        mutableStateOf<io.legado.app.feature.reader.core.model.ReaderBookmarkBadge?>(null)
+    }
+    LaunchedEffect(badge) {
+        if (badge != null) {
+            lastBadge = badge
+        } else {
+            // 保留最后一帧用于退场，等动画走完再移除。
+            delay(560)
+            lastBadge = null
+        }
+    }
+    val shownBadge = badge ?: lastBadge
+    val revealProgress by animateFloatAsState(
+        targetValue = if (badge != null) 0f else 1f,
+        animationSpec = tween(560, easing = FastOutSlowInEasing),
+        label = "bookmark-badge-reveal",
+    )
+    val cachedBadgeImage = shownBadge?.let(ReaderBookmarkBadgeRenderer::cachedResult)
+    val badgeImage by produceState(cachedBadgeImage, shownBadge) {
+        value = shownBadge?.let { it to withContext(Dispatchers.IO) { ReaderBookmarkBadgeRenderer.load(it) } }
     }
     val tipPaints = remember(page.decoration.header, page.decoration.footer) {
         listOfNotNull(page.decoration.header, page.decoration.footer).associateWith(::createTipPaint)
     }
     Canvas(modifier) {
-        drawPageDecoration(drawContext.canvas.nativeCanvas, page, tipPaints, badgeImage)
+        val animatedBadge = shownBadge?.let { original ->
+            val isBottom = original.corner >= 2
+            // 默认角标只有 10dp × 2，只按自身高度位移几乎看不出来；至少走 140px，
+            // 配合 560ms 的入场时长，左上/右上从上方落下、左下/右下从下方升起。
+            val travelPx = maxOf(original.heightPx.toFloat(), 140f)
+            val startOffsetPx = if (isBottom) travelPx else -travelPx
+            original.copy(topPx = original.topPx + startOffsetPx * revealProgress)
+        }
+        drawPageDecoration(
+            drawContext.canvas.nativeCanvas,
+            page,
+            tipPaints,
+            badgeImage?.let { pair ->
+                animatedBadge?.let { it to pair.second }
+            },
+            animatedBadge,
+            badgeAlpha = 1f - revealProgress,
+        )
     }
 }
 
@@ -3395,6 +3443,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPageDecoration(
     page: ReaderPage,
     tipPaints: Map<ReaderTipRow, Paint>,
     badgeImage: Pair<io.legado.app.feature.reader.core.model.ReaderBookmarkBadge, Bitmap?>?,
+    bookmarkBadge: io.legado.app.feature.reader.core.model.ReaderBookmarkBadge? =
+        page.decoration.bookmarkBadge,
+    badgeAlpha: Float = 1f,
 ) {
     page.decoration.header?.takeIf { it.visible }?.let { row ->
         val paint = resolveReaderTipResource(row, tipPaints, ::createTipPaint)
@@ -3431,12 +3482,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPageDecoration(
             drawReaderTipDivider(row, dividerY, it)
         }
     }
-    page.decoration.bookmarkBadge?.let { badge ->
+    bookmarkBadge?.let { badge ->
         if (shouldDrawReaderBookmarkBadge(badge, badgeImage)) {
             ReaderBookmarkBadgeRenderer.draw(
                 canvas,
                 badge,
                 badgeImage?.takeIf { it.first == badge }?.second,
+                badgeAlpha,
             )
         }
     }

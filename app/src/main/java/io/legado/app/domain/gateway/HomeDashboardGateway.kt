@@ -31,6 +31,9 @@ interface HomeDashboardGateway {
     /** 首页「最近阅读」进度样式：0 = 横向进度条，1 = 圆环。 */
     fun observeRecentProgressStyle(): Flow<Int>
 
+    /** 横屏首页是否允许长按组件进入拖拽编辑模式。 */
+    fun observeLongPressEditEnabled(): Flow<Boolean>
+
     suspend fun updateDailyGoal(minutes: Int)
 
     suspend fun updateSelectedSourceSetUrl(sourceUrl: String)
@@ -44,4 +47,6 @@ interface HomeDashboardGateway {
     suspend fun updateCarouselStyle(style: Int)
 
     suspend fun updateRecentProgressStyle(style: Int)
+
+    suspend fun updateLongPressEditEnabled(enabled: Boolean)
 }

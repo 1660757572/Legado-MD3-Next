@@ -22,6 +22,9 @@ object PageAnim {
     /** 水波纹：以触点/点击位置为圆心做圆形揭示。 */
     const val waterRipplePageAnim = 9
 
+    /** 海浪：新旧页柔和叠化，用随进度推进的波浪边界揭示目标页。 */
+    const val seaWavePageAnim = 10
+
     @Target(AnnotationTarget.VALUE_PARAMETER)
     @Retention(AnnotationRetention.SOURCE)
     @IntDef(
@@ -35,6 +38,7 @@ object PageAnim {
         googleCurlPageAnim,
         parallaxPageAnim,
         waterRipplePageAnim,
+        seaWavePageAnim,
     )
     annotation class Anim
 

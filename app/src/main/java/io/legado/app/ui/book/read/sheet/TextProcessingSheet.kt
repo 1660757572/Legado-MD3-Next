@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,6 +75,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 private enum class ReplaceFilter {
     All,
@@ -134,6 +134,7 @@ fun TextProcessingSheet(
     } else {
         Modifier.heightIn(max = maxHeight)
     }
+    val isMochiSheet = LegadoTheme.composeEngine == ComposeEngine.Mochi
     LaunchedEffect(show) {
         if (show) pagerState.scrollToPage(0)
     }
@@ -145,7 +146,13 @@ fun TextProcessingSheet(
         contentPaddingEnabled = false,
         modifier = sheetModifier,
     ) {
-        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+        Box(
+            modifier = Modifier.padding(
+                start = 16.dp,
+                top = if (isMochiSheet) 12.dp else 0.dp,
+                end = 16.dp,
+            )
+        ) {
             ReaderBookHeader(book = book)
         }
         CardTabRow(
@@ -157,7 +164,11 @@ fun TextProcessingSheet(
             onTabSelected = { scope.launch { pagerState.animateScrollToPage(it) } },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 8.dp, end = 16.dp),
+                .padding(
+                    start = 16.dp,
+                    top = if (isMochiSheet) 12.dp else 8.dp,
+                    end = 16.dp,
+                ),
             tabEndContent = { index ->
                 if (index == 0) {
                     Box(
@@ -171,7 +182,7 @@ fun TextProcessingSheet(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = Icons.AutoMirrored.Filled.MenuOpen,
                             contentDescription = stringResource(R.string.open),
                             modifier = Modifier.size(16.dp),
@@ -536,7 +547,7 @@ private fun CompactTextProcessSearch(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Default.Search, null, modifier = Modifier.size(14.dp))
+                AppIcon(Icons.Default.Search, null, modifier = Modifier.size(14.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) AppText(
                         text = stringResource(R.string.search),
@@ -570,7 +581,7 @@ private fun CompactTextProcessTool(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription, modifier = Modifier.size(16.dp))
+        AppIcon(icon, contentDescription, modifier = Modifier.size(16.dp))
     }
 }
 

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import android.content.res.Configuration
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
@@ -42,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +73,30 @@ import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.collections.immutable.ImmutableList
+
+/**
+ * 瀑布流/无限网格/普通网格共用同一套列数配置。
+ * 横屏优先读横屏专用列数，再回落到竖屏列数，兼容旧数据只写了 columns 的情况。
+ */
+private fun homepageColumns(
+    config: Map<String, String>,
+    isLandscape: Boolean,
+    fallback: Int,
+): Int {
+    val keys = if (isLandscape) {
+        listOf(
+            "columns_landscape",
+            "layout_columns_landscape",
+            "columns",
+            "layout_columns",
+        )
+    } else {
+        listOf("columns", "layout_columns", "columns_portrait", "layout_columns_portrait")
+    }
+    return keys.firstNotNullOfOrNull { key ->
+        config[key]?.toIntOrNull()?.takeIf { it in 1..6 }
+    } ?: fallback
+}
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -106,12 +132,18 @@ fun HomepageModuleFeed(
             mutableStateOf(hashMapOf<String, String>())
         }
 
-        val gridColumns = remember(processedModules) {
+        val isLandscape =
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val gridColumns = remember(processedModules, isLandscape) {
             val infiniteModule = processedModules.find { m ->
                 m.type == HomepageModuleType.Waterfall ||
                         m.type == HomepageModuleType.InfiniteGrid
             }
-            infiniteModule?.config?.get("layout_columns")?.toIntOrNull() ?: 2
+            homepageColumns(
+                config = infiniteModule?.config.orEmpty(),
+                isLandscape = isLandscape,
+                fallback = 2,
+            )
         }
 
         LazyVerticalStaggeredGrid(
@@ -288,7 +320,11 @@ fun HomepageModuleFeed(
                                 onOpenKind = actions.onKindUrlClick,
                                 onRefreshKinds = actions.onRefreshButtonGroup,
                                 modifier = Modifier.fillMaxWidth(),
-                                columns = moduleUi.config["layout_columns"]?.toIntOrNull() ?: 5,
+                                columns = homepageColumns(
+                                    config = moduleUi.config,
+                                    isLandscape = isLandscape,
+                                    fallback = 5,
+                                ),
                                 layoutConfig = moduleUi.layoutConfig
                             )
                         }
@@ -382,7 +418,11 @@ fun HomepageModuleFeed(
 
                             HomepageModuleType.Grid -> {
                                 val rows = config["layout_rows"]?.toIntOrNull() ?: 2
-                                val columns = config["layout_columns"]?.toIntOrNull() ?: 3
+                                val columns = homepageColumns(
+                                    config = config,
+                                    isLandscape = isLandscape,
+                                    fallback = 3,
+                                )
                                 item(
                                     key = "content_${moduleUi.globalId}",
                                     span = StaggeredGridItemSpan.FullLine

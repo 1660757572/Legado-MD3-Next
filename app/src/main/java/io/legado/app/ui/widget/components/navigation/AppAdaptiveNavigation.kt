@@ -65,20 +65,19 @@ enum class MultiPaneMode(val value: String) {
 }
 
 /**
- * 自动和横屏模式使用 840dp 断点；始终开启允许较小窗口，但保留
- * 360dp 左栏 + 24dp 间隔 + 360dp 右栏的最低空间。方向按当前窗口判断。
+ * 自动和横屏模式使用 744dp 断点：这是 360dp 左栏 + 24dp 间隔 + 360dp 右栏的最低空间，
+ * 800dp 级平板横屏可以稳定触发「我的 → 设置」双栏，而不是被 840dp 扩展断点卡住。
+ * 始终开启同样使用这个下限；方向按当前窗口判断。
  */
 fun shouldUseListDetail(
     multiPaneMode: String,
     windowSizeClass: WindowSizeClass,
     windowSize: IntSize,
 ): Boolean = when (MultiPaneMode.parse(multiPaneMode)) {
-    MultiPaneMode.Auto -> windowSizeClass.isWidthAtLeastBreakpoint(
-        WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND
-    )
+    MultiPaneMode.Auto -> windowSizeClass.isWidthAtLeastBreakpoint(744)
 
     MultiPaneMode.Landscape -> windowSize.width > windowSize.height &&
-            windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+            windowSizeClass.isWidthAtLeastBreakpoint(744)
 
     MultiPaneMode.Always -> windowSizeClass.isWidthAtLeastBreakpoint(744)
     MultiPaneMode.Off -> false

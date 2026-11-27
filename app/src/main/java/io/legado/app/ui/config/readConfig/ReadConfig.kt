@@ -77,6 +77,11 @@ object ReadConfig {
     val swipeToAddBookmark get() = read.swipeToAddBookmark
     val bookmarkBadgeImage get() = read.bookmarkBadgeImage
     val bookmarkBadgeSize get() = read.bookmarkBadgeSize
+    val bookmarkBadgeCorner get() = read.bookmarkBadgeCorner
+    val bookmarkBadgeOffsetTop get() = read.bookmarkBadgeOffsetTop
+    val bookmarkBadgeOffsetBottom get() = read.bookmarkBadgeOffsetBottom
+    val bookmarkBadgeOffsetLeft get() = read.bookmarkBadgeOffsetLeft
+    val bookmarkBadgeOffsetRight get() = read.bookmarkBadgeOffsetRight
     val sliderVibrator get() = read.sliderVibrator
     val useNewTocSheet get() = read.useNewTocSheet
     val maxLengthWithNoToc get() = read.maxLengthWithNoToc

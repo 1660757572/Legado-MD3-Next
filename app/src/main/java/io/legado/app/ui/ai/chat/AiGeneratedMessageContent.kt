@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +47,7 @@ import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.image.cover.CoilBookCover
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.text.MarkdownBlock
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun AiGeneratedMessageContent(
@@ -138,6 +139,11 @@ fun AiGeneratedMessageContent(
 
                 else -> Unit
             }
+        }
+
+        // 相关书籍始终以折叠卡出现在回答末尾；结构化 BookResult 已经逐块内联时不再重复。
+        if (groupedParts.isNotEmpty() && contentBlocks.none { it.part is AiMessagePart.BookResult }) {
+            BookResultsList(books = message.bookResults, onOpenBookInfo = onOpenBookInfo)
         }
 
         if (groupedParts.isEmpty()) {
@@ -263,21 +269,50 @@ private fun BookResultsList(
     onOpenBookInfo: (AiChatBookResultUi) -> Unit
 ) {
     if (books.isEmpty()) return
+    // 相关书籍默认折叠，避免每条回答后面都拖出一长串卡片把正文顶走。
+    var expanded by rememberSaveable { mutableStateOf(false) }
     Spacer(modifier = Modifier.height(10.dp))
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        AppText(
-            text = stringResource(R.string.ai_book_results),
-            style = LegadoTheme.typography.labelMedium,
-            color = LegadoTheme.colorScheme.outline
-        )
-        books.take(8).forEach { book ->
-            ChatBookResultItem(
-                book = book,
-                onClick = { onOpenBookInfo(book) }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(LegadoTheme.colorScheme.surfaceContainerLow)
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppText(
+                text = "${stringResource(R.string.ai_book_results)} (${books.size})",
+                style = LegadoTheme.typography.labelMedium,
+                color = LegadoTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
             )
+            AppIcon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = stringResource(
+                    if (expanded) R.string.collapse else R.string.expand
+                ),
+                tint = LegadoTheme.colorScheme.outline,
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(if (expanded) 180f else 0f)
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                books.take(8).forEach { book ->
+                    ChatBookResultItem(
+                        book = book,
+                        onClick = { onOpenBookInfo(book) }
+                    )
+                }
+            }
         }
     }
 }
@@ -301,6 +336,7 @@ private fun ChatBookResultItem(
             author = book.author,
             path = book.coverPath,
             sourceOrigin = book.origin,
+            bookUrl = book.bookUrl,
             modifier = Modifier
                 .width(48.dp)
                 .height(68.dp)
@@ -387,7 +423,7 @@ private fun TracePanel(
                 color = LegadoTheme.colorScheme.outline
             )
             Spacer(modifier = Modifier.weight(1f))
-            Icon(
+            AppIcon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),

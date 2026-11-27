@@ -63,6 +63,7 @@ import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.itos.coui.icons.CouiIcons
+import androidx.compose.material.icons.filled.Star
 import io.legado.app.ui.main.MainDestination
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
@@ -115,6 +116,13 @@ object AppIcons {
     /** 只按 Material 图标名做一次语义映射，避免每个调用点都传两套图标。 */
     private fun mochiNameFor(icon: ImageVector): String? =
         mochiNameByMaterial[icon.name.substringAfterLast('.')]
+            ?: icon.name.substringAfterLast('.').toIoniconName()
+
+    /** Material 的 PascalCase 图标名多数能和 Ionicons 的 kebab-case 名字直接对上。 */
+    private fun String.toIoniconName(): String =
+        replace(Regex("([a-z0-9])([A-Z])"), "$1-$2")
+            .replace(Regex("([A-Z]+)([A-Z][a-z])"), "$1-$2")
+            .lowercase()
 
     /** 通用入口：Mochi 主题下按 Material 图标名换成 filled Ionicons，其他引擎返回 null。 */
     @Composable
@@ -353,6 +361,8 @@ object AppIcons {
                 MainDestination.Explore -> MiuixIcons.Regular.Album
                 MainDestination.Rss -> MiuixIcons.Regular.Favorites
                 MainDestination.My -> MiuixIcons.Regular.Settings
+                MainDestination.Statistics -> MiuixIcons.Regular.Settings
+                MainDestination.Achievement -> MiuixIcons.Regular.Favorites
             }
 
             ComposeEngine.Coui -> when (destination) {
@@ -365,6 +375,8 @@ object AppIcons {
                     if (selected) CouiIcons.Filled.CloudLink else CouiIcons.Outlined.CloudLink
 
                 MainDestination.My -> CouiIcons.Filled.UserCircle
+                MainDestination.Statistics -> CouiIcons.Filled.Grid
+                MainDestination.Achievement -> CouiIcons.Filled.UserCircle
             }
 
             ComposeEngine.Mochi -> {
@@ -377,6 +389,8 @@ object AppIcons {
                     MainDestination.Explore -> mochi("compass", Icons.Default.Explore, style)
                     MainDestination.Rss -> mochi("newspaper", Icons.Default.RssFeed, style)
                     MainDestination.My -> mochi("person", Icons.Default.Person, style)
+                    MainDestination.Statistics -> mochi("stats-chart", Icons.Default.Star, style)
+                    MainDestination.Achievement -> mochi("medal", Icons.Default.Star, style)
                 }
             }
 
@@ -391,6 +405,8 @@ object AppIcons {
                 MainDestination.Explore -> if (selected) Icons.Default.Explore else Icons.Outlined.Explore
                 MainDestination.Rss -> if (selected) Icons.Default.RssFeed else Icons.Outlined.RssFeed
                 MainDestination.My -> if (selected) Icons.Default.Person else Icons.Outlined.Person
+                MainDestination.Statistics -> Icons.Default.Star
+                MainDestination.Achievement -> Icons.Default.Star
             }
         }
     }
@@ -461,8 +477,7 @@ private val mochiNameByMaterial: Map<String, String> = mapOf(
     "Refresh" to "refresh",
     "Share" to "share-social",
     "ArrowForward" to "arrow-forward",
-    "ArrowForwardIos" to "chevron-forward",
-    "KeyboardArrowRight" to "chevron-forward",
+    // 行尾「可进入」箭头保留 Material 小号 chevron：不能跟着 Mochi filled 图标放大贴边。
     "KeyboardArrowLeft" to "chevron-back",
     "KeyboardArrowUp" to "chevron-up",
     "ExpandLess" to "chevron-up",
@@ -493,4 +508,164 @@ private val mochiNameByMaterial: Map<String, String> = mapOf(
     "Phone" to "call",
     "CalendarMonth" to "calendar",
     "Speed" to "speedometer",
+    // 语义名与 Ionicons 不一致的 Material 图标，统一补成 filled 图标。
+    "Save" to "save",
+    "Stop" to "stop",
+    "SelectAll" to "checkmark-done",
+    "ExpandMore" to "chevron-down",
+    "Shuffle" to "shuffle",
+    "Login" to "log-in",
+    "FormatListBulleted" to "list",
+    "GridView" to "grid",
+    "VerticalAlignTop" to "arrow-up",
+    "SwapHoriz" to "swap-horizontal",
+    "RecordVoiceOver" to "mic",
+    "Menu" to "menu",
+    "Restore" to "refresh",
+    "VerticalAlignBottom" to "arrow-down",
+    "Upload" to "cloud-upload",
+    "FolderOpen" to "folder-open",
+    "TextFields" to "text",
+    "DownloadForOffline" to "download",
+    "FilterList" to "filter",
+    "SkipPrevious" to "play-skip-back",
+    "SkipNext" to "play-skip-forward",
+    "DeleteSweep" to "trash",
+    "Code" to "code",
+    "LocationOn" to "pin",
+    "ContentPaste" to "clipboard",
+    "MenuOpen" to "menu",
+    "Groups" to "people",
+    "Group" to "people",
+    "Bookmarks" to "bookmarks",
+    "Layers" to "layers",
+    "FormatColorText" to "text",
+    "Lightbulb" to "bulb",
+    "NoteAdd" to "create",
+    "ArrowDropUp" to "chevron-up",
+    "ArrowDropDown" to "chevron-down",
+    "CleaningServices" to "sparkles",
+    "Link" to "link",
+    "Sync" to "sync",
+    "Leaderboard" to "stats-chart",
+    "PhoneAndroid" to "phone-portrait",
+    "Collections" to "images",
+    "Done" to "checkmark-done",
+    "Timeline" to "analytics",
+    "BookmarkAdd" to "bookmark",
+    "Extension" to "extension-puzzle",
+    "Payment" to "card",
+    "Block" to "ban",
+    "Toc" to "list",
+    "Comment" to "chatbubble",
+    "Chat" to "chatbubbles",
+    "PlaylistAdd" to "add",
+    "ImportExport" to "swap-vertical",
+    "CreateNewFolder" to "folder-open",
+    "SaveAlt" to "save",
+    "SwapVert" to "swap-vertical",
+    "FormatSize" to "text",
+    "Checklist" to "list",
+    "PauseCircleOutline" to "pause-circle",
+    "InsertDriveFile" to "document",
+    "More" to "ellipsis-horizontal",
+    "WandSpark" to "sparkles",
+    "CloudLink" to "link",
+    "Update" to "refresh",
+    "Style" to "color-palette",
+    "ClearAll" to "trash",
+    "CloudSync" to "sync",
+    "Headphones" to "headset",
+    "WbTwilight" to "sunny",
+    "Merge" to "git-merge",
+    "Minimize" to "remove",
+    "AddCircleOutline" to "add-circle",
+    "Build" to "build",
+    "HelpOutline" to "help-circle",
+    "FileOpen" to "document",
+    "Back" to "arrow-back",
+    "Users" to "people",
+    "Fullscreen" to "expand",
+    "FullscreenExit" to "contract",
+    "Grid" to "grid",
+    "BookOpen" to "book",
+    "UserCircle" to "person-circle",
+    "FileDownload" to "download",
+    "DeleteForever" to "trash",
+    "Wifi" to "wifi",
+    "UploadFile" to "cloud-upload",
+    "SettingsBackupRestore" to "refresh",
+    "Crop" to "crop",
+    "RadioButtonUnchecked" to "radio-button-off",
+    "RepeatOne" to "repeat",
+    "Repeat" to "repeat",
+    "ShoppingCart" to "cart",
+    "Waves" to "water",
+    "ArrowLeft" to "arrow-back",
+    "ArrowRight" to "arrow-forward",
+    "BarChart" to "bar-chart",
+    "PieChart" to "pie-chart",
+    "TableRows" to "grid",
+    "BorderColor" to "color-fill",
+    "QueueMusic" to "musical-notes",
+    "Equalizer" to "options",
+    "Autorenew" to "sync",
+    "Public" to "globe",
+    "Numbers" to "text",
+    "DisplaySettings" to "settings",
+    "AutoStories" to "book",
+    "FormatItalic" to "text",
+    "FormatIndentIncrease" to "list",
+    "FormatLineSpacing" to "list",
+    "Segment" to "list",
+    "FormatAlignJustify" to "list",
+    "Title" to "text",
+    "CallSplit" to "git-merge",
+    "AspectRatio" to "crop",
+    "Height" to "swap-vertical",
+    "ViewHeadline" to "list",
+    "ViewAgenda" to "list",
+    "CopyAll" to "copy",
+    "ImageSearch" to "image",
+    "Send" to "send",
+    "SpaceBar" to "remove",
+    "CleanHands" to "hand-left",
+    "AlignHorizontalLeft" to "arrow-back",
+    "AlignHorizontalRight" to "arrow-forward",
+    "FastForward" to "play-forward",
+    "FormatUnderlined" to "text",
+    "BrightnessAuto" to "sunny",
+    "LineWeight" to "remove",
+    "AlignHorizontalCenter" to "swap-horizontal",
+    "AutoFixHigh" to "sparkles",
+    "Compress" to "contract",
+    "UnfoldMore" to "swap-vertical",
+    "EditNote" to "create",
+    "FormatListNumbered" to "list",
+    "ListFilter" to "filter",
+    "Setting" to "settings",
+    "PictureInPictureAlt" to "browsers",
+    "RunningWithErrors" to "alert-circle",
+    "Dataset" to "server",
+    "ViewCarousel" to "images",
+    "TrackChanges" to "analytics",
+    "Subscriptions" to "list",
+    "DriveFileRenameOutline" to "create",
+    "Lan" to "wifi",
+    "BrightnessMedium" to "sunny",
+    "CropSquare" to "square",
+    "CropFree" to "crop",
+    "PlaylistPlay" to "play",
+    "FolderZip" to "folder",
+    "AutoMode" to "sunny",
+    "Colorize" to "color-fill",
+    "FormatColorFill" to "color-fill",
+    "StrikethroughS" to "text",
+    "Highlight" to "color-fill",
+    "Brightness6" to "sunny",
+    "Face" to "happy",
+    "GridOn" to "grid",
+    "CollectionsBookmark" to "bookmarks",
+    "FastRewind" to "play-back",
+    "Animation" to "sparkles",
 )

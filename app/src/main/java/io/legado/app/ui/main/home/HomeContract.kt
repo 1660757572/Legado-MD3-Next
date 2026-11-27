@@ -4,11 +4,14 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
 import io.legado.app.data.entities.Book
 import io.legado.app.domain.model.DEFAULT_DAILY_READING_GOAL_MINUTES
-import io.legado.app.domain.model.DEFAULT_HOME_DASHBOARD_SECTION_ORDER
 import io.legado.app.domain.model.HomeDashboardSection
+import io.legado.app.ui.book.readRecord.ReadingDayPart
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
+import java.time.LocalDate
 
 @Stable
 data class HomeUiState(
@@ -16,21 +19,42 @@ data class HomeUiState(
     val totalReadTimeMillis: Long = 0L,
     val todayReadTimeMillis: Long = 0L,
     val dailyGoalMinutes: Int = DEFAULT_DAILY_READING_GOAL_MINUTES,
+    /** 当天 0-23 点的阅读时长；首页「阅读时段」组件使用。 */
+    val hourlyMillis: ImmutableList<Long> = List(24) { 0L }.toImmutableList(),
+    val mostReadHour: Int? = null,
+    val mostReadDayPart: ReadingDayPart? = null,
+    val averageStartMinute: Int? = null,
+    val nightShare: Float = 0f,
+    /** 阅读总览页热力图的按日阅读次数与时长。 */
+    val dailyReadCounts: ImmutableMap<LocalDate, Int> = persistentMapOf(),
+    val dailyReadTimes: ImmutableMap<LocalDate, Long> = persistentMapOf(),
+    /** 历史累计达标天数。 */
+    val goalDays: Int = 0,
+    /** 历史最长连续达标天数。 */
+    val goalStreak: Int = 0,
+    /** 书架中已读完的书籍数。 */
+    val finishedBooks: Int = 0,
     val recentBook: HomeRecentBookUi? = null,
     val recentBooks: ImmutableList<HomeRecentBookUi> = persistentListOf(),
     val carouselBooks: ImmutableList<HomeCarouselBookUi> = persistentListOf(),
     /** 「随机推荐」是否自动轮播；关闭后只保留手动横滑。 */
     val carouselAutoPlay: Boolean = true,
-    /** 「随机推荐」样式：0 = 经典横排，1 = Mochi 轮播。 */
+    /** 「随机推荐」样式：0 = 经典横排，1 = Mochi 轮播，2 = 卡片堆叠。 */
     val carouselStyle: Int = 0,
     /** 「最近阅读」进度样式：0 = 横向进度条，1 = 右侧圆环。 */
     val recentProgressStyle: Int = 0,
     val selectedSourceSetUrl: String? = null,
-    /** 顺序即首页渲染顺序；不在列表里表示该组件已关闭。 */
-    val visibleSections: ImmutableList<HomeDashboardSection> =
-        DEFAULT_HOME_DASHBOARD_SECTION_ORDER.toImmutableList(),
+    /**
+     * 顺序即首页渲染顺序；不在列表里表示该组件已关闭。
+     *
+     * 初始值刻意留空：持久化配置要等 Repository/DataStore 第一次发射才可用，若这里先放全集，
+     * 冷启动首帧会把「阅读时段」「热力图」等已关闭组件画出来，下一帧再消失。
+     */
+    val visibleSections: ImmutableList<HomeDashboardSection> = persistentListOf(),
     /** 关闭后隐藏首页模块流与右上角「首页模块管理」入口。 */
     val homepageModulesEnabled: Boolean = true,
+    /** 横屏首页是否允许长按组件进入拖拽编辑模式。 */
+    val dashboardLongPressEditEnabled: Boolean = true,
     val latestBackup: HomeBackupUi? = null,
     val isBackupLoading: Boolean = true,
     val isBackupLoadError: Boolean = false,
@@ -85,6 +109,7 @@ sealed interface HomeIntent {
     data class SetCarouselAutoPlay(val enabled: Boolean) : HomeIntent
     data class SetCarouselStyle(val style: Int) : HomeIntent
     data class SetRecentProgressStyle(val style: Int) : HomeIntent
+    data class SetDashboardLongPressEditEnabled(val enabled: Boolean) : HomeIntent
     data object ReadingGoalClick : HomeIntent
     data class UpdateReadingGoal(val minutes: Int) : HomeIntent
     data object BackupClick : HomeIntent

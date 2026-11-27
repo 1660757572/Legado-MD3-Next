@@ -91,12 +91,17 @@ fun AppScaffold(
      * 浮层通过 [LocalCouiPageBackdrop] 取得正文采样源，因此必须画在这个槽位里。
      */
     overlay: @Composable BoxScope.() -> Unit = {},
+    /** 关闭页面级外观背景图；配合 [backgroundColorOverride] 让页面强制使用纯底色。 */
+    backgroundImageEnabled: Boolean = true,
+    /** 覆盖页面底色（顶/底栏玻璃采样也使用该颜色）。null 时使用主题 background。 */
+    backgroundColorOverride: Color? = null,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val isDark = LegadoTheme.isDark
     val configuration = LocalAppUiConfiguration.current
     val themeSettings = configuration.theme
-    val hasImageBg = themeSettings.hasBackgroundImage(isDark)
+    val hasImageBg = backgroundImageEnabled && themeSettings.hasBackgroundImage(isDark)
+    val pageBackgroundColor = backgroundColorOverride ?: LegadoTheme.colorScheme.background
     val composeEngine = LegadoTheme.composeEngine
     val hasBars = topBar != null || bottomBar != null
     val hazeState = if (composeEngine == ComposeEngine.Material && hasBars && themeSettings.enableBlur) {
@@ -105,7 +110,7 @@ fun AppScaffold(
     val nativeSamplingSupported = !disableContentSampling &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val liquidGlassEnabled = composeEngine == ComposeEngine.Material && topBar != null && themeSettings.topBarButtonStyle == "liquid"
-    val backdropBaseColor = LegadoTheme.colorScheme.background
+    val backdropBaseColor = pageBackgroundColor
     // COUI 的顶栏材质是外观的一部分，不再受 enableBlur 控制。
     val couiBackdrop = if (composeEngine == ComposeEngine.Coui && ThemeResolver.isCouiSupported() &&
         nativeSamplingSupported && topBar != null
@@ -157,13 +162,13 @@ fun AppScaffold(
     val containerColor = if (hasImageBg) {
         Color.Transparent
     } else {
-        LegadoTheme.colorScheme.background
+        pageBackgroundColor
     }
 
     val miuixContainerColor = if (hasImageBg && miuixBackdrop == null) {
         Color.Transparent
     } else {
-        miuixSurfaceColor
+        backgroundColorOverride ?: miuixSurfaceColor
     }
     val topBarBackgroundBackdrop = if (liquidGlassEnabled) rememberLayerBackdrop {
         drawRect(backdropBaseColor)
@@ -202,7 +207,11 @@ fun AppScaffold(
                 }
                 Box(modifier = modifier.fillMaxSize()) {
                     if (miuixBackdrop == null) {
-                        BackgroundImageContent(isDark = isDark, hazeState = null)
+                        BackgroundImageContent(
+                            isDark = isDark,
+                            hazeState = null,
+                            enabled = backgroundImageEnabled,
+                        )
                     }
                     MiuixScaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -233,7 +242,11 @@ fun AppScaffold(
                                     )
                             ) {
                                 if (miuixBackdrop != null) {
-                                    BackgroundImageContent(isDark = isDark, hazeState = null)
+                                    BackgroundImageContent(
+                                        isDark = isDark,
+                                        hazeState = null,
+                                        enabled = backgroundImageEnabled,
+                                    )
                                 }
                                 content(
                                     if (contentDrawsBehindBars) scaffoldPadding
@@ -264,7 +277,11 @@ fun AppScaffold(
                                     }
                                 )
                         ) {
-                            BackgroundImageContent(isDark = isDark, hazeState = hazeState)
+                            BackgroundImageContent(
+                                isDark = isDark,
+                                hazeState = hazeState,
+                                enabled = backgroundImageEnabled,
+                            )
                         }
                     }
                     Scaffold(
@@ -333,7 +350,11 @@ fun AppScaffold(
                                     )
                             ) {
                                 if (mochiBackdrop != null || mochiScrollBlur || couiBackdrop != null) {
-                                    BackgroundImageContent(isDark = isDark, hazeState = hazeState)
+                                    BackgroundImageContent(
+                                        isDark = isDark,
+                                        hazeState = hazeState,
+                                        enabled = backgroundImageEnabled,
+                                    )
                                 }
                                 content(
                                     if (contentDrawsBehindBars) scaffoldPadding
@@ -358,8 +379,10 @@ fun AppScaffold(
 @Composable
 private fun BackgroundImageContent(
     isDark: Boolean,
-    hazeState: HazeState?
+    hazeState: HazeState?,
+    enabled: Boolean = true,
 ) {
+    if (!enabled) return
     val themeSettings = LocalAppUiConfiguration.current.theme
     val hasImageBg = themeSettings.hasBackgroundImage(isDark)
     val bgImagePath = if (isDark) {

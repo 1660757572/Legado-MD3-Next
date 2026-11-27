@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -48,6 +47,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 /**
  * Three states for the reasoning card display.
@@ -149,7 +149,7 @@ fun ReasoningCard(
                 .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
+            AppIcon(
                 imageVector = Icons.Default.Lightbulb,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
@@ -177,7 +177,7 @@ fun ReasoningCard(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
-            Icon(
+            AppIcon(
                 imageVector = if (state.expandState.expanded)
                     Icons.Default.KeyboardArrowDown
                 else

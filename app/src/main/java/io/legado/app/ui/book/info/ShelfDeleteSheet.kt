@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +38,7 @@ import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.conflict.ConflictBookCard
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 /**
  * 已入架书籍的删除 Sheet：展示当前书籍确认删除，若有其他副本则给出消歧提示及跳转途径。
@@ -91,7 +91,7 @@ fun ShelfDeleteSheet(
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = Icons.Default.Info,
                             contentDescription = null,
                             tint = LegadoTheme.colorScheme.primary,

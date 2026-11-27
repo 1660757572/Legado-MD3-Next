@@ -137,6 +137,16 @@ fun TopBottomBarSettingsSheet(
                             onIntent(ThemeConfigIntent.SetUseFloatingBottomBarLiquidGlass(it))
                         },
                     )
+                    if (engine == ComposeEngine.Mochi) {
+                        CompactSwitchSettingItem(
+                            title = stringResource(R.string.mochi_nav_collapse_on_scroll),
+                            description = stringResource(R.string.mochi_nav_collapse_on_scroll_summary),
+                            checked = appShell.mochiNavCollapseOnScroll,
+                            onCheckedChange = {
+                                onIntent(ThemeConfigIntent.SetMochiNavCollapseOnScroll(it))
+                            },
+                        )
+                    }
                     if (engine != ComposeEngine.Mochi && engine != ComposeEngine.Coui) {
                         SliderSettingItem(
                             title = stringResource(R.string.theme_config_bottom_bar_lens_radius),

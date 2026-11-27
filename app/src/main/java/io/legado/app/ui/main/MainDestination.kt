@@ -33,8 +33,20 @@ sealed class MainDestination(
         labelId = R.string.my
     )
 
+    object Statistics : MainDestination(
+        route = "statistics",
+        labelId = R.string.read_record_overview
+    )
+
+    object Achievement : MainDestination(
+        route = "achievement",
+        labelId = R.string.achievement
+    )
+
     companion object {
-        val mainDestinations = persistentListOf<MainDestination>(Home, Bookshelf, Explore, Rss, My)
+        val mainDestinations = persistentListOf<MainDestination>(
+            Home, Bookshelf, Explore, Rss, My, Statistics, Achievement
+        )
 
         fun ordered(order: String): List<MainDestination> {
             val byRoute = mainDestinations.associateBy { it.route }

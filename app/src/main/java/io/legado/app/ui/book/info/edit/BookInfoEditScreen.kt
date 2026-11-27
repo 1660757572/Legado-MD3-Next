@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -467,7 +466,7 @@ private fun TagEditorActionButton(
             minHeight = 38.dp,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Icon(
+            AppIcon(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
@@ -603,7 +602,7 @@ fun KindEditor(
                     colors = MochiButtonDefaults.barColors(),
                     contentKey = "tag_library_close",
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.close),
                         tint = MochiTheme.colorScheme.onSurface,
@@ -611,7 +610,7 @@ fun KindEditor(
                 }
             } else {
                 IconButton(onClick = { showTagLibrary = false }) {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.close)
                     )
@@ -625,7 +624,7 @@ fun KindEditor(
                     colors = MochiButtonDefaults.colors(MochiButtonStyle.Filled),
                     contentKey = "tag_library_confirm",
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Default.Check,
                         contentDescription = stringResource(R.string.confirm),
                         tint = MochiTheme.colorScheme.onPrimary,
@@ -633,7 +632,7 @@ fun KindEditor(
                 }
             } else {
                 IconButton(onClick = { showTagLibrary = false }) {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Default.Check,
                         contentDescription = stringResource(R.string.confirm)
                     )

@@ -27,7 +27,10 @@ import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
 import io.legado.app.utils.move
+import io.legado.app.utils.toastOnUi
 import sh.calvin.reorderable.rememberReorderableLazyListState
+
+private const val MAX_PHONE_NAV_ITEMS = 5
 
 @Composable
 fun MainNavigationSettingsSheet(
@@ -63,12 +66,25 @@ fun MainNavigationSettingsSheet(
         MainDestination.Home.route -> settings.showHome
         MainDestination.Explore.route -> settings.showDiscovery
         MainDestination.Rss.route -> settings.showRss
+        MainDestination.Statistics.route -> settings.showStatistics
+        MainDestination.Achievement.route -> settings.showAchievement
         else -> true
     }
 
     fun getVisibilityForRoute(route: String): Boolean = isRouteVisible(route)
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val isLargeScreen = configuration.screenWidthDp >= 600 ||
+        configuration.smallestScreenWidthDp >= 600
+    val visibleItems = navigationItems.filter { isRouteVisible(it.route) }
+    val atVisibleLimit = !isLargeScreen && visibleItems.size >= MAX_PHONE_NAV_ITEMS
+
     fun setVisibilityForRoute(route: String, visible: Boolean) {
+        if (visible && atVisibleLimit) {
+            context.toastOnUi("手机导航栏最多只能设置 5 个页面")
+            return
+        }
         onSetVisible(route, visible)
         if (!visible) {
             val item = navigationItems.find { it.route == route } ?: return
@@ -77,7 +93,6 @@ fun MainNavigationSettingsSheet(
         }
     }
 
-    val visibleItems = navigationItems.filter { isRouteVisible(it.route) }
     val hiddenItems = navigationItems.filter { !isRouteVisible(it.route) }
     val selectedDefault = settings.defaultHomePage.takeIf { route ->
         visibleItems.any { it.route == route }
@@ -156,9 +171,11 @@ fun MainNavigationSettingsSheet(
                         title = stringResource(destination.labelId),
                         isEnabled = true,
                         containerColor = LegadoTheme.colorScheme.onSheetContent,
-                        onEnabledChange = {
-                            setVisibilityForRoute(destination.route, false)
+                        // 「我的」固定启用，只允许排序；其余项达到 5 个上限后禁用关闭开关。
+                        onEnabledChange = if (destination == MainDestination.My) null else {
+                            { setVisibilityForRoute(destination.route, false) }
                         },
+                        switchEnabled = destination != MainDestination.My,
                     )
                 }
                 if (hiddenItems.isNotEmpty()) {
@@ -173,6 +190,7 @@ fun MainNavigationSettingsSheet(
                             isEnabled = false,
                             canReorder = false,
                             containerColor = LegadoTheme.colorScheme.onSheetContent,
+                            switchEnabled = true,
                             onEnabledChange = {
                                 setVisibilityForRoute(destination.route, true)
                             },

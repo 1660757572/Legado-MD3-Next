@@ -46,6 +46,8 @@ import io.legado.app.ui.book.read.ReadBookButtonConfigItem
 import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadBookSheet
 import io.legado.app.ui.book.read.ReadBookStyleConfig
+import io.legado.app.ui.book.read.readMenuButtonInfos
+import io.legado.app.ui.book.read.topBarActionButtonInfos
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.SectionTitle
 import io.legado.app.ui.widget.components.dialog.ColorPickerSheet
@@ -83,6 +85,8 @@ internal fun SystemMenuPage(
     styleConfig: ReadBookStyleConfig,
     customIcons: Map<String, String>,
     bottomBarButtons: List<ReadBookButtonConfigItem>,
+    bottomBarLeftButton: String = "",
+    bottomBarRightButton: String = "",
     modifier: Modifier = Modifier,
     onIntent: (ReadBookIntent) -> Unit,
 ) {
@@ -172,6 +176,8 @@ internal fun SystemMenuPage(
                     1 -> BottomBarTab(
                         preferences = preferences,
                         customIcons = customIcons,
+                        bottomBarLeftButton = bottomBarLeftButton,
+                        bottomBarRightButton = bottomBarRightButton,
                         onIntent = onIntent,
                         onShowIconSheet = { showIconSheet = true },
                         onShowColorPicker = { id, initial ->
@@ -553,6 +559,8 @@ private fun GlobalMenuTab(
 private fun BottomBarTab(
     preferences: ReadPreferences,
     customIcons: Map<String, String>,
+    bottomBarLeftButton: String,
+    bottomBarRightButton: String,
     onIntent: (ReadBookIntent) -> Unit,
     onShowIconSheet: () -> Unit,
     onShowColorPicker: (Int, Int) -> Unit,
@@ -565,6 +573,19 @@ private fun BottomBarTab(
         ReadMenuBlurMode.Haze
     } else {
         preferences.readMenuBottomBarBlurMode
+    }
+    val context = LocalContext.current
+    val sideButtonInfos = remember(context) {
+        (topBarActionButtonInfos(context) + readMenuButtonInfos(context))
+            .distinctBy { it.id }
+            .sortedBy { it.label }
+    }
+    val sideButtonLabels = remember(sideButtonInfos) {
+        arrayOf(context.getString(R.string.read_menu_bottom_side_button_none)) +
+                sideButtonInfos.map { it.label }.toTypedArray()
+    }
+    val sideButtonValues = remember(sideButtonInfos) {
+        arrayOf("") + sideButtonInfos.map { it.id }.toTypedArray()
     }
 
     Column(
@@ -632,6 +653,63 @@ private fun BottomBarTab(
                         ConfigUpdate.MenuIconRowCount(it.toInt())
                     )
                 )
+            },
+        )
+        TinyDropdownSettingItem(
+            title = stringResource(R.string.read_menu_bottom_arrangement),
+            selectedValue = preferences.readMenuBottomBarArrangement.toString(),
+            displayEntries = arrayOf(
+                stringResource(R.string.read_menu_bottom_arrangement_centered),
+                stringResource(R.string.read_menu_bottom_arrangement_spread),
+            ),
+            entryValues = arrayOf("0", "1"),
+            onValueChange = {
+                onIntent(
+                    ReadBookIntent.UpdateConfig(
+                        ConfigUpdate.MenuBottomBarArrangement(it.toInt())
+                    )
+                )
+            },
+        )
+        TinySliderSettingItem(
+            title = stringResource(R.string.read_menu_bottom_button_size),
+            value = preferences.readMenuBottomBarButtonScale.toFloat(),
+            valueRange = 80f..140f,
+            steps = 12,
+            onValueChange = {
+                onIntent(
+                    ReadBookIntent.UpdateConfig(
+                        ConfigUpdate.MenuBottomBarButtonScale(it.toInt())
+                    )
+                )
+            },
+        )
+        TinySwitchSettingItem(
+            title = stringResource(R.string.read_menu_bottom_capsule),
+            description = stringResource(R.string.read_menu_bottom_capsule_summary),
+            checked = preferences.readMenuBottomBarCapsule,
+            onCheckedChange = {
+                onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.MenuBottomBarCapsule(it)))
+            },
+        )
+        TinyDropdownSettingItem(
+            title = stringResource(R.string.read_menu_bottom_left_button),
+            selectedValue = bottomBarLeftButton,
+            displayEntries = sideButtonLabels,
+            entryValues = sideButtonValues,
+            enabled = preferences.readMenuBottomBarArrangement != 2,
+            onValueChange = {
+                onIntent(ReadBookIntent.SetBottomBarSideButton(left = true, buttonId = it))
+            },
+        )
+        TinyDropdownSettingItem(
+            title = stringResource(R.string.read_menu_bottom_right_button),
+            selectedValue = bottomBarRightButton,
+            displayEntries = sideButtonLabels,
+            entryValues = sideButtonValues,
+            enabled = preferences.readMenuBottomBarArrangement != 3,
+            onValueChange = {
+                onIntent(ReadBookIntent.SetBottomBarSideButton(left = false, buttonId = it))
             },
         )
         TinyClickableSettingItem(

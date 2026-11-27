@@ -61,6 +61,24 @@ class ReadConfigViewModel(
             is ReadConfigIntent.EyeProtectionIntensityChanged -> updateEyeProtection {
                 it.copy(colorTemperature = intent.value.coerceIn(0, 100))
             }
+            is ReadConfigIntent.EyeProtectionSoftTintEnabledChanged -> updateEyeProtection {
+                it.copy(eyeProtectionSoftTintEnabled = intent.value)
+            }
+            is ReadConfigIntent.EyeProtectionSoftTintChanged -> updateEyeProtection {
+                it.copy(eyeProtectionSoftTint = intent.value.coerceIn(0, 100))
+            }
+            is ReadConfigIntent.EyeProtectionPaperEnabledChanged -> updateEyeProtection {
+                it.copy(eyeProtectionPaperEnabled = intent.value)
+            }
+            is ReadConfigIntent.EyeProtectionPaperStrengthChanged -> updateEyeProtection {
+                it.copy(eyeProtectionPaperStrength = intent.value.coerceIn(0, 100))
+            }
+            is ReadConfigIntent.EyeProtectionTransparencyEnabledChanged -> updateEyeProtection {
+                it.copy(eyeProtectionTransparencyEnabled = intent.value)
+            }
+            is ReadConfigIntent.EyeProtectionTransparencyChanged -> updateEyeProtection {
+                it.copy(eyeProtectionTransparency = intent.value.coerceIn(0, 100))
+            }
             is ReadConfigIntent.EyeProtectionAutoNightChanged -> updateEyeProtection {
                 it.copy(eyeProtectionAutoNight = intent.value)
             }
@@ -151,6 +169,12 @@ private fun ReadConfigIntent.toSettingsTransform(): (ReadSettings) -> ReadSettin
     }
     is ReadConfigIntent.EyeProtectionEnabledChanged,
     is ReadConfigIntent.EyeProtectionIntensityChanged,
+    is ReadConfigIntent.EyeProtectionSoftTintEnabledChanged,
+    is ReadConfigIntent.EyeProtectionSoftTintChanged,
+    is ReadConfigIntent.EyeProtectionPaperEnabledChanged,
+    is ReadConfigIntent.EyeProtectionPaperStrengthChanged,
+    is ReadConfigIntent.EyeProtectionTransparencyEnabledChanged,
+    is ReadConfigIntent.EyeProtectionTransparencyChanged,
     is ReadConfigIntent.EyeProtectionAutoNightChanged,
     is ReadConfigIntent.EyeProtectionScheduleChanged,
     is ReadConfigIntent.EyeProtectionStartTimeChanged,
@@ -165,6 +189,12 @@ private fun ReadConfigIntent.toSettingsTransform(): (ReadSettings) -> ReadSettin
 private fun ThemeSettings.toEyeProtectionUiState(): EyeProtectionUiState = EyeProtectionUiState(
     enabled = eyeProtectionEnabled,
     intensity = colorTemperature,
+    softTintEnabled = eyeProtectionSoftTintEnabled,
+    softTint = eyeProtectionSoftTint,
+    paperEnabled = eyeProtectionPaperEnabled,
+    paperStrength = eyeProtectionPaperStrength,
+    transparencyEnabled = eyeProtectionTransparencyEnabled,
+    transparency = eyeProtectionTransparency,
     autoNight = eyeProtectionAutoNight,
     schedule = eyeProtectionSchedule,
     startTime = eyeProtectionStartTime,

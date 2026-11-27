@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.PlayArrow
@@ -216,6 +218,11 @@ internal fun readMenuButtonInfos(context: Context): List<ReadMenuButtonInfo> = l
         context.getString(R.string.eye_protection),
     ),
     ReadMenuButtonInfo(
+        "ambience",
+        Icons.Default.GraphicEq,
+        context.getString(R.string.ambience),
+    ),
+    ReadMenuButtonInfo(
         "prev_chapter",
         Icons.Default.SkipPrevious,
         context.getString(R.string.previous_chapter),
@@ -284,6 +291,11 @@ internal fun readMenuButtonInfos(context: Context): List<ReadMenuButtonInfo> = l
         "ai_cast",
         Icons.Default.SmartToy,
         context.getString(R.string.ai_cast_roles),
+    ),
+    ReadMenuButtonInfo(
+        "book_info",
+        Icons.Default.Info,
+        context.getString(R.string.book_info),
     ),
     ReadMenuButtonInfo(
         "more_actions",
@@ -439,6 +451,9 @@ internal fun buildReadMenuActionDefs(
         ) {
             onIntent(ReadBookIntent.ToggleEyeProtection)
         },
+        def("ambience") {
+            onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.Ambience))
+        },
         def("prev_chapter") {
             onIntent(ReadBookIntent.PrevChapter)
         },
@@ -498,6 +513,9 @@ internal fun buildReadMenuActionDefs(
         },
         def("ai_cast") {
             onIntent(ReadBookIntent.OpenAiCastDialog)
+        },
+        def("book_info") {
+            onIntent(ReadBookIntent.OpenBookInfo)
         },
         def("more_actions") {
             onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.MoreActions))

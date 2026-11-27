@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +31,7 @@ import io.legado.app.ui.widget.components.settingItem.TinySliderSettingItem
 import org.koin.compose.koinInject
 import java.util.Locale
 import kotlin.math.roundToInt
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun AutoReadSheet(
@@ -159,7 +159,7 @@ private fun ActionButton(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         androidx.compose.material3.FilledTonalIconButton(onClick = onClick) {
-            Icon(
+            AppIcon(
                 painter = painterResource(icon),
                 contentDescription = label,
             )

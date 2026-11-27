@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -58,6 +57,7 @@ import io.legado.app.ui.widget.components.settingItem.TinyDropdownSettingItem
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 /**
  * 划线/高亮笔记配置 Sheet。
@@ -206,7 +206,7 @@ fun MarkingSheet(
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
+                            AppIcon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
                                 tint = if (selected) {
@@ -341,7 +341,7 @@ private fun MarkingColorSwatch(
         contentAlignment = Alignment.Center,
     ) {
         if (custom && color == null) {
-            Icon(
+            AppIcon(
                 imageVector = Icons.Default.Palette,
                 contentDescription = stringResource(R.string.bookmark_mark_custom_color),
                 tint = LegadoTheme.colorScheme.onSurfaceVariant,

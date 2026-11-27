@@ -3,20 +3,25 @@ package io.legado.app.domain.model.settings
 data class AppShellSettings(
     val themeMode: String = "0",
     val fontScale: Int = 10,
-    val composeEngine: String = "material",
+    val composeEngine: String = "mochi",
     val showHome: Boolean = true,
     val showDiscovery: Boolean = true,
     val showRss: Boolean = true,
+    /** 阅读统计（总览）与成就作为可选一级页；默认关闭，避免挤占手机底栏。 */
+    val showStatistics: Boolean = false,
+    val showAchievement: Boolean = false,
     val showStatusBar: Boolean = true,
     val showNavigationBar: Boolean = true,
     val swipeAnimation: Boolean = true,
     val predictiveBackEnabled: Boolean = true,
     val readerSharedElementEnabled: Boolean = true,
     val showBottomView: Boolean = true,
-    val useFloatingBottomBar: Boolean = false,
+    val useFloatingBottomBar: Boolean = true,
     /** Mochi 导航栏右侧的最近阅读附件入口。 */
     val mochiNavAccessory: Boolean = false,
-    val useFloatingBottomBarLiquidGlass: Boolean = false,
+    val useFloatingBottomBarLiquidGlass: Boolean = true,
+    /** Mochi 悬浮底栏随内容滚动收起为仅当前图标的小胶囊。 */
+    val mochiNavCollapseOnScroll: Boolean = false,
     /** 是否允许在主页各页面之间左右滑动切换 */
     val pagerSwipeEnabled: Boolean = true,
     val tabletInterface: String = "auto",

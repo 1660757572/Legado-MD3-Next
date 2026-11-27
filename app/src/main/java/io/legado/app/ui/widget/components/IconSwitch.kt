@@ -3,7 +3,6 @@ package io.legado.app.ui.widget.components
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
@@ -18,6 +17,7 @@ import io.legado.app.ui.widget.components.coui.AppCouiSwitch
 import io.legado.app.ui.widget.components.mochi.AppMochiSwitch
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.widget.components.icon.AppIcon
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 
 @Composable
@@ -148,7 +148,7 @@ fun IconSwitch(
             val icon = if (checked) checkedIcon else uncheckedIcon
 
             if (icon != null) {
-                Icon(
+                AppIcon(
                     imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(SwitchDefaults.IconSize)

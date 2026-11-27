@@ -16,7 +16,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SpaceBar
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +44,7 @@ import io.legado.app.ui.widget.components.pager.rememberPagerAnimatedHeight
 import io.legado.app.ui.widget.components.pager.rememberPagerFlingPassThroughConnection
 import io.legado.app.ui.widget.components.tabRow.CardTabRow
 import kotlinx.coroutines.launch
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 /**
  * 阅读样式的分组配置页。
@@ -70,7 +70,7 @@ fun TypographyPage(
     val pages = when (section) {
         TypographySection.Typography -> listOf(0, 1)
         TypographySection.Information -> listOf(2, 3)
-        TypographySection.Padding -> listOf(4, 5, 6)
+        TypographySection.Padding -> listOf(4, 5, 6, 7)
     }
     val tabTitles = pages.map { page ->
         stringResource(
@@ -80,7 +80,8 @@ fun TypographyPage(
                 2 -> R.string.header
                 3 -> R.string.footer
                 4 -> R.string.main_body
-                5 -> R.string.header
+                5 -> R.string.bookmark
+                6 -> R.string.header
                 else -> R.string.footer
             }
         )
@@ -195,7 +196,7 @@ fun TypographyPage(
                                 .fillMaxHeight(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
+                            AppIcon(
                                 imageVector = Icons.Default.SpaceBar,
                                 contentDescription = stringResource(R.string.padding),
                             )
@@ -285,7 +286,7 @@ fun TypographyPage(
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
 
-                    4, 5, 6 -> TypographyMarginTab(
+                    4, 5, 6, 7 -> TypographyMarginTab(
                         config = config,
                         onIntent = onIntent,
                         page = page - 4,

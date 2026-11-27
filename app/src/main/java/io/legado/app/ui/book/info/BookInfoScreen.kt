@@ -3,6 +3,7 @@ package io.legado.app.ui.book.info
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Message
@@ -38,8 +39,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -52,6 +57,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,6 +74,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -76,6 +86,7 @@ import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -99,6 +110,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -113,6 +125,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -145,6 +158,7 @@ import io.legado.app.help.webView.WebJsExtensions
 import io.legado.app.ui.association.OnLineImportActivity
 import io.legado.app.ui.main.homepage.modules.BannerModule
 import io.legado.app.ui.theme.ComposeEngine
+import io.legado.app.ui.main.readerStartButtonSharedElementKey
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHazeState
@@ -200,8 +214,13 @@ import io.legado.app.ui.widget.components.mochi.ProvideMochiScrollBlurProgress
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonGroup
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiRefreshIndicator
+import ui.feice.mochi.basic.mochiRefreshHold
+import ui.feice.mochi.basic.rememberMochiRefreshState
+import ui.feice.mochi.effect.overscroll.rememberMochiOverscrollEffect
 import ui.feice.mochi.effect.glass.LocalMochiGlassShadow
 import ui.feice.mochi.effect.glass.MochiNoGlassShadow
 import io.legado.app.ui.widget.components.variable.VariableEditorSheet
@@ -216,7 +235,9 @@ import io.legado.app.ui.widget.components.topbar.TopBarActionMenu
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.koinInject
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import kotlin.math.abs
@@ -344,12 +365,44 @@ private fun BookInfoScreenContent(
     onOpenExplore: (title: String, url: String) -> Unit,
 ) {
     val isMiuix = LegadoTheme.composeEngine == ComposeEngine.Miuix
+    val configuration = LocalConfiguration.current
+    // 用配置的 orientation 判断横竖屏：WindowInfo.containerSize 在页内状态变化时
+    // 可能被重新读取成不稳定值，导致横屏分栏瞬间切成竖屏结构。
+    val isLandscape =
+        configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    // 横屏左右栏各占窗口一半。显式给出宽度，不再交给 Row weight 分配，
+    // 避免某一栏内容重组时把整行宽度按内容固有宽度收缩。
+    val landscapePaneWidth = configuration.screenWidthDp.dp / 2
     val scrollBehavior = if (isMiuix) {
         MiuixGlassScrollBehavior(MiuixScrollBehavior())
     } else {
         M3GlassScrollBehavior(TopAppBarDefaults.exitUntilCollapsedScrollBehavior())
     }
     val listState = rememberLazyListState()
+    val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+    val latestState by rememberUpdatedState(state)
+    val latestOnIntent by rememberUpdatedState(onIntent)
+    // 竖屏详情页接 Mochi 下拉刷新：横屏左栏是 verticalScroll 分栏，不接这套越界手势。
+    val mochiOverscroll = if (isMochi && !isLandscape) rememberMochiOverscrollEffect() else null
+    val mochiRefreshState = if (mochiOverscroll != null) {
+        rememberMochiRefreshState(
+            overscroll = mochiOverscroll,
+            listState = listState,
+        ) {
+            latestOnIntent(BookInfoIntent.MenuAction(BookInfoMenuAction.Refresh))
+            // 菜单刷新走 VM 的异步链，没有回调 Future；先等它真的进入 loading，再等退出。
+            withTimeoutOrNull(4_000) {
+                snapshotFlow { latestState.isTocLoading }.first { it }
+            }
+            withTimeoutOrNull(25_000) {
+                snapshotFlow { latestState.isTocLoading }.first { !it }
+            }
+            // 网络很快时也给转圈留一个可感知的最短时长，避免一闪而过。
+            delay(320)
+        }
+    } else {
+        null
+    }
     // 目录页的滚动/分卷/浮动按钮状态上提到页面层：目录列表不能再用 600dp 固定高度，
     // 否则下方会露出一块页面底色（截图里的大白块）；上提后列表可以铺满可视区，
     // 悬浮按钮也能稳定贴在屏幕右下角，而不是跟着目录项滚走。
@@ -362,16 +415,30 @@ private fun BookInfoScreenContent(
     val tocVisibleItems = remember(tocChapters, tocCollapsedVolumes) {
         visibleTocRows(tocChapters, tocCollapsedVolumes)
     }
-    // 分段选择器吸顶后额外下移 100dp（只在真正吸顶时生效，初始位置不多留空白）。
-    val tabsStuck by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex >= 2 }
+    // 分段选择器吸顶后下移，避开顶栏和右下角浮动按钮。
+    // 横屏右栏没有头部两项，分段选择器本身就是第 0 项，所以不能用 >= 2 判断。
+    val tabsStuck by remember(listState, isLandscape) {
+        derivedStateOf { listState.firstVisibleItemIndex >= if (isLandscape) 1 else 2 }
     }
+    // 竖屏吸顶高度必须覆盖「状态栏 + 折叠后的 MediumFlexible 顶栏」，否则分段会被顶栏压住。
+    // 横屏分段不吸顶，维持原来的轻微呼吸间距。
+    val statusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val stickyTabsTargetPadding = if (isLandscape) 25.dp else 64.dp + statusBarTopPadding
     val stickyTabsTopPadding by animateDpAsState(
-        targetValue = if (tabsStuck) 100.dp else 0.dp,
+        // 横屏右栏第一项就是分段选择器：进入页面即按吸顶位置摆放，
+        // 只留一点顶部呼吸空间，不再像竖屏那样等列表滚动后才下移。
+        targetValue = if (isLandscape || tabsStuck) stickyTabsTargetPadding else 0.dp,
         label = "book_info_tabs_sticky_top",
     )
-    // 简介 / 目录 / 阅读记录 三合一的页内分段：0 简介、1 目录、2 阅读记录。
+    // 简介 / 目录 / 统计 / 笔记 / 知识五页：0 简介、1 目录、2 统计、3 笔记、4 知识。
     var infoContentTab by rememberSaveable { mutableIntStateOf(0) }
+    val infoPagerState = rememberPagerState(initialPage = infoContentTab) { 5 }
+    LaunchedEffect(infoPagerState, isLandscape) {
+        if (!isLandscape) return@LaunchedEffect
+        snapshotFlow { infoPagerState.currentPage }.collect { page ->
+            if (infoContentTab != page) infoContentTab = page
+        }
+    }
     LaunchedEffect(infoContentTab, tocChapters, state.book?.durChapterIndex) {
         if (infoContentTab != 1 || tocInitialScrollApplied || tocChapters.isEmpty()) return@LaunchedEffect
         val current = state.book?.durChapterIndex ?: return@LaunchedEffect
@@ -401,6 +468,9 @@ private fun BookInfoScreenContent(
         }
     }
 
+    // 详情页固定底色：白天用略低于纯白的纸色，避免大面积纯白刺眼；夜间保持纯黑。
+    val fixedPageBackground = if (LegadoTheme.isDark) Color.Black else Color(0xFFF9F9F9)
+
     AppScaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -415,6 +485,9 @@ private fun BookInfoScreenContent(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         alwaysDrawBehindBars = true,
+        // 详情页不跟随外观背景图：固定白/黑页面底色，避免封面与正文透出桌面背景。
+        backgroundImageEnabled = false,
+        backgroundColorOverride = fixedPageBackground,
     ) { paddingValues ->
         val book = state.book
         if (book == null) {
@@ -444,20 +517,390 @@ private fun BookInfoScreenContent(
                     )
                 } else {
                     val resolvedBackdropStyle = requireNotNull(backdropStyle)
+                    val headerContent: @Composable () -> Unit = {
+                        BookInfoHeader(
+                            book = book,
+                            highlightedTags = state.highlightedTags,
+                            kindLabels = state.kindLabels,
+                            groupNames = state.groupNames.takeIf { state.showGroupTag },
+                            onKindClick = onOpenExplore,
+                            onCoverClick = { onIntent(BookInfoIntent.CoverClick) },
+                            onCoverLongClick = { onIntent(BookInfoIntent.CoverLongClick) },
+                            onAuthorClick = { longClick, author ->
+                                onIntent(BookInfoIntent.AuthorClick(longClick, author))
+                            },
+                            onBookNameClick = { onIntent(BookInfoIntent.BookNameClick(it)) },
+                            onOriginClick = { onIntent(BookInfoIntent.OriginClick) },
+                            onNetworkCoverLoadError = {
+                                onNetworkCoverLoadError(book.coverPath)
+                            },
+                            usesDefaultCover = usesDefaultCover,
+                            applySeedOverlay = resolvedBackdropStyle.applySeedOverlay,
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            // 头部封面不再做共享目标：共享元素统一落到背景，
+                            // 避免封面在正文上层飞入、遮住内容。
+                            sharedCoverKey = null,
+                            coverWidthOverrideDp = if (isLandscape) 200.dp else null,
+                            centeredLayoutOverride = if (isLandscape) true else null,
+                        )
+                    }
+                    val actionsContent: @Composable () -> Unit = {
+                        // 内容区顶部用「背景图取色 → 页面底色」的渐变铺开，
+                        // 否则封面区域一结束就是一块硬边白块。
+                        val contentFadePx = with(LocalDensity.current) { 180.dp.toPx() }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to lerp(
+                                            fixedPageBackground,
+                                            LegadoTheme.colorScheme.secondaryContainer,
+                                            0.16f,
+                                        ),
+                                        0.45f to lerp(
+                                            fixedPageBackground,
+                                            LegadoTheme.colorScheme.secondaryContainer,
+                                            0.07f,
+                                        ),
+                                        1f to fixedPageBackground,
+                                        startY = 0f,
+                                        endY = contentFadePx,
+                                    )
+                                )
+                                .padding(bottom = 24.dp)
+                        ) {
+                            BookInfoActions(
+                                inBookshelf = state.inBookshelf,
+                                hasShelfDuplicates = state.shelfDuplicates.isNotEmpty(),
+                                onShelfClick = { onIntent(BookInfoIntent.ShelfClick) },
+                                onGroupClick = { onIntent(BookInfoIntent.GroupClick) },
+                                onSourceClick = { onIntent(BookInfoIntent.ChangeSourceClick) },
+                                onReadClick = { onIntent(BookInfoIntent.ReadClick) },
+                                readEnabled = !state.privateLocked,
+                                readSharedKey = book.bookUrl
+                                    .takeIf { !state.privateLocked }
+                                    ?.let(::readerStartButtonSharedElementKey),
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                            )
+                        }
+                    }
                     Box(modifier = Modifier.fillMaxSize()) {
                         BookInfoBackdrop(
                             book = book,
                             style = resolvedBackdropStyle,
                             usesDefaultCover = usesDefaultCover,
                             onNetworkCoverLoadError = onNetworkCoverLoadError,
+                            // 横屏时背景图只铺左半信息区，并与左栏同为整栏高度；
+                            // 否则右侧简介会被封面色带透染，左栏信息也会浮在图片下缘之上。
+                            widthFraction = if (isLandscape) 0.5f else 1f,
+                            heightFraction = if (isLandscape) 1f else 0.72f,
+                            // 封面共享动画直接落到背景图：背景在正文下层，且不画进 overlay，
+                            // 进入详情页时不会再先盖住书名/作者再沉底。
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            // 封面共享动画只在简介页保留：切到目录/记录后继续挂 shared key，
+                            // 会让背景封面被共享元素层抬到正文之上，整页只剩放大的封面。
+                            sharedCoverKey = sharedCoverKey.takeIf {
+                                !state.privateLocked && infoContentTab == 0
+                            },
                         )
                         // 下拉刷新手势会和越界回弹抢事件，刷新入口只留菜单里的「刷新」。
                         Box(modifier = Modifier.fillMaxSize()) {
-                            val pageSurface = LegadoTheme.colorScheme.surface
-                            LazyColumn(
+                            if (isLandscape) {
+                                Column(
+                                    modifier = Modifier
+                                        .width(landscapePaneWidth)
+                                        .fillMaxHeight()
+                                        .align(Alignment.CenterStart),
+                                    verticalArrangement = Arrangement.Bottom,
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f, fill = false)
+                                            .verticalScroll(rememberScrollState()),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        headerContent()
+                                        actionsContent()
+                                    }
+                                }
+                            }
+                            Box(
+                                modifier = if (isLandscape) {
+                                    Modifier
+                                        .width(landscapePaneWidth)
+                                        .fillMaxHeight()
+                                        .align(Alignment.CenterEnd)
+                                } else {
+                                    Modifier.fillMaxSize()
+                                }
+                            ) {
+                            val pageSurface = fixedPageBackground
+                            // 分段选择器在竖屏是 LazyColumn 的 stickyHeader，在横屏目录页则直接作为
+                            // 独立栏头。两处必须复用同一份内容，避免吸顶偏移和 tab 点击行为分叉。
+                            val infoTabsHeader: @Composable () -> Unit = {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(fixedPageBackground)
+                                        .padding(top = stickyTabsTopPadding)
+                                ) {
+                                    CardTabRow(
+                                        tabTitles = listOf(
+                                            stringResource(R.string.book_info_tab_intro),
+                                            stringResource(R.string.book_info_tab_toc),
+                                            stringResource(R.string.book_info_tab_stats),
+                                            stringResource(R.string.marks),
+                                            stringResource(R.string.book_info_tab_knowledge),
+                                        ),
+                                        selectedTabIndex = infoContentTab,
+                                        onTabSelected = { tab ->
+                                            if (isLandscape) {
+                                                // 横屏右栏用 pager 承载四个页面：点击只驱动翻页，
+                                                // infoContentTab 由 pager 的 currentPage 回写，滑动与点击
+                                                // 共用同一份选中状态。
+                                                scope.launch {
+                                                    infoPagerState.animateScrollToPage(tab)
+                                                }
+                                            } else {
+                                                infoContentTab = tab
+                                                // 竖屏目录挂在分段选择器下方，切到目录时把外层列表锚回
+                                                // 分段选择器；横屏目录是独立栏，不依赖外层列表位置。
+                                                if (tab == 1) {
+                                                    scope.launch {
+                                                        listState.scrollToItem(2)
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.padding(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            top = 8.dp,
+                                        ),
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.8f)
+                                            .align(Alignment.CenterHorizontally)
+                                            .padding(vertical = 18.dp),
+                                        thickness = 1.dp,
+                                        color = LegadoTheme.colorScheme.outlineVariant
+                                            .copy(alpha = 0.6f),
+                                    )
+                                    if (infoContentTab == 2) {
+                                        // 总阅读时间和分段选择器一起吸顶，不再随下方时间线滚走。
+                                        BookReadRecordSummary(
+                                            totalReadTime = state.readRecordTotalTime,
+                                            modifier = Modifier.padding(
+                                                start = 16.dp,
+                                                end = 16.dp,
+                                                bottom = 12.dp,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                            val introContent: @Composable () -> Unit = {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .verticalScroll(rememberScrollState()),
+                                ) {
+                                    BookInfoSummary(
+                                        book = book,
+                                        tocLoadFailed = state.tocLoadFailed,
+                                        onRemarkClick = { onIntent(BookInfoIntent.RemarkClick) },
+                                        bookSource = state.bookSource,
+                                        onJumpToAnotherApp = jumpToAnotherApp,
+                                        onIntroButtonClick = { name, click ->
+                                            onIntent(
+                                                BookInfoIntent.IntroButtonClick(
+                                                    name,
+                                                    click
+                                                )
+                                            )
+                                        },
+                                        onIntroImageClick = { click ->
+                                            onIntent(BookInfoIntent.IntroImageClick(click))
+                                        },
+                                        onIntroImageLongClick = { source ->
+                                            onIntent(BookInfoIntent.IntroImageLongClick(source))
+                                        },
+                                    )
+                                    state.relatedBooks.forEach { module ->
+                                        RelatedBooksBanner(
+                                            title = module.title,
+                                            books = module.books,
+                                            showMore = module.resolvedUrl.isNotBlank(),
+                                            onBookClick = { book, _ ->
+                                                onIntent(BookInfoIntent.RelatedBookClick(book))
+                                            },
+                                            onMoreClick = {
+                                                onIntent(
+                                                    BookInfoIntent.RelatedBooksMore(
+                                                        module.title,
+                                                        module.resolvedUrl
+                                                    )
+                                                )
+                                            },
+                                        )
+                                    }
+                                    Spacer(Modifier.height(24.dp))
+                                }
+                            }
+                            val knowledgeContent: @Composable () -> Unit = {
+                                if (
+                                    state.characters.isEmpty() &&
+                                    state.knowledgeEntries.isEmpty() &&
+                                    state.recentEvents.isEmpty()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 28.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        EmptyMessage(
+                                            message = stringResource(R.string.book_info_knowledge_empty)
+                                        )
+                                    }
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .verticalScroll(rememberScrollState()),
+                                    ) {
+                                        BookInfoCharacters(
+                                            characters = state.characters,
+                                            relations = state.relations,
+                                            knowledgeEntries = state.knowledgeEntries,
+                                            events = state.recentEvents,
+                                            onCharacterClick = {
+                                                onIntent(BookInfoIntent.CharacterClick(it))
+                                            },
+                                            onNetworkClick = {
+                                                onIntent(BookInfoIntent.CharacterNetworkClick)
+                                            },
+                                            onKnowledgeClick = {
+                                                onIntent(BookInfoIntent.KnowledgeListClick)
+                                            },
+                                            onEventsClick = {
+                                                onIntent(BookInfoIntent.EventListClick)
+                                            },
+                                        )
+                                        Spacer(Modifier.height(24.dp))
+                                    }
+                                }
+                            }
+                            if (isLandscape) {
+                                // 横屏右栏整栏重做：固定栏头 + 独立内容区，不再把分段选择器、
+                                // 目录和简介混进外层 LazyColumn / stickyHeader。之前切到目录后
+                                // 整栏只剩背景，就是两套滚动容器互相测量导致的；这里每种 tab
+                                // 都只挂一个根容器，目录用 fillMaxHeight 的独立 LazyColumn。
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        // 不在横屏右栏整列铺 surface：阅读记录等短内容下方会留下
+                                        // 一块与页面底色不同的白色实底。让主题页面底色直接透出。
+                                        .padding(
+                                            top = paddingValues.calculateTopPadding() + 8.dp,
+                                            bottom = paddingValues.calculateBottomPadding(),
+                                        ),
+                                ) {
+                                    infoTabsHeader()
+                                    HorizontalPager(
+                                        state = infoPagerState,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                        key = { it },
+                                    ) { page ->
+                                        when (page) {
+                                            1 -> BookInfoTocSection(
+                                                chapters = state.tocChapters,
+                                                currentIndex = book.durChapterIndex,
+                                                isLoading = state.isTocLoading,
+                                                cachedIndices = state.cachedChapterIndices,
+                                                downloadingIndices = state.downloadingChapterIndices,
+                                                failedIndices = state.failedChapterIndices,
+                                                wordCounts = state.tocChapterWordCounts,
+                                                listState = tocListState,
+                                                collapsedVolumes = tocCollapsedVolumes,
+                                                onCollapsedVolumesChange = { tocCollapsedVolumes = it },
+                                                onChapterClick = { index ->
+                                                    onIntent(BookInfoIntent.ChapterClick(index))
+                                                },
+                                                onDownloadChapter = { index ->
+                                                    onIntent(BookInfoIntent.DownloadChapter(index))
+                                                },
+                                                fillAvailableHeight = true,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+
+                                            2 -> BookReadRecordContent(
+                                                totalReadTime = state.readRecordTotalTime,
+                                                timelineDays = state.readRecordTimelineDays,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(horizontal = 16.dp),
+                                                showSummary = false,
+                                                fillAvailableHeight = true,
+                                            )
+
+                                            3 -> Box(
+                                                modifier = Modifier.fillMaxSize(),
+                                            ) {
+                                                BookInfoNotesSection(
+                                                    bookmarks = state.bookmarks,
+                                                    notes = state.notes,
+                                                    fillAvailableHeight = true,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    onItemClick = { index, position ->
+                                                        onIntent(
+                                                            BookInfoIntent.OpenChapterAt(index, position)
+                                                        )
+                                                    },
+                                                )
+                                            }
+
+                                            4 -> Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(horizontal = 16.dp),
+                                            ) {
+                                                knowledgeContent()
+                                            }
+
+                                            else -> Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(horizontal = 16.dp),
+                                            ) {
+                                                introContent()
+                                            }
+                                        }
+                                    }
+                                }
+                            } else LazyColumn(
                                 state = listState,
+                                overscrollEffect = mochiOverscroll,
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .then(
+                                        if (mochiRefreshState != null) {
+                                            Modifier.mochiRefreshHold(mochiRefreshState)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .then(
+                                        if (isLandscape) Modifier.background(pageSurface) else Modifier
+                                    )
                                     // 只在分段选择器下方铺实底：上方封面/头部保持透明，
                                     // 下方简介、目录、阅读记录、知识都不再透出封面背景。
                                     // 偏移取自列表布局信息，吸顶后会自动跟随选择器底边。
@@ -485,112 +928,19 @@ private fun BookInfoScreenContent(
                                         if (infoContentTab == 1) 12.dp else 88.dp,
                                 ),
                             ) {
-                                item {
-                                    BookInfoHeader(
-                                        book = book,
-                                        highlightedTags = state.highlightedTags,
-                                        kindLabels = state.kindLabels,
-                                        groupNames = state.groupNames.takeIf { state.showGroupTag },
-                                        onKindClick = onOpenExplore,
-                                        onCoverClick = { onIntent(BookInfoIntent.CoverClick) },
-                                        onCoverLongClick = { onIntent(BookInfoIntent.CoverLongClick) },
-                                        onAuthorClick = { longClick, author -> onIntent(BookInfoIntent.AuthorClick(longClick, author)) },
-                                        onBookNameClick = { onIntent(BookInfoIntent.BookNameClick(it)) },
-                                        onOriginClick = { onIntent(BookInfoIntent.OriginClick) },
-                                        onNetworkCoverLoadError = {
-                                            onNetworkCoverLoadError(book.coverPath)
-                                        },
-                                        usesDefaultCover = usesDefaultCover,
-                                        applySeedOverlay = resolvedBackdropStyle.applySeedOverlay,
-                                        sharedTransitionScope = sharedTransitionScope,
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                        sharedCoverKey = sharedCoverKey.takeIf { !state.privateLocked },
-                                    )
-                                }
-                                item {
-                                    // 内容区顶部用「背景图取色 → 页面底色」的渐变铺开，
-                                    // 否则封面区域一结束就是一块硬边白块。
-                                    val contentFadePx = with(LocalDensity.current) { 180.dp.toPx() }
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    0f to lerp(
-                                                        LegadoTheme.colorScheme.surface,
-                                                        LegadoTheme.colorScheme.secondaryContainer,
-                                                        0.16f,
-                                                    ),
-                                                    0.45f to lerp(
-                                                        LegadoTheme.colorScheme.surface,
-                                                        LegadoTheme.colorScheme.secondaryContainer,
-                                                        0.07f,
-                                                    ),
-                                                    1f to LegadoTheme.colorScheme.surface,
-                                                    startY = 0f,
-                                                    endY = contentFadePx,
-                                                )
-                                            )
-                                            .padding(bottom = 24.dp)
-                                    ) {
-                                        BookInfoActions(
-                                            inBookshelf = state.inBookshelf,
-                                            hasShelfDuplicates = state.shelfDuplicates.isNotEmpty(),
-                                            onShelfClick = { onIntent(BookInfoIntent.ShelfClick) },
-                                            onGroupClick = { onIntent(BookInfoIntent.GroupClick) },
-                                            onSourceClick = { onIntent(BookInfoIntent.ChangeSourceClick) },
-                                            onReadClick = { onIntent(BookInfoIntent.ReadClick) },
-                                            readEnabled = !state.privateLocked,
-                                        )
+                                if (!isLandscape) {
+                                    item {
+                                        headerContent()
+                                    }
+                                    item {
+                                        actionsContent()
                                     }
                                 }
                                 // 目录与阅读记录不再走二级页面/Sheet，改成页内分段切换。
                                 // 分段选择器单独做成 stickyHeader：滑到操作按钮下方后固定，
                                 // 不再跟着整页内容一起被顶出屏幕。
                                 stickyHeader(key = "book_info_tabs") {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(LegadoTheme.colorScheme.surface)
-                                            // 吸顶后整体下移 80dp，避免紧贴顶栏/状态栏。
-                                            .padding(top = stickyTabsTopPadding)
-                                    ) {
-                                        CardTabRow(
-                                            tabTitles = listOf(
-                                                stringResource(R.string.book_info_tab_intro),
-                                                stringResource(R.string.book_info_tab_toc),
-                                                stringResource(R.string.read_record),
-                                                stringResource(R.string.book_info_tab_knowledge),
-                                            ),
-                                            selectedTabIndex = infoContentTab,
-                                            onTabSelected = { infoContentTab = it },
-                                            modifier = Modifier.padding(
-                                                start = 16.dp,
-                                                end = 16.dp,
-                                                top = 8.dp,
-                                            ),
-                                        )
-                                        HorizontalDivider(
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.8f)
-                                                .align(Alignment.CenterHorizontally)
-                                                .padding(vertical = 18.dp),
-                                            thickness = 1.dp,
-                                            color = LegadoTheme.colorScheme.outlineVariant
-                                                .copy(alpha = 0.6f),
-                                        )
-                                        if (infoContentTab == 2) {
-                                            // 总阅读时间和分段选择器一起吸顶，不再随下方时间线滚走。
-                                            BookReadRecordSummary(
-                                                totalReadTime = state.readRecordTotalTime,
-                                                modifier = Modifier.padding(
-                                                    start = 16.dp,
-                                                    end = 16.dp,
-                                                    bottom = 12.dp,
-                                                ),
-                                            )
-                                        }
-                                    }
+                                    infoTabsHeader()
                                 }
                                 item {
                                     when (infoContentTab) {
@@ -618,10 +968,21 @@ private fun BookInfoScreenContent(
                                                 timelineDays = state.readRecordTimelineDays,
                                                 modifier = Modifier.padding(horizontal = 16.dp),
                                                 showSummary = false,
+                                                embeddedInParentScroll = true,
+                                            )
+
+                                            3 -> BookInfoNotesSection(
+                                                bookmarks = state.bookmarks,
+                                                notes = state.notes,
+                                                onItemClick = { index, position ->
+                                                    onIntent(
+                                                        BookInfoIntent.OpenChapterAt(index, position)
+                                                    )
+                                                },
                                             )
 
                                             // 知识（人物 / 词条 / 事件）单独一页，和简介分开。
-                                            3 -> if (
+                                            4 -> if (
                                                 state.characters.isEmpty() &&
                                                 state.knowledgeEntries.isEmpty() &&
                                                 state.recentEvents.isEmpty()
@@ -702,7 +1063,26 @@ private fun BookInfoScreenContent(
                                     }
                                 }
                             }
+                            mochiRefreshState?.let { refresh ->
+                                MochiRefreshIndicator(
+                                    state = refresh,
+                                    modifier = Modifier.align(Alignment.TopCenter),
+                                )
+                            }
+                            if (state.isTocLoading) {
+                                // 菜单里的刷新没有下拉手势，给一条顶部进度条作为加载提示。
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .fillMaxWidth()
+                                        .height(3.dp),
+                                )
+                            }
                             if (infoContentTab == 1) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.BottomEnd,
+                                ) {
                                 AppFloatingActionButtonMenu(
                                     expanded = tocFabExpanded,
                                     onExpandedChange = { tocFabExpanded = it },
@@ -761,11 +1141,11 @@ private fun BookInfoScreenContent(
                                         },
                                     ),
                                     focusRequester = tocFocusRequester,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(end = 14.dp, bottom = 8.dp),
+                                    modifier = Modifier.padding(end = 14.dp, bottom = 8.dp),
                                 )
+                                }
                             }
+                        }
                         }
                     }
                 }
@@ -1373,6 +1753,11 @@ private fun BookInfoBackdrop(
     style: BookInfoBackdropStyle,
     usesDefaultCover: Boolean,
     onNetworkCoverLoadError: (String?) -> Unit,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
+    sharedCoverKey: String?,
+    widthFraction: Float = 1f,
+    heightFraction: Float = 0.72f,
 ) {
     val backdropState = remember(
         book.name,
@@ -1397,12 +1782,13 @@ private fun BookInfoBackdrop(
     )
     BoxWithConstraints(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth(widthFraction)
+            .fillMaxHeight()
             .clearAndSetSemantics { }
     ) {
-        // 背景图只铺页面前 72%，并在同一高度内渐隐到页面底色：
+        // 背景图只铺页面高度的 [heightFraction]，并在同一高度内渐隐到页面底色：
         // 既能让阅读记录/知识列表顶部仍看到背景，又不会在图片下缘留下一条硬边。
-        val backdropHeight = maxHeight * 0.72f
+        val backdropHeight = maxHeight * heightFraction
         val density = LocalDensity.current
         Crossfade(
             targetState = backdropState,
@@ -1429,6 +1815,10 @@ private fun BookInfoBackdrop(
                     contentScale = ContentScale.Crop,
                     showLoadingPlaceholder = false,
                     onError = { onNetworkCoverLoadError(currentBook.coverPath) },
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    sharedCoverKey = sharedCoverKey,
+                    renderInOverlayDuringTransition = false,
                     requestBuilder = {
                         // 背景铺满 480dp，按 384px 缩略图放大就会糊；按屏幕常见宽度取原尺寸。
                         size(Size(1080, 1620))
@@ -1522,6 +1912,9 @@ private fun BookInfoHeader(
     sharedCoverKey: String?,
     // 未验证时就地脱敏：保留同一套布局与共享元素，只把封面模糊、文字换成占位条
     locked: Boolean = false,
+    /** 横屏分栏时用更大的封面并强制居中；竖屏传 null 保持外观设置原行为。 */
+    coverWidthOverrideDp: Dp? = null,
+    centeredLayoutOverride: Boolean? = null,
 ) {
     val coverDescription = stringResource(R.string.a11y_book_cover_actions, book.name)
     val hiddenDescription = stringResource(R.string.private_hidden_label)
@@ -1545,8 +1938,9 @@ private fun BookInfoHeader(
     )
     val headerTheme = LocalAppUiConfiguration.current.theme
     val coverScale = headerTheme.bookInfoCoverScalePercent.coerceIn(100, 150) / 100f
-    val coverWidthDp = BOOK_INFO_COVER_WIDTH_DP * coverScale
-    val coverHeightScaledDp = coverHeightDp * coverScale
+    val coverWidthDp = (coverWidthOverrideDp ?: (BOOK_INFO_COVER_WIDTH_DP * coverScale).dp)
+    val coverHeightScaledDp = coverHeightDp * coverScale *
+            (coverWidthDp.value / (BOOK_INFO_COVER_WIDTH_DP * coverScale))
     val hideCover = headerTheme.bookInfoHideCover
     // 四角圆角：四个角各自可调，默认沿用原来的小圆角。
     val coverCornerShape = RoundedCornerShape(
@@ -1593,7 +1987,7 @@ private fun BookInfoHeader(
                 // 隐藏封面时占位尺寸保持不变，书名 / 作者的位置不会上移。
                 Box(
                     modifier = Modifier
-                        .width(coverWidthDp.dp)
+                        .width(coverWidthDp)
                         .height(coverHeightScaledDp.dp)
                         .clip(coverCornerShape)
                         .then(
@@ -1757,7 +2151,8 @@ private fun BookInfoHeader(
                 }
             }
             // 外观设置「书籍详情页 → 封面居中布局」：默认关闭，保持封面在左、信息在右的旧布局
-            val centeredHeader = LocalAppUiConfiguration.current.theme.bookInfoCenteredLayout
+            val centeredHeader = centeredLayoutOverride
+                ?: LocalAppUiConfiguration.current.theme.bookInfoCenteredLayout
             if (centeredHeader) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -1841,6 +2236,9 @@ private fun BookInfoActions(
     onSourceClick: () -> Unit,
     onReadClick: () -> Unit,
     readEnabled: Boolean,
+    readSharedKey: String?,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
     var awaitingShelfAddition by rememberSaveable { mutableStateOf(false) }
     var showShelfRemoveHint by rememberSaveable { mutableStateOf(false) }
@@ -1901,27 +2299,32 @@ private fun BookInfoActions(
         val readContainer = LegadoTheme.colorScheme.primary
         val readContent = if (readContainer.luminance() < 0.45f) Color.White else Color.Black
         val readButtonColors = MochiButtonDefaults
-            .colors(MochiButtonStyle.Filled)
+            .colors(MochiButtonStyle.ProminentGlass)
             .copy(container = readContainer, content = readContent)
-        Row(
+        // 三颗按钮放进 MochiButtonGroup：按下时和邻近按钮用融球颈相连；
+        // 玻璃样式交给组统一绘制，Android 13+ 才会出液态玻璃。
+        // 这里不能在子按钮上挂 sharedBounds：融球组按三颗按钮的并集绘制外壳，
+        // 共享元素转场期间的缩放坐标会让并集被算成整条巨大胶囊（从笔记跳章返回时可见）。
+        MochiButtonGroup(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(60.dp)
                 .padding(horizontal = 20.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+            spacing = 10.dp,
         ) {
             MochiIconButton(
                 onClick = shelfClick,
-                style = MochiButtonStyle.Tonal,
+                style = MochiButtonStyle.ProminentGlass,
+                colors = readButtonColors,
                 size = 52.dp,
                 modifier = Modifier.semantics { contentDescription = shelfDescription },
             ) {
-                AppIcon(shelfIcon, null, Modifier.size(22.dp))
+                AppIcon(shelfIcon, null, Modifier.size(22.dp), tint = readContent)
             }
             MochiButton(
                 onClick = onReadClick,
                 enabled = readEnabled,
-                style = MochiButtonStyle.Filled,
+                style = MochiButtonStyle.ProminentGlass,
                 colors = readButtonColors,
                 minHeight = 52.dp,
                 modifier = Modifier
@@ -1942,13 +2345,14 @@ private fun BookInfoActions(
             }
             MochiIconButton(
                 onClick = onSourceClick,
-                style = MochiButtonStyle.Tonal,
+                style = MochiButtonStyle.ProminentGlass,
+                colors = readButtonColors,
                 size = 52.dp,
                 modifier = Modifier.semantics {
                     contentDescription = changeOriginLabel
                 },
             ) {
-                AppIcon(Icons.Default.Code, null, Modifier.size(22.dp))
+                AppIcon(Icons.Default.Code, null, Modifier.size(22.dp), tint = readContent)
             }
         }
         return
@@ -2066,11 +2470,14 @@ private fun BookInfoTocSection(
     onChapterClick: (Int) -> Unit,
     onDownloadChapter: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** 横屏目录作为独立栏时占满剩余高度，不再按窗口估算固定高度。 */
+    fillAvailableHeight: Boolean = false,
 ) {
     if (chapters.isEmpty()) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
+                .then(if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier)
                 .padding(vertical = 28.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -2089,13 +2496,23 @@ private fun BookInfoTocSection(
     }
     // 目录不再固定 600dp：按窗口高度减去吸顶选择器/分割线的占用，至少铺满当前可视区，
     // 否则列表在 600dp 处被裁断，下面露出一大块页面底色。
+    // 横屏时右栏还要同时容纳顶栏与吸顶 tabs，固定 420dp 会超出可视高度、把目录行全部挤出，
+    // 因此按方向分别估算可用高度。
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val tocViewportHeight = with(LocalDensity.current) {
-        (LocalWindowInfo.current.containerSize.height.toDp() - 140.dp).coerceAtLeast(420.dp)
+        val chromeHeight = if (landscape) 210.dp else 140.dp
+        val minHeight = if (landscape) 150.dp else 420.dp
+        (LocalWindowInfo.current.containerSize.height.toDp() - chromeHeight).coerceAtLeast(minHeight)
     }
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier)
                 .background(LegadoTheme.colorScheme.surface)
                 .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
         ) {
@@ -2109,7 +2526,13 @@ private fun BookInfoTocSection(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(tocViewportHeight),
+                    .then(
+                        if (fillAvailableHeight) {
+                            Modifier.weight(1f)
+                        } else {
+                            Modifier.height(tocViewportHeight)
+                        }
+                    ),
                 contentPadding = PaddingValues(bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -2178,6 +2601,16 @@ private fun BookInfoTocSection(
                                 .padding(horizontal = 14.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            if (chapter.isVip && !chapter.isPay) {
+                                AppIcon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = stringResource(R.string.a11y_vip_locked),
+                                    tint = LegadoTheme.colorScheme.error,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .padding(end = 4.dp),
+                                )
+                            }
                             AppText(
                                 text = chapter.title,
                                 style = if (selected) {
@@ -2448,10 +2881,19 @@ private fun BookInfoIntro(
             onImageLongClick = onImageLongClick,
         )
 
-        is BookInfoIntroContent.Plain -> AnimatedTextLine(
-            text = c.text,
-            style = LegadoTheme.typography.bodyMedium,
-        )
+        is BookInfoIntroContent.Plain -> {
+            val paragraphs = remember(c.text) {
+                c.text.split('\n').filter { it.isNotBlank() }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                paragraphs.forEach { paragraph ->
+                    AnimatedTextLine(
+                        text = paragraph,
+                        style = LegadoTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
     }
 }
 

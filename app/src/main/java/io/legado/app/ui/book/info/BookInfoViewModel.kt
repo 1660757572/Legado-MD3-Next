@@ -23,11 +23,13 @@ import io.legado.app.data.entities.readRecord.ReadRecordTimelineDay
 import io.legado.app.data.repository.BookGroupRepository
 import io.legado.app.data.repository.BookRepository
 import io.legado.app.data.repository.BookSourceRepository
+import io.legado.app.data.repository.BookmarkRepository
 import io.legado.app.data.repository.HighlightTagRuleRepository
 import io.legado.app.data.repository.ReadRecordRepository
 import io.legado.app.data.repository.RemoteBookRepository
 import io.legado.app.data.repository.SearchRepository
 import io.legado.app.domain.gateway.BookKnowledgeGateway
+import io.legado.app.domain.gateway.BookMarkingGateway
 import io.legado.app.domain.gateway.CoverSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.PrivateAccessGateway
@@ -80,6 +82,8 @@ import io.legado.app.ui.main.MainIntent
 import io.legado.app.ui.widget.components.image.cover.buildCoverImageRequest
 import io.legado.app.utils.ArchiveUtils
 import io.legado.app.utils.GSON
+import io.legado.app.utils.fromJsonObject
+import io.legado.app.domain.model.TextProcessAnchor
 import io.legado.app.utils.ImageSaveUtils
 import io.legado.app.utils.UrlUtil
 import io.legado.app.utils.fromJsonArray
@@ -123,6 +127,8 @@ class BookInfoViewModel(
     private val cacheBookChaptersUseCase: CacheBookChaptersUseCase,
     private val bookGroupRepository: BookGroupRepository,
     private val bookRepository: BookRepository,
+    private val bookmarkRepository: BookmarkRepository,
+    private val bookMarkingGateway: BookMarkingGateway,
     private val findBookshelfConflictUseCase: FindBookshelfConflictUseCase,
     private val resolveBookshelfConflictUseCase: ResolveBookshelfConflictUseCase,
     private val bookSourceRepository: BookSourceRepository,
@@ -290,21 +296,48 @@ class BookInfoViewModel(
 
     private fun downloadChapter(index: Int) {
         val book = currentBook ?: return
-        viewModelScope.launch {
-            cacheBookChaptersUseCase.execute(book.bookUrl, listOf(index))
-        }
+        startCaching(book, listOf(index))
     }
 
     private fun downloadAllChapters() {
         val book = currentBook ?: return
+        if (currentChapterList.isEmpty()) {
+            showMessage(R.string.cache_range_empty_toc)
+            return
+        }
         val cached = cachedChapterIndicesFlow.value
         val pending = currentChapterList.asSequence()
             .filter { !it.isVolume && it.index !in cached }
             .map { it.index }
             .toList()
-        if (pending.isEmpty()) return
-        viewModelScope.launch {
-            cacheBookChaptersUseCase.execute(book.bookUrl, pending)
+        if (pending.isEmpty()) {
+            showMessage(R.string.all_chapters_cached)
+            return
+        }
+        startCaching(book, pending)
+        showMessage(context.getString(R.string.start_downloading_remaining_chapters, pending.size))
+    }
+
+    /**
+     * 缓存服务按 bookUrl 回查数据库取书与目录；从搜索/发现进入的未上架书籍
+     * 往往只存在于内存里，直接启动会被 `CacheBookDownloadRepository` 静默丢弃。
+     * 这里先按「未上架」落库（含当前目录），再启动缓存。
+     */
+    private fun startCaching(book: Book, indices: List<Int>) {
+        fun start() {
+            viewModelScope.launch {
+                cacheBookChaptersUseCase.execute(book.bookUrl, indices)
+            }
+        }
+        if (inBookshelf) {
+            start()
+        } else {
+            book.addType(BookType.notShelf)
+            saveBook(book) {
+                saveChapterList {
+                    start()
+                }
+            }
         }
     }
 
@@ -432,6 +465,8 @@ class BookInfoViewModel(
 
     private var changeSourceCoroutine: Coroutine<*>? = null
     private var readRecordObserveJob: Job? = null
+    private var bookmarkObserveJob: Job? = null
+    private var noteObserveJob: Job? = null
     private var relatedBooksLoadJob: Job? = null
     private var characterLoadJob: Job? = null
 
@@ -550,6 +585,7 @@ class BookInfoViewModel(
             BookInfoIntent.ShelfClick -> onShelfClick()
             BookInfoIntent.TocClick -> onTocClick()
             is BookInfoIntent.ChapterClick -> onChapterClick(intent.index)
+            is BookInfoIntent.OpenChapterAt -> onChapterClick(intent.index, intent.position)
             is BookInfoIntent.DownloadChapter -> downloadChapter(intent.index)
             BookInfoIntent.DownloadAllChapters -> downloadAllChapters()
             BookInfoIntent.CoverClick -> setSheet(BookInfoSheet.CoverPicker)
@@ -1367,6 +1403,7 @@ class BookInfoViewModel(
         currentHasCustomGroup = false
         bookSource = source
         syncUiState(isTocLoading = false)
+        observeBookMarks(book)
         loadBookCharacters(book.bookUrl)
         loadBookKnowledge(book.bookUrl)
         loadBookEvents(book.bookUrl)
@@ -1591,13 +1628,13 @@ class BookInfoViewModel(
         }
     }
 
-    private fun onChapterClick(index: Int) {
+    private fun onChapterClick(index: Int, position: Int = 0) {
         val book = currentBook ?: return
         val chapter = currentChapterList.getOrNull(index) ?: return
         fun jump() {
             chapterChanged = true
             book.durChapterIndex = index
-            book.durChapterPos = 0
+            book.durChapterPos = position.coerceAtLeast(0)
             book.durChapterTitle = chapter.title
             execute {
                 bookRepository.update(book)
@@ -1946,6 +1983,50 @@ class BookInfoViewModel(
         observingReadRecordKey = null
         currentReadRecordTotalTime = 0L
         currentReadRecordTimelineDays = emptyList()
+    }
+
+    /** 详情页「笔记」分段：按书名+作者订阅本书书签与划线备注，换源后仍可见。 */
+    private fun observeBookMarks(book: Book) {
+        bookmarkObserveJob?.cancel()
+        noteObserveJob?.cancel()
+        bookmarkObserveJob = viewModelScope.launch {
+            bookmarkRepository.flowByBook(book.name, book.author).collectLatest { bookmarks ->
+                val items = bookmarks
+                    .sortedByDescending { it.time }
+                    .map { bookmark ->
+                        BookInfoBookmarkUi(
+                            time = bookmark.time,
+                            chapterName = bookmark.chapterName,
+                            text = bookmark.bookText.ifBlank { bookmark.content },
+                            chapterIndex = bookmark.chapterIndex,
+                            chapterPosition = bookmark.chapterPos,
+                        )
+                    }
+                    .toImmutableList()
+                _screenState.update { it.copy(bookmarks = items) }
+            }
+        }
+        noteObserveJob = viewModelScope.launch {
+            bookMarkingGateway.flowByBook(book.name, book.author).collectLatest { markings ->
+                val items = markings
+                    .sortedByDescending { it.updatedAt }
+                    .map { marking ->
+                        val anchor = GSON.fromJsonObject<TextProcessAnchor>(marking.anchorJson)
+                            .getOrNull()
+                        BookInfoNoteUi(
+                            id = marking.id,
+                            chapterName = marking.chapterName,
+                            note = marking.note,
+                            updatedAt = marking.updatedAt,
+                            selectedText = anchor?.selectedText.orEmpty(),
+                            chapterIndex = marking.chapterIndex ?: 0,
+                            chapterPosition = anchor?.chapterPosition ?: 0,
+                        )
+                    }
+                    .toImmutableList()
+                _screenState.update { it.copy(notes = items) }
+            }
+        }
     }
 
     private fun dismissSheet() {

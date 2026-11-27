@@ -40,7 +40,6 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.StrikethroughS
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Waves
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +83,7 @@ import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import kotlinx.coroutines.delay
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun MarkingSelectionMenu(
@@ -422,7 +422,7 @@ private fun MarkingColorRow(
                 contentAlignment = Alignment.Center,
             ) {
                 if (color == selectedColor && !useRules) {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Outlined.Check,
                         contentDescription = null,
                         tint = if (Color(color).luminance() > 0.5f) Color.Black else Color.White,
@@ -462,7 +462,7 @@ private fun RoundIconButton(
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
+        AppIcon(
             imageVector = icon,
             contentDescription = contentDescription,
             modifier = Modifier.size(15.dp),
@@ -498,47 +498,47 @@ private fun MarkingEffectTile(
 private fun MarkingEffectIcon(effect: MarkingEffect) {
     val foreground = LegadoTheme.colorScheme.onSurface
     when (effect) {
-        MarkingEffect.SOLID -> Icon(
+        MarkingEffect.SOLID -> AppIcon(
             imageVector = Icons.Outlined.FormatUnderlined,
             contentDescription = null,
             modifier = Modifier.size(23.dp),
         )
 
-        MarkingEffect.BG -> Icon(
+        MarkingEffect.BG -> AppIcon(
             imageVector = Icons.Outlined.FormatColorFill,
             contentDescription = null,
             tint = foreground,
             modifier = Modifier.size(23.dp),
         )
 
-        MarkingEffect.TEXT -> Icon(
+        MarkingEffect.TEXT -> AppIcon(
             imageVector = Icons.Outlined.FormatColorText,
             contentDescription = null,
             tint = foreground,
             modifier = Modifier.size(23.dp),
         )
 
-        MarkingEffect.WAVE -> Icon(
+        MarkingEffect.WAVE -> AppIcon(
             imageVector = Icons.Outlined.Waves,
             contentDescription = null,
             tint = foreground,
             modifier = Modifier.size(23.dp),
         )
 
-        MarkingEffect.DASHED -> Icon(
+        MarkingEffect.DASHED -> AppIcon(
             imageVector = Icons.Outlined.MoreHoriz,
             contentDescription = null,
             tint = foreground,
             modifier = Modifier.size(23.dp),
         )
 
-        MarkingEffect.STRIKE -> Icon(
+        MarkingEffect.STRIKE -> AppIcon(
             imageVector = Icons.Outlined.StrikethroughS,
             contentDescription = null,
             modifier = Modifier.size(23.dp),
         )
 
-        MarkingEffect.HIGHLIGHT -> Icon(
+        MarkingEffect.HIGHLIGHT -> AppIcon(
             imageVector = Icons.Outlined.Highlight,
             contentDescription = null,
             modifier = Modifier.size(23.dp),

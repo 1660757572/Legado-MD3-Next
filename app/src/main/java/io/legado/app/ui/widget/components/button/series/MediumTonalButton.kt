@@ -25,6 +25,7 @@ fun MediumTonalButton(
     enabled: Boolean = true,
     selected: Boolean = false,
     icon: ImageVector? = null,
+    leadingContent: (@Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null,
     text: String? = null,
     contentDescription: String? = null
 ) {
@@ -45,6 +46,7 @@ fun MediumTonalButton(
             iconSize = MediumSeriesIconSize,
             textStyle = LegadoTheme.typography.labelMedium,
             contentColor = contentColor,
+            leadingContent = leadingContent,
             padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             spacing = 8.dp
         )

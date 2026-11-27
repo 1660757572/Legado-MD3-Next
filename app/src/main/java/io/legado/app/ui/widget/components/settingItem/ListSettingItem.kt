@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -22,6 +21,7 @@ import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.widget.components.SplicedColumnDivider
 import io.legado.app.ui.widget.components.menu.AppChoiceOption
+import io.legado.app.ui.widget.components.icon.AppIcon
 import kotlinx.collections.immutable.toImmutableList
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -86,7 +86,7 @@ fun DropdownListSettingItem(
                 )
             }
             val startAction: (@Composable () -> Unit)? = if (imageVector != null) {
-                { Icon(imageVector = imageVector, contentDescription = null) }
+                { AppIcon(imageVector = imageVector, contentDescription = null) }
             } else null
             val onSelectedIndexChange: (Int) -> Unit = { index ->
                 // miuix 的 spinner 没有单项禁用态：靠提示说明这一档本产物跑不了。

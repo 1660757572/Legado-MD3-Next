@@ -21,10 +21,11 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.help.storage.BackupProgress
 import io.legado.app.help.storage.ImportOldData
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
@@ -69,6 +71,7 @@ import io.legado.app.utils.takePersistablePermissionSafely
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
+import io.legado.app.ui.widget.components.icon.AppIcon
 
 @Composable
 fun BackupConfigRouteScreen(
@@ -517,7 +520,7 @@ private fun BackupConfigDialogs(
                             IconButton(onClick = {
                                 onIntent(BackupConfigIntent.TogglePasswordVisibility)
                             }) {
-                                Icon(
+                                AppIcon(
                                     imageVector = if (it.passwordVisible) {
                                         Icons.Filled.Visibility
                                     } else {
@@ -550,10 +553,28 @@ private fun BackupConfigDialogs(
     )
 
     val loading = dialog as? BackupConfigDialog.Loading
+    val backupProgress by BackupProgress.progress.collectAsStateWithLifecycle()
     AppAlertDialog(
         show = loading != null,
         onDismissRequest = { onIntent(BackupConfigIntent.DismissDialog) },
         title = loading?.let { stringResource(it.titleRes) }.orEmpty(),
+        content = backupProgress?.let { progress ->
+            {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "${(progress * 100).toInt()}%",
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
     )
 }
 
