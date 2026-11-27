@@ -31,10 +31,24 @@ class BookmarkBadgeDelegate(
         scope.launch(Dispatchers.IO) {
             runCatching {
                 val path = copyToAppStorage(uri)
-                readSettingsRepository.update { it.copy(bookmarkBadgeImage = path) }
+                val current = readSettingsRepository.preferences.first()
+                val images = current.bookmarkBadgeImages.lineSequence()
+                    .map(String::trim)
+                    .filter(String::isNotBlank)
+                    .toList()
+                    .plus(path)
+                    .distinct()
+                readSettingsRepository.update {
+                    it.copy(
+                        bookmarkBadgeImages = images.joinToString("\n"),
+                        bookmarkBadgeImage = it.bookmarkBadgeImage.takeIf(String::isNotBlank).orEmpty(),
+                    )
+                }
                 path
             }.onSuccess { path ->
-                readSettingsRepository.preferences.first { it.bookmarkBadgeImage == path }
+                readSettingsRepository.preferences.first {
+                    it.bookmarkBadgeImages.lineSequence().any { line -> line == path }
+                }
                 emitEffect(ReadBookEffect.UpdateReaderConfig(setOf(ConfigUpdateAction.UpdateStyle)))
                 emitEffect(ReadBookEffect.ShowToast(context.getString(R.string.success)))
             }.onFailure { throwable ->
@@ -48,14 +62,40 @@ class BookmarkBadgeDelegate(
         }
     }
 
+    fun removeBadgeImage(path: String) {
+        if (path.isBlank()) return
+        scope.launch(Dispatchers.IO) {
+            val current = readSettingsRepository.preferences.first()
+            val images = current.bookmarkBadgeImages.lineSequence()
+                .map(String::trim)
+                .filter { it.isNotBlank() && it != path }
+                .toList()
+            readSettingsRepository.update {
+                it.copy(
+                    bookmarkBadgeImages = images.joinToString("\n"),
+                    bookmarkBadgeImage = it.bookmarkBadgeImage.takeUnless { old -> old == path }.orEmpty(),
+                )
+            }
+            runCatching { File(path).delete() }
+            emitEffect(ReadBookEffect.UpdateReaderConfig(setOf(ConfigUpdateAction.UpdateStyle)))
+        }
+    }
+
     fun clearBadgeImage() {
         scope.launch(Dispatchers.IO) {
-            val oldPath = runCatching {
-                readSettingsRepository.preferences.first().bookmarkBadgeImage
-            }.getOrDefault("")
-            oldPath.takeIf { it.isNotBlank() }?.let { runCatching { File(it).delete() } }
-            readSettingsRepository.update { it.copy(bookmarkBadgeImage = "") }
-            readSettingsRepository.preferences.first { it.bookmarkBadgeImage.isEmpty() }
+            val current = readSettingsRepository.preferences.first()
+            current.bookmarkBadgeImage.takeIf { it.isNotBlank() }
+                ?.let { runCatching { File(it).delete() } }
+            current.bookmarkBadgeImages.lineSequence()
+                .map(String::trim)
+                .filter(String::isNotBlank)
+                .forEach { runCatching { File(it).delete() } }
+            readSettingsRepository.update {
+                it.copy(bookmarkBadgeImage = "", bookmarkBadgeImages = "")
+            }
+            readSettingsRepository.preferences.first {
+                it.bookmarkBadgeImage.isEmpty() && it.bookmarkBadgeImages.isEmpty()
+            }
             emitEffect(ReadBookEffect.UpdateReaderConfig(setOf(ConfigUpdateAction.UpdateStyle)))
         }
     }
@@ -65,7 +105,7 @@ class BookmarkBadgeDelegate(
         val ext = name?.substringAfterLast('.', "")
             ?.lowercase()
             ?.takeIf { it.isNotBlank() && it.length <= 6 } ?: "img"
-        val target = File(context.filesDir, "bookmark_badge.$ext")
+        val target = File(context.filesDir, "bookmark_badge_${System.currentTimeMillis()}.$ext")
         context.contentResolver.openInputStream(uri)?.use { input ->
             target.outputStream().use { output -> input.copyTo(output) }
         } ?: throw FileNotFoundException(uri.toString())

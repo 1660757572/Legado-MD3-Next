@@ -412,6 +412,7 @@ class ReadSettingsRepository(
             keyPageOnLongPress = compatDsValue(Keys.KeyPageOnLongPress, false),
             swipeToAddBookmark = compatDsValue(Keys.SwipeToAddBookmark, false),
             bookmarkBadgeImage = compatDsValue(Keys.BookmarkBadgeImage, ""),
+            bookmarkBadgeImages = compatDsValue(Keys.BookmarkBadgeImages, ""),
             bookmarkBadgeSize = compatDsValue(Keys.BookmarkBadgeSize, 10),
             bookmarkBadgeCorner = compatDsValue(Keys.BookmarkBadgeCorner, 0),
             bookmarkBadgeOffsetTop = compatDsValue(Keys.BookmarkBadgeOffsetTop, 0),
@@ -551,6 +552,7 @@ class ReadSettingsRepository(
         val KeyPageOnLongPress = booleanPreferencesKey(PreferKey.keyPageOnLongPress)
         val SwipeToAddBookmark = booleanPreferencesKey(PreferKey.swipeToAddBookmark)
         val BookmarkBadgeImage = stringPreferencesKey(PreferKey.bookmarkBadgeImage)
+        val BookmarkBadgeImages = stringPreferencesKey(PreferKey.bookmarkBadgeImages)
         val BookmarkBadgeSize = intPreferencesKey(PreferKey.bookmarkBadgeSize)
         val BookmarkBadgeCorner = intPreferencesKey(PreferKey.bookmarkBadgeCorner)
         val BookmarkBadgeOffsetTop = intPreferencesKey(PreferKey.bookmarkBadgeOffsetTop)
@@ -703,6 +705,7 @@ internal fun ReadSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.keyPageOnLongPress to keyPageOnLongPress,
     PreferKey.swipeToAddBookmark to swipeToAddBookmark,
     PreferKey.bookmarkBadgeImage to bookmarkBadgeImage,
+    PreferKey.bookmarkBadgeImages to bookmarkBadgeImages,
     PreferKey.bookmarkBadgeSize to bookmarkBadgeSize,
     PreferKey.bookmarkBadgeCorner to bookmarkBadgeCorner,
     PreferKey.bookmarkBadgeOffsetTop to bookmarkBadgeOffsetTop,

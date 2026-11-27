@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.magnifier
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -212,6 +214,8 @@ fun ReaderCanvasSurface(
     backgroundImage: Drawable?,
     backgroundRevision: Long,
     backgroundImageAlpha: Float,
+    /** 0 关闭通透；越大当前页底色越透明，可透出叠在下面的下一页文字。 */
+    pageTransparency: Float = 0f,
     selectionColor: Color,
     selectionPreviewStyle: TextProcessStyle? = null,
     textAccentColor: Color,
@@ -229,6 +233,7 @@ fun ReaderCanvasSurface(
     hasPreviousChapter: () -> Boolean,
     onToggleMenu: () -> Unit,
     onToggleBookmark: () -> Unit,
+    onBookmarkBadgeClick: () -> Unit = {},
     swipeToBookmarkEnabled: Boolean,
     hasBookmarkOnCurrentPage: () -> Boolean,
     cachedImage: (ReaderElement.Image) -> Bitmap?,
@@ -1680,7 +1685,8 @@ fun ReaderCanvasSurface(
             ) { page ->
                 ReaderPageCanvas(page, backgroundColor, pageBackgroundImage, backgroundImageAlpha,
                     selectionColor, textAccentColor, Modifier.fillMaxSize(), textSelection,
-                    selectionPreviewStyle, cachedImage, loadImage, redrawSignal = redrawSignal)
+                    selectionPreviewStyle, cachedImage, loadImage, drawBookmarkBadge = false,
+                    redrawSignal = redrawSignal)
             }
         } else if (transitionMode == ReaderTransitionMode.GOOGLE_CURL && composedTurnDirection != null) {
             GoogleCurlPageStack(
@@ -1700,7 +1706,8 @@ fun ReaderCanvasSurface(
             ) { page ->
                 ReaderPageCanvas(page, backgroundColor, pageBackgroundImage, backgroundImageAlpha,
                     selectionColor, textAccentColor, Modifier.fillMaxSize(), textSelection,
-                    selectionPreviewStyle, cachedImage, loadImage, redrawSignal = redrawSignal)
+                    selectionPreviewStyle, cachedImage, loadImage, drawBookmarkBadge = false,
+                    redrawSignal = redrawSignal)
             }
         } else if (transitionMode == ReaderTransitionMode.SIMULATION && composedTurnDirection != null) {
             SimulationPageStack(
@@ -1834,17 +1841,20 @@ fun ReaderCanvasSurface(
                                 return@graphicsLayer
                             }
                             translationX = transform.translationX
-                            translationY = offsetY() + transform.translationY
+                            // 书签角标由固定 overlay 独立绘制；下拉手势只移动正文页，不再把角标一起带走。
+                            translationY = transform.translationY
                             alpha = transform.alpha
                         },
                     textSelection,
                     selectionPreviewStyle,
                     cachedImage,
                     loadImage,
-                    drawBookmarkBadge = !(
-                        role == PagedLayerRole.CURRENT &&
-                            ReaderViewportLayerPolicy.usesFixedPageChrome(transitionMode)
-                        ),
+                    drawBookmarkBadge = false,
+                    backgroundAlpha = if (role == PagedLayerRole.CURRENT) {
+                        1f - pageTransparency.coerceIn(0f, 1f)
+                    } else {
+                        1f
+                    },
                     redrawSignal = redrawSignal,
                 )
             }
@@ -1852,6 +1862,33 @@ fun ReaderCanvasSurface(
             // 因为那些值必须留到 layer 期现读。
             val currentOnTop = turnPreview.currentOnTop
             val drawsNext = turnPreview.next != null
+            // 通透模式：把下一页整页快照垫在当前页下面，当前页底色按透明度变薄，形成
+            // “下一页文字从纸背透出来”的效果。只在静止页、非自动翻页时叠，避免和翻页栈重复。
+            if (
+                pageTransparency > 0f &&
+                transitionMode != ReaderTransitionMode.SCROLL &&
+                !autoPageActive &&
+                abs(displayOffset) < 1f
+            ) {
+                pages.next?.let { nextPage ->
+                    ReaderPageCanvas(
+                        nextPage,
+                        backgroundColor,
+                        pageBackgroundImage,
+                        backgroundImageAlpha,
+                        selectionColor,
+                        textAccentColor,
+                        Modifier.fillMaxSize(),
+                        textSelection,
+                        selectionPreviewStyle,
+                        cachedImage,
+                        loadImage,
+                        drawDecoration = false,
+                        drawBookmarkBadge = false,
+                        redrawSignal = redrawSignal,
+                    )
+                }
+            }
             val drawsPrevious = turnPreview.previous != null
             val orderedPages = buildList {
                 if (currentOnTop && drawsNext) {
@@ -1945,6 +1982,12 @@ fun ReaderCanvasSurface(
         }
         if (ReaderViewportLayerPolicy.usesFixedPageChrome(transitionMode)) {
             ReaderPageDecorationOverlay(current, Modifier.fillMaxSize())
+        } else {
+            ReaderBookmarkBadgeOverlay(
+                page = current,
+                modifier = Modifier.fillMaxSize(),
+                onClick = onBookmarkBadgeClick,
+            )
         }
         val hiddenHandleEndpoint = selectionDragEndpoint.takeIf {
             selectionDragHandleCenter != null
@@ -2484,6 +2527,7 @@ private fun SimulationPageStack(
                     selectionPreviewStyle,
                     cachedImage,
                     loadImage,
+                    drawBookmarkBadge = false,
                     redrawSignal = redrawSignal,
                 )
             }
@@ -2502,6 +2546,7 @@ private fun SimulationPageStack(
                     selectionPreviewStyle,
                     cachedImage,
                     loadImage,
+                    drawBookmarkBadge = false,
                     redrawSignal = redrawSignal,
                 )
             }
@@ -2939,6 +2984,8 @@ private fun ReaderPageCanvas(
     drawDecoration: Boolean = true,
     /** 固定页饰层（带书签入场动画的 overlay）已经画角标时，页面画布不要再画一份静态角标。 */
     drawBookmarkBadge: Boolean = true,
+    /** 页面底色不透明度；通透模式让当前页透出叠在下面的下一页。 */
+    backgroundAlpha: Float = 1f,
     redrawSignal: State<Long>,
 ) {
     val isolatedBackgroundImage = remember(backgroundImage) { backgroundImage?.isolatedCopy() }
@@ -3052,12 +3099,16 @@ private fun ReaderPageCanvas(
             }
         }
     }
-    Canvas(if (drawBackground) modifier.background(background) else modifier) {
+    Canvas(
+        if (drawBackground) {
+            modifier.background(background.copy(alpha = background.alpha * backgroundAlpha.coerceIn(0f, 1f)))
+        } else modifier
+    ) {
         // Read inside the page's RenderNode, so a resume invalidates the cached body itself.
         redrawSignal.value
         val native = drawContext.canvas.nativeCanvas
         isolatedBackgroundImage?.takeIf { drawBackground }?.let {
-            drawPageBackgroundImage(it, backgroundImageAlpha)
+            drawPageBackgroundImage(it, backgroundImageAlpha * backgroundAlpha.coerceIn(0f, 1f))
         }
         // 内容按旧 `ChapterProvider.visibleRect` 裁：背景色/背景图不裁（旧 View 里它们在
         // ContentTextView 之外）。但九宫格左右外扩与放大后的背景图天生超出内容框，裁剪框必须
@@ -3377,26 +3428,104 @@ private fun ReaderPage.dynamicEmphasisUnderlineRuns(): List<ReaderEmphasisUnderl
 }
 
 @Composable
+private fun ReaderBookmarkBadgeOverlay(
+    page: ReaderPage,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val badge = page.decoration.bookmarkBadge
+    var lastBadge by remember {
+        mutableStateOf<io.legado.app.feature.reader.core.model.ReaderBookmarkBadge?>(null)
+    }
+    // 入场/退场都用 Animatable 显式驱动：animateFloatAsState 的首个动画值等于首个目标值，
+    // 页面一挂上角标就直接「闪」到终点，这正是之前几版都看不到落下/升起动画的原因。
+    val reveal = remember { Animatable(0f) }
+    val hasBadge = badge != null
+    LaunchedEffect(badge) {
+        if (badge != null) {
+            lastBadge = badge
+        }
+    }
+    LaunchedEffect(hasBadge) {
+        if (hasBadge) {
+            reveal.snapTo(0f)
+            reveal.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+        } else if (reveal.value > 0f || lastBadge != null) {
+            reveal.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+            lastBadge = null
+        }
+    }
+    val shownBadge = badge ?: lastBadge
+    val cachedBadgeImage = shownBadge?.let(ReaderBookmarkBadgeRenderer::cachedResult)
+    val badgeImage by produceState(cachedBadgeImage, shownBadge) {
+        value = shownBadge?.let { it to withContext(Dispatchers.IO) { ReaderBookmarkBadgeRenderer.load(it) } }
+    }
+    val density = LocalDensity.current
+    val chromePage = page.copy(
+        decoration = page.decoration.copy(header = null, footer = null),
+    )
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize()) {
+            // 在绘制期读 Animatable，动画每帧只触发重绘，不整棵子树重组。
+            val revealProgress = 1f - reveal.value
+            val animatedBadge = shownBadge?.let { original ->
+                val isBottom = original.corner >= 2
+                val travelPx = maxOf(original.heightPx.toFloat() * 1.5f, density.run { 72.dp.toPx() })
+                val startOffsetPx = if (isBottom) travelPx else -travelPx
+                original.copy(topPx = original.topPx + startOffsetPx * revealProgress)
+            }
+            drawPageDecoration(
+                drawContext.canvas.nativeCanvas,
+                chromePage,
+                emptyMap(),
+                badgeImage?.let { pair -> animatedBadge?.let { it to pair.second } },
+                animatedBadge,
+                badgeAlpha = 1f - revealProgress,
+            )
+        }
+        if (badge != null) {
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            badge.leftPx.roundToInt().coerceAtLeast(0),
+                            badge.topPx.roundToInt().coerceAtLeast(0),
+                        )
+                    }
+                    .size(
+                        with(density) { badge.widthPx.toDp() },
+                        with(density) { badge.heightPx.toDp() },
+                    )
+                    .clickable(onClick = onClick),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ReaderPageDecorationOverlay(page: ReaderPage, modifier: Modifier) {
     val badge = page.decoration.bookmarkBadge
     var lastBadge by remember {
         mutableStateOf<io.legado.app.feature.reader.core.model.ReaderBookmarkBadge?>(null)
     }
+    val reveal = remember { Animatable(0f) }
+    val hasBadge = badge != null
     LaunchedEffect(badge) {
         if (badge != null) {
             lastBadge = badge
-        } else {
+        }
+    }
+    LaunchedEffect(hasBadge) {
+        if (hasBadge) {
+            reveal.snapTo(0f)
+            reveal.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+        } else if (reveal.value > 0f || lastBadge != null) {
             // 保留最后一帧用于退场，等动画走完再移除。
-            delay(560)
+            reveal.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
             lastBadge = null
         }
     }
     val shownBadge = badge ?: lastBadge
-    val revealProgress by animateFloatAsState(
-        targetValue = if (badge != null) 0f else 1f,
-        animationSpec = tween(560, easing = FastOutSlowInEasing),
-        label = "bookmark-badge-reveal",
-    )
     val cachedBadgeImage = shownBadge?.let(ReaderBookmarkBadgeRenderer::cachedResult)
     val badgeImage by produceState(cachedBadgeImage, shownBadge) {
         value = shownBadge?.let { it to withContext(Dispatchers.IO) { ReaderBookmarkBadgeRenderer.load(it) } }
@@ -3404,12 +3533,14 @@ private fun ReaderPageDecorationOverlay(page: ReaderPage, modifier: Modifier) {
     val tipPaints = remember(page.decoration.header, page.decoration.footer) {
         listOfNotNull(page.decoration.header, page.decoration.footer).associateWith(::createTipPaint)
     }
+    val density = LocalDensity.current
     Canvas(modifier) {
+        val revealProgress = 1f - reveal.value
         val animatedBadge = shownBadge?.let { original ->
             val isBottom = original.corner >= 2
-            // 默认角标只有 10dp × 2，只按自身高度位移几乎看不出来；至少走 140px，
-            // 配合 560ms 的入场时长，左上/右上从上方落下、左下/右下从下方升起。
-            val travelPx = maxOf(original.heightPx.toFloat(), 140f)
+            // 默认角标只有 10dp × 2，只按自身高度位移几乎看不出来；至少走 72dp，
+            // 配合 520ms 的入场时长，左上/右上从上方落下、左下/右下从下方升起。
+            val travelPx = maxOf(original.heightPx.toFloat() * 1.5f, density.run { 72.dp.toPx() })
             val startOffsetPx = if (isBottom) travelPx else -travelPx
             original.copy(topPx = original.topPx + startOffsetPx * revealProgress)
         }

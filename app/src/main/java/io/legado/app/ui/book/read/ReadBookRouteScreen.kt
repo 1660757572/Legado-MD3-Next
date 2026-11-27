@@ -97,6 +97,7 @@ import io.legado.app.ui.book.read.sheet.LocalCastSheetVisuals
 import io.legado.app.ui.book.read.sheet.ReaderBookSheetRoute
 import io.legado.app.ui.book.read.sheet.ReaderBookSourceActions
 import io.legado.app.ui.book.read.sheet.ReaderSearchSheetHost
+import io.legado.app.ui.book.read.sheet.BookmarkBadgeSheet
 import io.legado.app.ui.book.read.sheet.TextSelectMenuConfigSheet
 import io.legado.app.ui.book.searchContent.SearchContentResult
 import io.legado.app.ui.login.SourceLoginType
@@ -396,6 +397,7 @@ fun ReadBookRouteScreen(
     ) { uri ->
         uri?.let { viewModel.onIntent(ReadBookIntent.BookmarkBadgeImageSelected(it)) }
     }
+    var bookmarkBadgeSheetVisible by remember { mutableStateOf(false) }
 
     val importHighlightRulePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -803,6 +805,9 @@ fun ReadBookRouteScreen(
                 backgroundImage = readerBackground.drawable,
                 backgroundRevision = readerBackground.revision,
                 backgroundImageAlpha = readerBackgroundAlpha(state.styleConfig.bgAlpha),
+                pageTransparency = if (state.eyeProtection.transparencyEnabled) {
+                    state.eyeProtection.transparency.coerceIn(0, 100) / 100f * 0.38f
+                } else 0f,
                 selectionColor = LegadoTheme.colorScheme.primary.copy(alpha = 0.28f),
                     selectionPreviewStyle = markingState.previewStyle,
                 textAccentColor = Color(state.sheetConfig.textAccentColor),
@@ -823,16 +828,6 @@ fun ReadBookRouteScreen(
                     )
                     .layerBackdrop(menuBackdrop)
                     .then(
-                        // 通透模式：整页降低不透明度，让底层页面/页缝透出来，模拟真实书页。
-                        // 上限 0.7 保证正文仍然可读；真正的“看到下一页文字”依赖翻页栈叠页，
-                        // 这里先保证视觉通透与设置可调。
-                        if (state.eyeProtection.transparencyEnabled) {
-                            Modifier.graphicsLayer {
-                                alpha = 1f - state.eyeProtection.transparency * 0.003f
-                            }
-                        } else Modifier
-                    )
-                    .then(
                         if (selectionBackdrop != null) {
                             with(selectionBackdrop) { Modifier.recordReaderWhileSelecting(selectionMenuState) }
                         } else Modifier,
@@ -846,6 +841,7 @@ fun ReadBookRouteScreen(
                     hasPreviousChapter = controller::hasPreviousComposeChapter,
                 onToggleMenu = controller::showComposeActionMenu,
                 onToggleBookmark = { viewModel.onIntent(ReadBookIntent.ToggleBookmark) },
+                onBookmarkBadgeClick = { bookmarkBadgeSheetVisible = true },
                 swipeToBookmarkEnabled = readPreferences.swipeToAddBookmark,
                 hasBookmarkOnCurrentPage = controller::hasBookmarkOnComposePage,
                 cachedImage = controller::cachedReaderImage,
@@ -1133,10 +1129,29 @@ fun ReadBookRouteScreen(
                 ReaderSearchSheetHost(
                     bookUrl = bookUrl,
                     searchWord = readerSearchWord,
-                    autoFocus = true,
+                    autoFocus = false,
                     onDismiss = { readerSearchVisible = false },
                 )
             }
+        }
+
+        if (bookmarkBadgeSheetVisible) {
+            val badgeImages = buildList {
+                readPreferences.bookmarkBadgeImages.lineSequence()
+                    .map(String::trim)
+                    .filter(String::isNotBlank)
+                    .forEach(::add)
+                readPreferences.bookmarkBadgeImage.takeIf(String::isNotBlank)?.let { image ->
+                    if (image !in this) add(image)
+                }
+            }
+            BookmarkBadgeSheet(
+                show = true,
+                images = badgeImages,
+                onDismissRequest = { bookmarkBadgeSheetVisible = false },
+                onAddImage = { bookmarkBadgeImagePicker.launch("image/*") },
+                onRemoveImage = { viewModel.onIntent(ReadBookIntent.RemoveBookmarkBadgeImage(it)) },
+            )
         }
 
         // 附件条进入的封面层：共享元素从 36×48 的那一格长到满屏（Crop），

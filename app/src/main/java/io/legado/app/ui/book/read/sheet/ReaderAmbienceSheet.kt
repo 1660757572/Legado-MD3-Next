@@ -61,6 +61,7 @@ import io.legado.app.ui.widget.components.button.series.MediumPlainButton
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.settingItem.TinySwitchSettingItem
+import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.utils.toastOnUi
 
@@ -104,7 +105,7 @@ fun ReaderAmbienceSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 16.dp),
         ) {
-            TinySwitchSettingItem(
+            SwitchSettingItem(
                 title = stringResource(R.string.ambience_enable),
                 description = stringResource(R.string.ambience_enable_summary),
                 checked = state.playing,
@@ -116,7 +117,8 @@ fun ReaderAmbienceSheet(
                         AmbienceController.stop()
                     }
                 },
-                color = Color.Transparent,
+                color = LegadoTheme.colorScheme.surfaceContainer,
+                cornerRadius = 18.dp,
             )
             val statusHint = when {
                 state.timerRemainingMs > 0 -> stringResource(

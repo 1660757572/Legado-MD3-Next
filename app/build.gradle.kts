@@ -64,7 +64,7 @@ android {
         applicationId = "io.legado.kumaki"
         minSdk = 26
         targetSdk = 37
-        versionCode = System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it } ?: 32670
+        versionCode = System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it } ?: 32671
         versionName = System.getenv("APP_VERSION_NAME") ?: projectVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -110,7 +110,7 @@ android {
             manifestPlaceholders["app_name"] = "@string/app_name"
             isDebuggable = true
             applicationIdSuffix = ".beta"
-            versionNameSuffix = "-beta.22"
+            versionNameSuffix = "-beta.23"
             isMinifyEnabled = false
             isShrinkResources = false
             matchingFallbacks += listOf("release")

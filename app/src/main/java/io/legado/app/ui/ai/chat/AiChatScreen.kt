@@ -91,6 +91,7 @@ import io.legado.app.R
 import io.legado.app.domain.model.AiMessageRole
 import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.ui.ai.AiReasoningModeButton
+import io.legado.app.domain.model.AiMessagePart
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppScaffold
@@ -340,6 +341,27 @@ fun AiChatScreen(
                     bottomOverlayHeightPx.toDp()
                 } + systemBottomPadding
 
+                val relatedBooks = remember(state.messages, state.streamingMessage) {
+                    val messages = state.messages + listOfNotNull(state.streamingMessage)
+                    messages.flatMap { message ->
+                        message.bookResults + message.parts
+                            .filterIsInstance<AiMessagePart.BookResult>()
+                            .map { part ->
+                                AiChatBookResultUi(
+                                    bookUrl = part.bookUrl,
+                                    name = part.name,
+                                    author = part.author,
+                                    origin = part.origin,
+                                    coverPath = part.coverPath,
+                                    latestChapterTitle = part.latestChapterTitle,
+                                    currentChapterTitle = part.currentChapterTitle,
+                                    intro = part.intro,
+                                )
+                            }
+                    }.filter { it.bookUrl.isNotBlank() || it.name.isNotBlank() }
+                        .distinctBy { it.bookUrl.ifBlank { it.name } }
+                }
+
                 // Message list
                 LazyColumn(
                     state = listState,
@@ -406,6 +428,16 @@ fun AiChatScreen(
                             )
                         }
                     }
+                    // 会话级相关书籍：所有回答的书籍合并进一个折叠区，点开一次列出全部。
+                    if (relatedBooks.isNotEmpty()) {
+                        item(key = "related_books") {
+                            BookResultsList(
+                                books = relatedBooks,
+                                onOpenBookInfo = onOpenBookInfo,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
                     // Bottom anchor for scroll target
                     item(key = "bottom_anchor") {
                         Spacer(modifier = Modifier.height(1.dp))
@@ -460,6 +492,31 @@ fun AiChatScreen(
                             .fillMaxWidth()
                             .onSizeChanged { bottomOverlayHeightPx = it.height }
                     ) {
+                        Spacer(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .hazeBlur(
+                                    input = HazeInput.Sources(chatHazeState),
+                                    style = topHazeStyle.then {
+                                        progressive(
+                                            HazeProgressive.verticalGradient(
+                                                startIntensity = 0f,
+                                                endIntensity = 1f,
+                                            )
+                                        )
+                                    },
+                                )
+                                .background(
+                                    Brush.verticalGradient(
+                                        colorStops = arrayOf(
+                                            0f to LegadoTheme.colorScheme.surface.copy(alpha = 0f),
+                                            0.28f to LegadoTheme.colorScheme.surface.copy(alpha = 0.42f),
+                                            0.72f to LegadoTheme.colorScheme.surface.copy(alpha = 0.78f),
+                                            1f to LegadoTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                        )
+                                    )
+                                )
+                        )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()

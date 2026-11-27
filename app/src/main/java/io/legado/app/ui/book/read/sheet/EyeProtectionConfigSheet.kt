@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CardDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -225,7 +226,14 @@ private fun TemperatureCard(
         temperature >= 55 -> "$label ${temperature - 50}"
         else -> label
     }
-    SettingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = cornerRadius) {
+    SettingCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = cornerRadius,
+        colors = CardDefaults.cardColors(
+            containerColor = LegadoTheme.colorScheme.surfaceContainer,
+            contentColor = LegadoTheme.colorScheme.onSurface,
+        ),
+    ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppText(

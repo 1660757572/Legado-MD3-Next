@@ -154,6 +154,21 @@ object LegacyReaderPageDecorationFactory : KoinComponent {
             0 -> ReadBookConfig.textColor
             else -> configured
         }
+        val badgeImages = buildList {
+            settings.bookmarkBadgeImages.lineSequence()
+                .map(String::trim)
+                .filter(String::isNotBlank)
+                .forEach(::add)
+            settings.bookmarkBadgeImage.takeIf(String::isNotBlank)?.let { image ->
+                if (image !in this) add(image)
+            }
+        }
+        val badgeImage = badgeImages.getOrNull(
+            if (badgeImages.isEmpty()) 0 else {
+                val hash = page.id.hashCode()
+                ((hash % badgeImages.size) + badgeImages.size) % badgeImages.size
+            }
+        ).orEmpty()
         return ReaderPageDecoration(
             bookmarkBadge = ReaderBookmarkBadge.create(
                 hasBookmark = hasBookmark,
@@ -172,8 +187,8 @@ object LegacyReaderPageDecorationFactory : KoinComponent {
                 offsetBottomDp = settings.bookmarkBadgeOffsetBottom,
                 offsetLeftDp = settings.bookmarkBadgeOffsetLeft,
                 offsetRightDp = settings.bookmarkBadgeOffsetRight,
-                imageSource = settings.bookmarkBadgeImage,
-                imageVersion = settings.bookmarkBadgeImage.takeIf { hasBookmark && it.isNotBlank() }
+                imageSource = badgeImage,
+                imageVersion = badgeImage.takeIf { hasBookmark && it.isNotBlank() }
                     ?.let { File(it).let { file -> "${file.lastModified()}:${file.length()}" } }.orEmpty(),
             ),
             header = ReaderTipRow(

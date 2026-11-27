@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -174,19 +175,22 @@ internal fun MenuBottomBar(
         AnimatedVisibility(visible = state.menuConfig.readSliderMode != "1") {
             // 模式 2：保留进度条，但隐藏左右翻章按钮，滑块向两侧延伸到页边距
             val showChapterButtons = state.menuConfig.readSliderMode != "2"
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth(0.9f)
-                    .align(Alignment.CenterHorizontally)
-                    .padding(vertical = 4.dp)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (showChapterButtons) {
-                    Arrangement.spacedBy(8.dp)
-                } else {
-                    Arrangement.Center
-                }
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .padding(vertical = 4.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (showChapterButtons) {
+                        Arrangement.spacedBy(8.dp)
+                    } else {
+                        Arrangement.Center
+                    }
+                ) {
                 if (showChapterButtons) {
                     BottomBarGlassIconButton(
                         onClick = { onIntent(ReadBookIntent.PrevChapter) },
@@ -238,6 +242,7 @@ internal fun MenuBottomBar(
                         modifier = Modifier.size(40.dp),
                     )
                 }
+            }
             }
         }
 
@@ -493,6 +498,7 @@ private fun BottomBarGlassIconButton(
         glassEnabled = glassEnabled,
         contentDescription = contentDescription,
         mochiIconName = mochiIconName,
+        mochiWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
         modifier = modifier,
     )
 }

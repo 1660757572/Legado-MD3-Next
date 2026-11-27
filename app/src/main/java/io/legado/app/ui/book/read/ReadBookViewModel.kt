@@ -1485,6 +1485,8 @@ class ReadBookViewModel(
                 styleDelegate.applyBackgroundImageForMode(intent.uri, intent.isNight)
             is ReadBookIntent.BookmarkBadgeImageSelected ->
                 bookmarkBadgeDelegate.applyBadgeImage(intent.uri)
+            is ReadBookIntent.RemoveBookmarkBadgeImage ->
+                bookmarkBadgeDelegate.removeBadgeImage(intent.path)
 
             is ReadBookIntent.ClearBookmarkBadgeImage ->
                 bookmarkBadgeDelegate.clearBadgeImage()

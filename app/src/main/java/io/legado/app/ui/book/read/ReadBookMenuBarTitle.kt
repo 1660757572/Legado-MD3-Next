@@ -85,6 +85,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlin.math.roundToInt
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.theme.LocalMochiSymbolWeight
 
 @Composable
 internal fun MenuTitleBar(
@@ -389,6 +390,8 @@ internal fun ReadMenuGlassIconButton(
     menuBorderEnabled: Boolean = false,
     contentDescription: String? = null,
     mochiIconName: String? = null,
+    /** 仅影响这一个 Mochi 图标的描边字重；返回键沿用默认字重。 */
+    mochiWeight: androidx.compose.ui.text.font.FontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
 ) {
     ReadMenuGlassButtonSurface(
         onClick = onClick,
@@ -404,13 +407,17 @@ internal fun ReadMenuGlassIconButton(
         contentDescription = contentDescription,
     ) { tint ->
         if (mochiIconName != null && LegadoTheme.composeEngine == ComposeEngine.Mochi) {
-            MochiIonicon(
-                name = mochiIconName,
-                tint = tint,
-                size = 22.dp,
-                style = MochiIconStyle.Filled,
-                optical = false,
-            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalMochiSymbolWeight provides mochiWeight,
+            ) {
+                MochiIonicon(
+                    name = mochiIconName,
+                    tint = tint,
+                    size = 22.dp,
+                    style = MochiIconStyle.Filled,
+                    optical = false,
+                )
+            }
         } else {
             AppIcon(
                 imageVector = icon,

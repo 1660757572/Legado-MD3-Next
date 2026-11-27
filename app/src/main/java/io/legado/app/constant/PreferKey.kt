@@ -219,6 +219,7 @@ object PreferKey {
     const val keyPageOnLongPress = "keyPageOnLongPress"
     const val swipeToAddBookmark = "swipeToAddBookmark"
     const val bookmarkBadgeImage = "bookmarkBadgeImage"
+    const val bookmarkBadgeImages = "bookmarkBadgeImages"
     const val bookmarkBadgeSize = "bookmarkBadgeSize"
     const val bookmarkBadgeCorner = "bookmarkBadgeCorner"
     const val bookmarkBadgeOffsetTop = "bookmarkBadgeOffsetTop"

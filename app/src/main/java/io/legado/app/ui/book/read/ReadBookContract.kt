@@ -828,6 +828,7 @@ sealed interface ReadBookIntent {
     data class ReadStyleImageSelected(val uri: Uri) : ReadBookIntent
     data class ReadStyleImageSelectedForMode(val uri: Uri, val isNight: Boolean) : ReadBookIntent
     data class BookmarkBadgeImageSelected(val uri: Uri) : ReadBookIntent
+    data class RemoveBookmarkBadgeImage(val path: String) : ReadBookIntent
     data object ClearBookmarkBadgeImage : ReadBookIntent
     data class ReadStyleConfigImportSelected(val uri: Uri) : ReadBookIntent
     data class ReadStyleConfigImportAsNewSelected(val uri: Uri) : ReadBookIntent

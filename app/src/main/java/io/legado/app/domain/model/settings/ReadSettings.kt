@@ -33,6 +33,8 @@ data class ReadSettings(
     val keyPageOnLongPress: Boolean = false,
     val swipeToAddBookmark: Boolean = false,
     val bookmarkBadgeImage: String = "",
+    /** 角标自定义图片池，换行分隔；添加书签时按书签稳定随机取一张。旧单图字段仍作为兜底。 */
+    val bookmarkBadgeImages: String = "",
     val bookmarkBadgeSize: Int = 10,
     /** 0 右上 / 1 左上 / 2 右下 / 3 左下。 */
     val bookmarkBadgeCorner: Int = 0,

@@ -119,32 +119,13 @@ fun AiGeneratedMessageContent(
                     )
                 }
 
-                is AiMessagePart.BookResult -> {
-                    BookResultsList(
-                        books = listOf(
-                            AiChatBookResultUi(
-                                bookUrl = part.bookUrl,
-                                name = part.name,
-                                author = part.author,
-                                origin = part.origin,
-                                coverPath = part.coverPath,
-                                latestChapterTitle = part.latestChapterTitle,
-                                currentChapterTitle = part.currentChapterTitle,
-                                intro = part.intro
-                            )
-                        ),
-                        onOpenBookInfo = onOpenBookInfo
-                    )
-                }
+                is AiMessagePart.BookResult -> Unit
 
                 else -> Unit
             }
         }
 
-        // 相关书籍始终以折叠卡出现在回答末尾；结构化 BookResult 已经逐块内联时不再重复。
-        if (groupedParts.isNotEmpty() && contentBlocks.none { it.part is AiMessagePart.BookResult }) {
-            BookResultsList(books = message.bookResults, onOpenBookInfo = onOpenBookInfo)
-        }
+        // 相关书籍统一聚合到会话末尾，由 AiChatScreen 统一渲染一个折叠区。
 
         if (groupedParts.isEmpty()) {
             val displayReasoning = message.parts.filterIsInstance<AiMessagePart.Reasoning>()
@@ -187,9 +168,6 @@ fun AiGeneratedMessageContent(
                 )
             } else if (isStreaming) {
                 MessageTextContent(text = "", isUser = isUser, isStreaming = true)
-            }
-            if (message.bookResults.isNotEmpty()) {
-                BookResultsList(books = message.bookResults, onOpenBookInfo = onOpenBookInfo)
             }
         }
 
@@ -264,16 +242,17 @@ private fun MessageTextContent(
 }
 
 @Composable
-private fun BookResultsList(
+internal fun BookResultsList(
     books: List<AiChatBookResultUi>,
-    onOpenBookInfo: (AiChatBookResultUi) -> Unit
+    onOpenBookInfo: (AiChatBookResultUi) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (books.isEmpty()) return
     // 相关书籍默认折叠，避免每条回答后面都拖出一长串卡片把正文顶走。
     var expanded by rememberSaveable { mutableStateOf(false) }
     Spacer(modifier = Modifier.height(10.dp))
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
