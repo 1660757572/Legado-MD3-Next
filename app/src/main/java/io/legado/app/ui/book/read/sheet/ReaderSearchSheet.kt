@@ -109,6 +109,8 @@ fun ReaderSearchSheet(
                         .padding(top = 8.dp),
                 )
             }
+            // 搜索框和结果之间留 20dp，贴在一起时结果卡片像是输入框的一部分。
+            Spacer(modifier = Modifier.height(20.dp))
             when {
                 state.error != null -> AppText(
                     text = state.error.message ?: "搜索失败",

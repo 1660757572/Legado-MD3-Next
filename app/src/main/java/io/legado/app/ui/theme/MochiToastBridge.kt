@@ -28,4 +28,26 @@ object MochiToastBridge {
         )
         return true
     }
+
+    /**
+     * 带图标与副标题的提示（成就、等级提醒用）。
+     *
+     * @param iconName Mochi 图标名，必须是 MochiIonicons 里存在的那一套（和成就页共用）。
+     * @return true 表示已经交给 Mochi Toast 显示；false 时调用方应回退到系统 Toast。
+     */
+    fun showAchievement(
+        title: String,
+        subtitle: String?,
+        iconName: String,
+        durationMillis: Long = 2_800L,
+    ): Boolean {
+        val host = state ?: return false
+        host.show(
+            title = title,
+            subtitle = subtitle,
+            icon = { tint -> MochiAchievementToastIcon(iconName, tint) },
+            durationMillis = durationMillis,
+        )
+        return true
+    }
 }

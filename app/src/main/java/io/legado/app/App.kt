@@ -60,6 +60,7 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ThemeConfigStore
 import io.legado.app.help.config.ThemeConfigStore.applyDayNightInit
 import io.legado.app.help.coroutine.Coroutine
+import io.legado.app.help.achievement.AchievementWatcher
 import io.legado.app.help.http.Cronet
 import io.legado.app.help.http.ObsoleteUrlFactory
 import io.legado.app.help.http.okHttpClient
@@ -76,7 +77,10 @@ import io.legado.app.utils.getPrefBoolean
 import ui.feice.mochi.theme.MochiHdr
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.isDebuggable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Dispatchers.Main
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -99,6 +103,9 @@ class App : Application(), SingletonImageLoader.Factory {
     private val backupGateway get() = get<BackupSettingsGateway>()
     private val readGateway get() = get<ReadSettingsGateway>()
     private val labGateway get() = get<LabSettingsGateway>()
+
+    /** 应用级常驻作用域：成就/等级提醒这类跨页面、跨 Activity 的监听不能挂在某个页面上。 */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun newImageLoader(context: Context): ImageLoader {
         return get()
@@ -227,6 +234,9 @@ class App : Application(), SingletonImageLoader.Factory {
                 .setLogger(EventLogger())
             AppFreezeMonitor.init(this@App)
             DispatchersMonitor.init()
+            // 全局成就/等级提醒：常驻收集成就数据，新徽章与升级时用 Mochi 提示播报，
+            // 阅读界面里也会弹（成就页的 ViewModel 只在页面可见时才运行）。
+            get<AchievementWatcher>().start(appScope)
             URL.setURLStreamHandlerFactory(ObsoleteUrlFactory(okHttpClient))
             launch { installGmsTlsProvider(appCtx) }
             //初始化封面
