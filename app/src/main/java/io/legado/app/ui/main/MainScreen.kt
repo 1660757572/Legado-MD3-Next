@@ -16,8 +16,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -125,6 +130,7 @@ import io.legado.app.ui.theme.MiuixThemeWrapper
 import io.legado.app.ui.theme.ProvideAppContentColor
 import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.widget.components.mochi.AppMochiNavigationBar
+import kotlin.math.roundToInt
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import ui.feice.mochi.basic.MochiTabItem
@@ -182,7 +188,9 @@ private fun navAccessoryCoverKey(bookUrl: String): String =
     ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class,
     ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class
 )
+
 @Composable
+
 fun MainScreen(
     mainUiState: MainUiState,
     onIntent: (MainUiIntent) -> Unit,
@@ -229,6 +237,7 @@ fun MainScreen(
     onNavigateToTxtTocRule: () -> Unit,
     onNavigateToAllBookmark: () -> Unit,
     onNavigateToAchievement: () -> Unit,
+    onNavigateToRss: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onMainDestinationChanged: () -> Unit = {},
     onNavigationRailWidthChanged: (androidx.compose.ui.unit.Dp) -> Unit = {},
@@ -349,6 +358,7 @@ fun MainScreen(
     }
     val labelVisibilityMode = mainUiState.labelVisibilityMode
     val isUnlabeled = labelVisibilityMode == "unlabeled"
+    // 外观设置里的「Mochi 导航栏高度」：仅 Mochi 引擎生效，52–72dp。
     val engine = LegadoTheme.composeEngine
     val isCoui = engine == ComposeEngine.Coui
     val useFloatingBottomBar =
@@ -421,6 +431,12 @@ fun MainScreen(
         destinations.getOrNull(index)?.let { handleMainDestinationClick(index, it) }
     }
     val recentBook = mainUiState.recentBook
+    // Mochi 标签栏高度可在「导航设置」里调（52–72dp，基准 64）。
+    // 附件条内容（封面、圆环、文字、左右内边距）按同一比例等比缩放，
+    // 让附件条看起来和标签栏一起长高/变矮；它与标签栏的间距由库内固定，
+    // 因此缩放只作用在附件条内部，不额外改上下外边距。
+    val mochiNavBarHeight = mainUiState.mochiNavBarHeight
+    val mochiNavScale = mochiNavBarHeight / 64f
     // 附件条只保留书架、发现、订阅；首页已有最近阅读组件，我的页也不需要。
     val accessoryDestination = destinations.getOrNull(pagerState.targetPage)
     val showNavAccessory = accessoryDestination == MainDestination.Bookshelf ||
@@ -433,21 +449,37 @@ fun MainScreen(
             }
             val recentDescription = stringResource(R.string.home_recent_reading) + " " + recentBook.name
             { _ ->
-                Row(
+                // 书名/作者按「整条附件条」居中，而不是按封面右侧的剩余空间居中；
+                // 用一层 Box 叠放：封面靠左、进度环靠右、中间文字绝对居中。
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .semantics(mergeDescendants = true) {
                             contentDescription = recentDescription
                         }
-                        .clickable(
+                        .combinedClickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.home_recent_reading),
+                            onLongClickLabel = stringResource(R.string.book_info),
                             onClick = { onIntent(MainUiIntent.OpenRecentBook) },
+                            onLongClick = {
+                                onNavigateToBookInfo(
+                                    recentBook.name,
+                                    recentBook.author,
+                                    recentBook.bookUrl,
+                                    recentBook.origin,
+                                    recentBook.coverPath,
+                                    sharedCoverKey,
+                                )
+                            },
                         )
-                        .padding(start = 8.dp, end = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(
+                            start = (8 * mochiNavScale).dp,
+                            end = (14 * mochiNavScale).dp,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
                     BookCoverImage(
                         name = recentBook.name,
@@ -460,20 +492,27 @@ fun MainScreen(
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
                         sharedCoverKey = sharedCoverKey,
+                        // 退回附件条时 overlay 里那块封面要跟着收缩一起长圆角，
+                        // 否则只有尺寸变化，最后一眼仍是直角封面。
+                        sharedClipRadius = (24 * mochiNavScale).dp,
                         modifier = Modifier
-                            .size(48.dp)
+                            .align(Alignment.CenterStart)
+                            .size((48 * mochiNavScale).dp)
                             .clip(CircleShape),
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
                     Column(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(horizontal = (60 * mochiNavScale).dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         MochiText(
                             text = recentBook.name,
+                            // 用户要求：中间书名 + 作者字号整体放大 15%（11 → 12.6，9 → 10.4）。
                             style = MochiTheme.textStyles.navTitle.copy(
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp,
+                                fontSize = (12.6 * mochiNavScale).sp,
+                                lineHeight = (16 * mochiNavScale).sp,
                                 textAlign = TextAlign.Center,
                             ),
                             maxLines = 1,
@@ -483,8 +522,8 @@ fun MainScreen(
                         MochiText(
                             text = recentBook.author,
                             style = MochiTheme.textStyles.footnote.copy(
-                                fontSize = 9.sp,
-                                lineHeight = 12.sp,
+                                fontSize = (10.4 * mochiNavScale).sp,
+                                lineHeight = (13 * mochiNavScale).sp,
                                 textAlign = TextAlign.Center,
                             ),
                             color = LocalMochiContentColor.current.copy(alpha = 0.72f),
@@ -493,11 +532,13 @@ fun MainScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    AppIcon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = LocalMochiContentColor.current,
+                    AppAccessoryProgressRing(
+                        progress = recentBook.progress,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            // 附件条 end 内边距是 14dp，圆环比上下留白更靠外一点才看着居中。
+                            .offset(x = (4 * mochiNavScale).dp)
+                            .size((48 * mochiNavScale).dp),
                     )
                 }
             }
@@ -752,6 +793,7 @@ fun MainScreen(
                         } else Modifier,
                         showLabel = showLabel, alwaysShowLabel = alwaysShowLabel,
                         accessory = mochiAccessory,
+                        height = mochiNavBarHeight.dp,
                     ) else {
                         AppNavigationBar(
                             modifier = if (isLandscape) {
@@ -846,7 +888,9 @@ fun MainScreen(
                                 }
                             ),
                         userScrollEnabled = mainUiState.pagerSwipeEnabled,
-                        beyondViewportPageCount = 4
+                        // 只预加载相邻一页：原先 4 页会把 5 个完整页面（含玻璃层和封面图）同时留在
+                        // 组合里，在大屏 + 256MB 堆的设备上很容易顶到 OOM。左右各一页足够跟手。
+                        beyondViewportPageCount = 1
                     ) { page ->
                         val destination = destinations.getOrNull(page) ?: return@HorizontalPager
                         val pageLifecycleOwner = rememberMainPageLifecycleOwner(
@@ -865,12 +909,11 @@ fun MainScreen(
                                         homeScrollToTopRequest = 0L
                                     }
                                 },
-                                onOpenBook = { book ->
+                                onOpenBook = { book, sharedKey ->
                                     onOpenBook(
                                         book,
-                                        bookCoverSharedElementKey(book.bookUrl).takeIf {
-                                            readerSharedElementEnabled
-                                        },
+                                        (sharedKey ?: bookCoverSharedElementKey(book.bookUrl))
+                                            .takeIf { readerSharedElementEnabled },
                                     )
                                 },
                                 onNavigateToBookInfo = { name, author, bookUrl, origin, coverPath, sharedCoverKey ->
@@ -980,6 +1023,7 @@ fun MainScreen(
                                 onOpenSettings = onOpenSettings,
                                 onNavigateToChat = onNavigateToChat,
                                 onOpenAchievement = onNavigateToAchievement,
+                                onOpenRss = onNavigateToRss,
                                 onNavigate = { event ->
                                     when (event) {
                                         PrefClickEvent.OpenBookCacheManage -> onNavigateToBookCacheManage()
@@ -1064,7 +1108,8 @@ fun MainScreen(
                                     floating = true, glass = useLiquidGlass,
                                     accessory = mochiAccessory,
                                     scrollBehavior = mochiNavScrollBehavior,
-                                )
+                                    height = mochiNavBarHeight.dp,
+                                    )
                             } else if (useMiuixGlassNavigation && !hasCustomIcons &&
                                 !playbackControlsExpanded && expansion <= 0f
                             ) {
@@ -1202,6 +1247,7 @@ fun MainScreen(
 }
 
 @Composable
+
 private fun rememberMainPageLifecycleOwner(isActive: Boolean): LifecycleOwner {
     val parentLifecycle = LocalLifecycleOwner.current.lifecycle
     val currentActive by rememberUpdatedState(isActive)
@@ -1248,6 +1294,7 @@ private class MainPageLifecycleOwner : LifecycleOwner {
 }
 
 @Composable
+
 private fun BookshelfRailGroupMenuRoute(
     scope: CoroutineScope,
     modifier: Modifier = Modifier,
@@ -1271,7 +1318,6 @@ private fun BookshelfRailGroupMenuRoute(
 }
 
 private const val BookshelfRailGroupMenuIdPrefix = "group:"
-
 /**
  * 书架图标长按弹出的分组菜单（窄底栏与宽导轨两处共用）。
  *
@@ -1288,7 +1334,9 @@ private const val BookshelfRailGroupMenuIdPrefix = "group:"
  * 再 `onAction`，页面随即把本组件移出组合，若用 `rememberCoroutineScope()` 自己的 scope，
  * 那个协程会在 `onBeforeSelectGroup()` 挂起（`scrollToPage`）时被一起取消，分组就白点了。
  */
+
 @Composable
+
 private fun BookshelfRailGroupMenu(
     state: io.legado.app.ui.main.bookshelf.BookshelfGroupSelectorState,
     scope: CoroutineScope,
@@ -1324,6 +1372,7 @@ private fun BookshelfRailGroupMenu(
 }
 
 @Composable
+
 private fun NavigationIcon(
     destination: MainDestination,
     selected: Boolean,
@@ -1361,6 +1410,65 @@ private fun NavigationIcon(
             contentDescription = null,
             modifier = if (useCouiIcons) modifier.size(24.dp) else modifier,
             tint = tint,
+        )
+    }
+}
+
+/**
+ * 附件条右侧的整本书进度圆环：环径与封面一致（48dp），中间百分比字号跟书名一致。
+ *
+ * 换掉了原来的播放三角：那一格和点整条进入阅读的语义重复，而「读了多少」这里一直空着。
+ * 轨道用当前内容色的低透明度，进度用主色；起点在 12 点方向顺时针。
+ */
+@Composable
+private fun AppAccessoryProgressRing(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val contentColor = LocalMochiContentColor.current
+    val trackColor = contentColor.copy(alpha = 0.22f)
+    val percent = (progress.coerceIn(0f, 1f) * 100f).roundToInt()
+    val description = stringResource(R.string.accessory_reading_progress, percent)
+    Box(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = description
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 3.dp.toPx()
+            val inset = stroke / 2f
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(
+                color = trackColor,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            if (percent > 0) {
+                drawArc(
+                    color = contentColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        MochiText(
+            text = "$percent%",
+            style = MochiTheme.textStyles.navTitle.copy(
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                textAlign = TextAlign.Center,
+            ),
+            maxLines = 1,
+            color = contentColor,
         )
     }
 }

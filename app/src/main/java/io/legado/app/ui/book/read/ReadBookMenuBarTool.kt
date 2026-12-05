@@ -62,6 +62,8 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.text.AppText
 import ui.feice.mochi.basic.MochiSlider
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 import kotlin.math.roundToInt
 import io.legado.app.ui.widget.components.reader.ReaderMenuSlider as BaseReaderMenuSlider
 
@@ -429,12 +431,23 @@ private fun ToolButtonContent(
         modifier = Modifier.fillMaxSize(),
     ) {
         if (button.customIconPath.isNullOrBlank()) {
-            AppIcon(
-                imageVector = button.icon,
-                contentDescription = null,
-                modifier = Modifier.size((20f * sizeScale).dp),
-                tint = tint,
-            )
+            // Mochi 主题下个别按钮换成 Ionicons（如朗读用 headset filled）。
+            val mochiName = button.mochiIconName
+            if (LegadoTheme.composeEngine == ComposeEngine.Mochi && mochiName != null) {
+                MochiIonicon(
+                    name = mochiName,
+                    style = MochiIconStyle.Filled,
+                    modifier = Modifier.size((20f * sizeScale).dp),
+                    tint = tint,
+                )
+            } else {
+                AppIcon(
+                    imageVector = button.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size((20f * sizeScale).dp),
+                    tint = tint,
+                )
+            }
         } else {
             AsyncImage(
                 model = button.customIconPath,
@@ -468,6 +481,8 @@ internal data class ToolButtonDef(
     val description: String,
     val customIconPath: String?,
     val isActive: Boolean = false,
+    /** Mochi 主题下的 Ionicons 名称；null 时沿用 Material 图标。 */
+    val mochiIconName: String? = null,
     val onClick: () -> Unit,
     val onLongClick: (() -> Unit)? = null,
     /** 与顶栏同一按钮保持一致的长按二级菜单。 */
@@ -499,6 +514,7 @@ internal fun loadToolButtons(
                 description = def.label,
                 customIconPath = customIcons[def.id],
                 isActive = def.isActive,
+                mochiIconName = def.mochiIconName,
                 onClick = def.onClick,
                 onLongClick = def.onLongClick,
                 longPressMenu = def.longPressMenu,

@@ -247,36 +247,43 @@ fun ChangeSourceSheet(
         title = stringResource(R.string.change_origin),
         startAction = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                AppActionMenu(
-                    groups = persistentListOf(
-                        AppActionGroup(
-                            id = "change_source_toggles",
-                            actions = persistentListOf(
-                                AppAction("check_author", "校验作者", checked = checkAuthor),
-                                AppAction("load_info", "加载详情", checked = loadInfo),
-                                AppAction("load_toc", "加载目录", checked = loadToc),
-                                AppAction("load_word_count", "显示更多信息", checked = loadWordCount),
-                                AppAction("open_source_manage", stringResource(R.string.book_source_manage)),
+                // 与右侧的 MediumTonalButton 同一颗 40dp 圆形按钮：交给同一套按钮壳，
+                // 不经过顶栏 ⋮ 的 BarItemSize（那颗更大，两侧尺寸会对不上）。
+                var sourceMenuExpanded by remember { mutableStateOf(false) }
+                Box {
+                    MediumTonalButton(
+                        onClick = { sourceMenuExpanded = true },
+                        icon = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.more_menu),
+                    )
+                    AppActionMenu(
+                        groups = persistentListOf(
+                            AppActionGroup(
+                                id = "change_source_toggles",
+                                actions = persistentListOf(
+                                    AppAction("check_author", "校验作者", checked = checkAuthor),
+                                    AppAction("load_info", "加载详情", checked = loadInfo),
+                                    AppAction("load_toc", "加载目录", checked = loadToc),
+                                    AppAction("load_word_count", "显示更多信息", checked = loadWordCount),
+                                    AppAction("open_source_manage", stringResource(R.string.book_source_manage)),
+                                ),
                             ),
                         ),
-                    ),
-                    onAction = { id ->
-                        when (id) {
-                            "check_author" -> viewModel.onCheckAuthorChange(!checkAuthor)
-                            "load_info" -> viewModel.onLoadInfoChange(!loadInfo)
-                            "load_toc" -> viewModel.onLoadTocChange(!loadToc)
-                            "load_word_count" -> viewModel.onLoadWordCountChange(!loadWordCount)
-                            "open_source_manage" -> context.startActivity(
-                                MainActivity.createBookSourceManageIntent(context)
-                            )
-                        }
-                    },
-                ) {
-                    AppIcon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.more_menu),
-                        modifier = this.modifier,
-                    )
+                        onAction = { id ->
+                            when (id) {
+                                "check_author" -> viewModel.onCheckAuthorChange(!checkAuthor)
+                                "load_info" -> viewModel.onLoadInfoChange(!loadInfo)
+                                "load_toc" -> viewModel.onLoadTocChange(!loadToc)
+                                "load_word_count" -> viewModel.onLoadWordCountChange(!loadWordCount)
+                                "open_source_manage" -> context.startActivity(
+                                    MainActivity.createBookSourceManageIntent(context)
+                                )
+                            }
+                        },
+                        embeddedExpanded = sourceMenuExpanded,
+                        onDismissRequest = { sourceMenuExpanded = false },
+                        modifier = Modifier.matchParentSize(),
+                    ) {}
                 }
                 MediumTonalButton(
                     onClick = { showMigrationOptions = true },

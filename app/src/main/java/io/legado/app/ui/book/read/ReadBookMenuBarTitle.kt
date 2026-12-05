@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -78,6 +79,7 @@ import io.legado.app.ui.widget.components.reader.ReaderMenuVisualState
 import io.legado.app.ui.widget.components.reader.readerMenuHazeEffect
 import io.legado.app.ui.widget.components.reader.readerMenuLiquidGlassAvailable
 import io.legado.app.ui.widget.components.reader.readerMenuSurfaceBrush
+import io.legado.app.ui.animation.mochiFollowPress
 import io.legado.app.ui.widget.components.settingItem.LocalSliderDragState
 import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.collections.immutable.persistentListOf
@@ -125,6 +127,8 @@ internal fun MenuTitleBar(
         shadow = menuTextShadow
     )
     val useTitleCapsule = state.menuConfig.readMenuTopBarTitleCapsule
+    // 顶栏尺寸率：和底栏同一套百分比设置，胶囊高度、标题内边距、右侧按钮一起缩放。
+    val topBarScale = state.menuConfig.readMenuTopBarButtonScale / 100f
 
     Column(
         modifier = Modifier
@@ -340,6 +344,7 @@ private fun MenuTitleGlassButton(
     customIconPath: String? = null,
     selected: Boolean = false,
 ) {
+    val topButtonScale = state.menuConfig.readMenuTopBarButtonScale / 100f
     ReadMenuGlassButtonSurface(
         onClick = onClick,
         colors = colors,
@@ -353,13 +358,15 @@ private fun MenuTitleGlassButton(
         menuBorderEnabled = state.menuConfig.readMenuBorderWidth > 0 &&
                 state.menuConfig.readMenuTopBarTitleCapsule,
         contentDescription = contentDescription,
+        // 顶栏自己的一套尺寸率：和底栏的「按钮尺寸」互不影响。
+        sizeScale = topButtonScale,
     ) { tint ->
         if (customIconPath.isNullOrBlank()) {
             AppIcon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(20.dp * topButtonScale),
             )
         } else {
             AsyncImage(
@@ -367,7 +374,7 @@ private fun MenuTitleGlassButton(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(36.dp * topButtonScale)
                     .clip(CircleShape),
             )
         }
@@ -450,12 +457,18 @@ internal fun ReadMenuGlassButtonSurface(
     compactShell: Boolean = false,
     /** 按钮尺寸倍率，1.0 为标准尺寸。 */
     sizeScale: Float = 1f,
+    /** 外部共享的按下信号：合并胶囊要求「按任意一颗，整条胶囊一起形变」时传同一份 source。 */
+    sharedPressSource: MutableInteractionSource? = null,
     content: @Composable (Color) -> Unit,
 ) {
     val shape = CircleShape
     val tint = when {
-        selected -> LegadoTheme.colorScheme.primary
-        else -> LegadoTheme.colorScheme.onSurfaceVariant
+        // 选中态的底是 secondaryContainer，图标必须用它的反色前景：
+        // 黑白主题里 primary 和 secondaryContainer 都是纯黑/纯白，用 primary 会糊成一片。
+        selected -> LegadoTheme.colorScheme.onSecondaryContainer
+        // 阅读页顶栏/底栏的未选中图标要纯黑（浅色）/ 纯白（深色）：
+        // 之前用 onSurface，跟主题色系跑出来是深灰偏蓝，和书页底色放一起显得发灰。
+        else -> readMenuIconColor()
     }
     val containerColor = readMenuIconButtonContainerColor(
         selected = selected,
@@ -477,20 +490,38 @@ internal fun ReadMenuGlassButtonSurface(
         else -> 40.dp
     } * sizeScale
     val innerSize = (if (compact) 33.dp else 40.dp) * sizeScale
-    val interactionSource = remember { MutableInteractionSource() }
+    val interactionSource = sharedPressSource ?: remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val sharedCapsulePress = compact && LegadoTheme.composeEngine == ComposeEngine.Mochi
+    val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+    val sharedCapsulePress = compact && isMochi
+    // Mochi 用统一的按压形变：缩小 + 跟手位移，且只作用在被按下的这颗按钮上
+    // （顶栏图标、浮动图标、底栏独立圆钮都走这里）。合并进胶囊的 compact 按钮由整条胶囊
+    // 统一形变，自己不单独缩，避免出现「按一颗、两个东西都在动」。
+    val pressDeform = if (isMochi && !sharedCapsulePress) {
+        Modifier.mochiFollowPress(
+            scale = 0.94f,
+            follow = 4.dp,
+            interactionSource = interactionSource,
+        )
+    } else {
+        Modifier
+    }
     val pressProgress by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
         animationSpec = tween(durationMillis = 140),
         label = "read-menu-button-press",
     )
-    val pressScale = if (!containerVisible && !sharedCapsulePress) 1f - pressProgress * 0.06f else 1f
+    val pressScale = if (!containerVisible && !sharedCapsulePress && !isMochi) {
+        1f - pressProgress * 0.06f
+    } else {
+        1f
+    }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(outerSize),
+            .size(outerSize)
+            .then(pressDeform),
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -567,6 +598,7 @@ private fun RowScope.TitleCapsuleGlassLayout(
     val pillShape = RoundedCornerShape(50)
     val glassEnabled = readerMenuLiquidGlassAvailable(backdrop)
             && state.menuConfig.readMenuTopBarLiquidGlassButtons
+    val capsuleScale = state.menuConfig.readMenuTopBarButtonScale / 100f
     val iconStyle = state.menuConfig.titleBarIconStyle
     val border = when {
         state.menuConfig.readMenuBorderWidth > 0 -> BorderStroke(
@@ -586,7 +618,16 @@ private fun RowScope.TitleCapsuleGlassLayout(
         modifier = Modifier
             .weight(1f)
             .padding(start = 12.dp)
-            .height(40.dp)
+            .height(40.dp * capsuleScale)
+            // 标题胶囊整体形变（缩小 + 跟手）。挂在玻璃/底色之外，
+            // 之前只有无玻璃分支才有形变，开液态玻璃后整条胶囊完全不动。
+            .then(
+                if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                    Modifier.mochiFollowPress(scale = 0.96f, follow = 4.dp)
+                } else {
+                    Modifier
+                }
+            )
             .then(
                 if (glassEnabled) {
                     Modifier.readMenuLiquidGlass(
@@ -618,11 +659,14 @@ private fun RowScope.TitleCapsuleGlassLayout(
                     onLongClick = { onIntent(ReadBookIntent.OpenBookInfoDirect) },
                 )
             )
+            // 文字在胶囊内居中，左右内边距必须对称，否则会整体偏右。
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             modifier = Modifier.weight(1f),
+            // 行内居中：两行文字在胶囊里左右对称，不再贴左。
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AppText(
                 text = state.bookName,
@@ -630,32 +674,21 @@ private fun RowScope.TitleCapsuleGlassLayout(
                 color = titleTextColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
             )
             if (state.chapterName.isNotBlank()) {
                 AppText(
                     text = state.chapterName,
-                    // 章名独占一层点击：与胶囊整体（进书籍详情）区分开，
-                    // 沿用非胶囊顶栏那套「点击开章节网页 / 长按切浏览器」。
-                    // indication 置空，避免与外层胶囊的 ripple 叠加。
-                    modifier = Modifier
-                        .then(
-                            if (!state.isLocalBook) {
-                                Modifier.combinedClickable(
-                                    indication = null,
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    onClick = { onIntent(ReadBookIntent.OpenChapterUrl) },
-                                    onLongClick = {
-                                        onIntent(ReadBookIntent.ToggleReadUrlInBrowser)
-                                    },
-                                )
-                            } else {
-                                Modifier
-                            }
-                        ),
+                    // 章名不再单独吃点击：之前「点标题」只在左右两侧留白处生效，点两行文字
+                    // 会被章名的 OpenChapterUrl 抢走（书源章节还可能直接跳出阅读页）。
+                    // 现在整个胶囊（书名单行 + 章名行）统一由外层打开信息 sheet。
+                    modifier = Modifier.fillMaxWidth(),
                     style = LegadoTheme.typography.labelSmall,
                     color = titleTextColor.copy(alpha = 0.7f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -759,12 +792,13 @@ private fun MergedGlassIconButton(
     onLongClick: (() -> Unit)? = null,
     selected: Boolean = false,
     customIconPath: String? = null,
+    sizeScale: Float = 1f,
 ) {
     val iconTint = if (selected) LegadoTheme.colorScheme.primary else tint
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(40.dp)
+            .size(40.dp * sizeScale)
             .then(
                 if (onLongClick != null) {
                     Modifier.combinedClickable(
@@ -790,7 +824,7 @@ private fun MergedGlassIconButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(20.dp * sizeScale),
             )
         } else {
             AsyncImage(
@@ -798,7 +832,7 @@ private fun MergedGlassIconButton(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(36.dp * sizeScale)
                     .clip(CircleShape),
             )
         }
@@ -883,13 +917,21 @@ private fun MenuTitleBarMergedGlassButton(
     itemContent: @Composable (ReadMenuActionDef) -> Unit,
 ) {
     val pillShape = RoundedCornerShape(50)
-    val tint = LegadoTheme.colorScheme.onSurfaceVariant
+    val tint = readMenuIconColor()
     val iconStyle = state.menuConfig.titleBarIconStyle
 
     Box {
         Row(
             modifier = Modifier
-                .height(40.dp)
+                .height(40.dp * (state.menuConfig.readMenuTopBarButtonScale / 100f))
+                // 更多菜单胶囊同样整体形变，挂在外层保证玻璃也一起缩放。
+                .then(
+                    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                        Modifier.mochiFollowPress(scale = 0.96f, follow = 4.dp)
+                    } else {
+                        Modifier
+                    }
+                )
                 .then(
                     if (glassEnabled) {
                         Modifier.readMenuLiquidGlass(
@@ -993,12 +1035,13 @@ private fun RowScope.TitleBarActionButtons(
             if (merged) {
                 MergedGlassIconButton(
                     icon = def.icon,
-                    tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                    tint = readMenuIconColor(),
                     contentDescription = def.label,
                     onClick = def.onClick,
                     onLongClick = onLongClick,
                     selected = def.isActive,
                     customIconPath = customIcons[def.id],
+                    sizeScale = state.menuConfig.readMenuTopBarButtonScale / 100f,
                 )
             } else {
                 MenuTitleGlassButton(

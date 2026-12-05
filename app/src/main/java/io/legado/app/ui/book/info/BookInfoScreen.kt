@@ -21,6 +21,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -64,6 +65,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.Book
@@ -99,6 +101,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
@@ -152,6 +155,9 @@ import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.WebCacheManager
+import io.legado.app.help.config.BookRatings
+import io.legado.app.help.config.MemoryNoteExclusions
+import io.legado.app.help.config.ToReadList
 import io.legado.app.help.coil.CoverExtras
 import io.legado.app.help.http.handleRenderProcessGone
 import io.legado.app.help.webView.WebJsExtensions
@@ -159,6 +165,7 @@ import io.legado.app.ui.association.OnLineImportActivity
 import io.legado.app.ui.main.homepage.modules.BannerModule
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.main.readerStartButtonSharedElementKey
+import io.legado.app.ui.widget.components.book.RatingStars
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHazeState
@@ -187,6 +194,8 @@ import io.legado.app.ui.widget.components.changeSource.ChangeSourceSheet
 import io.legado.app.ui.widget.components.conflict.BookshelfConflictSheet
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 import io.legado.app.ui.widget.components.image.cover.BookCoverImage
 import io.legado.app.ui.widget.components.image.cover.CoilBookCover
 import io.legado.app.ui.widget.components.image.cover.buildCoverImageRequest
@@ -229,6 +238,7 @@ import io.legado.app.utils.HtmlFormatter
 import io.legado.app.utils.openUrl
 import kotlinx.collections.immutable.ImmutableList
 import io.legado.app.ui.widget.components.menu.AppAction
+import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.menu.AppActionGroup
 import io.legado.app.ui.widget.components.menu.AppActionMenu
 import io.legado.app.ui.widget.components.topbar.TopBarActionMenu
@@ -1550,6 +1560,19 @@ private fun resolveBookInfoBackdropStyle(
 /** 详情页更多菜单的稳定 ID 前缀：`book_` + `BookInfoMenuAction.name`。 */
 private const val MENU_PREFIX = "book_"
 
+/** 这些动作在「更多」sheet 里执行后保持 sheet 打开。 */
+private val BOOK_INFO_SHEET_KEEP_OPEN_ACTIONS = setOf(
+    BookInfoMenuAction.ToggleReadRecordDisabled,
+    BookInfoMenuAction.ToggleDropped,
+    BookInfoMenuAction.ToggleShowGroupTag,
+    BookInfoMenuAction.ToggleCanUpdate,
+    BookInfoMenuAction.ToggleSplitLongChapter,
+    BookInfoMenuAction.TogglePrivate,
+    BookInfoMenuAction.ToggleMemoryExclusion,
+    BookInfoMenuAction.ToggleToReadList,
+    BookInfoMenuAction.ClearCache,
+)
+
 @Composable
 private fun BookInfoTopBarActions(
     state: BookInfoUiState,
@@ -1582,25 +1605,19 @@ private fun BookInfoOverflowAction(
 ) {
     val book = state.book
     val source = state.bookSourceUi
-    // 条件项保留原有顺序与可见性；ID = 前缀 + 枚举名，分派时无歧义还原成动作。
-    TopBarActionMenu(
-        groups = persistentListOf(
-            AppActionGroup(
-                id = "book_info_menu",
-                actions = buildList {
+    var showSheet by remember { mutableStateOf(false) }
+    var toReadListVersion by remember { mutableIntStateOf(0) }
+    val inToReadList = remember(book?.bookUrl, toReadListVersion) {
+        book != null && ToReadList.contains(book.bookUrl, book.name, book.author)
+    }
+    // 详情页的更多菜单改成底部 sheet + 三列网格（和阅读界面的「更多」sheet 同一套形态），
+    // 不再用会跟随顶栏锚点漂移的下拉菜单。ID = 前缀 + 枚举名，分派时无歧义还原成动作。
+    val actions = buildList {
                     if (source?.hasCustomButton == true) {
                         add(
                             AppAction(
                                 id = "$MENU_PREFIX${BookInfoMenuAction.CustomButton.name}",
                                 label = stringResource(R.string.custom_button),
-                            )
-                        )
-                    }
-                    if (state.inBookshelf) {
-                        add(
-                            AppAction(
-                                id = "$MENU_PREFIX${BookInfoMenuAction.Edit.name}",
-                                label = stringResource(R.string.edit),
                             )
                         )
                     }
@@ -1610,18 +1627,31 @@ private fun BookInfoOverflowAction(
                             label = stringResource(R.string.refresh),
                         )
                     )
-                    add(
-                        AppAction(
-                            id = "$MENU_PREFIX${BookInfoMenuAction.ReadRecord.name}",
-                            label = stringResource(R.string.read_record),
-                        )
-                    )
                     if (state.inBookshelf && book != null) {
                         add(
                             AppAction(
                                 id = "$MENU_PREFIX${BookInfoMenuAction.ToggleReadRecordDisabled.name}",
                                 label = stringResource(R.string.book_disable_read_record),
                                 checked = book.disableReadRecord,
+                            )
+                        )
+                    }
+                    // 已开始阅读（进度不在开头）或已读完的书不再提供「加入待读清单」。
+                    if (state.inBookshelf && book != null &&
+                        book.durChapterIndex == 0 && book.durChapterPos == 0 &&
+                        (book.totalChapterNum <= 0 || book.durChapterIndex < book.totalChapterNum - 1)
+                    ) {
+                        add(
+                            AppAction(
+                                id = "$MENU_PREFIX${BookInfoMenuAction.ToggleToReadList.name}",
+                                label = stringResource(
+                                    if (inToReadList) {
+                                        R.string.remove_from_reading_list
+                                    } else {
+                                        R.string.add_to_reading_list
+                                    }
+                                ),
+                                checked = inToReadList,
                             )
                         )
                     }
@@ -1679,6 +1709,21 @@ private fun BookInfoOverflowAction(
                             label = stringResource(R.string.to_top),
                         )
                     )
+                    if (state.inBookshelf && book != null) {
+                        add(
+                            AppAction(
+                                id = "$MENU_PREFIX${BookInfoMenuAction.ToggleDropped.name}",
+                                label = stringResource(
+                                    if (book.isDropped) {
+                                        R.string.book_unmark_dropped
+                                    } else {
+                                        R.string.book_mark_dropped
+                                    }
+                                ),
+                                checked = book.isDropped,
+                            )
+                        )
+                    }
                     add(
                         AppAction(
                             id = "$MENU_PREFIX${BookInfoMenuAction.ToggleShowGroupTag.name}",
@@ -1706,21 +1751,8 @@ private fun BookInfoOverflowAction(
                     }
                     add(
                         AppAction(
-                            id = "$MENU_PREFIX${BookInfoMenuAction.ToggleDeleteAlert.name}",
-                            label = stringResource(R.string.delete_alert),
-                            checked = state.deleteAlertEnabled,
-                        )
-                    )
-                    add(
-                        AppAction(
                             id = "$MENU_PREFIX${BookInfoMenuAction.ClearCache.name}",
                             label = stringResource(R.string.clear_cache),
-                        )
-                    )
-                    add(
-                        AppAction(
-                            id = "$MENU_PREFIX${BookInfoMenuAction.ShowLog.name}",
-                            label = stringResource(R.string.log),
                         )
                     )
                     add(
@@ -1736,16 +1768,223 @@ private fun BookInfoOverflowAction(
                             checked = state.bookPrivate,
                         )
                     )
-                }.toImmutableList(),
-            ),
-        ),
-        onAction = { id ->
-            BookInfoMenuAction.entries
-                .firstOrNull { id == "$MENU_PREFIX${it.name}" }
-                ?.let(onMenuAction)
-        },
+                    if (book != null) {
+                        add(
+                            AppAction(
+                                id = "$MENU_PREFIX${BookInfoMenuAction.ToggleMemoryExclusion.name}",
+                                label = "不显示在回忆",
+                                checked = MemoryNoteExclusions.isExcluded(book.bookUrl, book.name, book.author),
+                            )
+                        )
+                    }
+    }.toImmutableList()
+    TopBarActionButton(
+        onClick = { showSheet = true },
+        imageVector = Icons.Default.MoreVert,
+        contentDescription = stringResource(R.string.more_menu),
     )
+    if (showSheet) {
+        BookInfoMoreActionsSheet(
+            actions = actions,
+            onDismiss = { showSheet = false },
+            onAction = { id ->
+                val action = BookInfoMenuAction.entries
+                    .firstOrNull { id == "$MENU_PREFIX${it.name}" }
+                if (action != null) {
+                    onMenuAction(action)
+                    if (action == BookInfoMenuAction.ToggleToReadList) {
+                        toReadListVersion++
+                    }
+                    // 开关/清缓存类操作在 sheet 内就地生效，不自动收起；
+                    // 导航、弹窗和分享类动作仍然点击后关闭。
+                    if (action !in BOOK_INFO_SHEET_KEEP_OPEN_ACTIONS) {
+                        showSheet = false
+                    }
+                }
+            },
+        )
+    }
 }
+
+/** 详情页「更多」sheet：三列网格，点击后直接执行并收起。 */
+@Composable
+private fun BookInfoMoreActionsSheet(
+    actions: ImmutableList<AppAction>,
+    onDismiss: () -> Unit,
+    onAction: (String) -> Unit,
+) {
+    AppModalBottomSheet(
+        show = true,
+        onDismissRequest = onDismiss,
+        contentPaddingEnabled = false,
+        // Mochi 下这个 3 列网格只停在内容高度/半屏，不跟着手势上拉到全屏。
+        mochiLargeAllowed = false,
+    ) {
+        AppText(
+            text = stringResource(R.string.more_menu),
+            style = LegadoTheme.typography.titleMediumEmphasized,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 20.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 500.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // 固定两行、每行 3 个；超出的动作翻到下一页，底部给小圆点指示器。
+            val pages = remember(actions) { actions.chunked(6) }
+            val pagerState = rememberPagerState { pages.size }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height((72 * 2 + 8).dp),
+                userScrollEnabled = pages.size > 1,
+            ) { pageIndex ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val pageActions = pages[pageIndex]
+                    pageActions.chunked(3).forEach { rowActions ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowActions.forEach { action ->
+                                val checked = action.checked == true
+                                val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(72.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            if (checked) {
+                                                LegadoTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            } else {
+                                                LegadoTheme.colorScheme.surface
+                                            }
+                                        )
+                                        .clickable { onAction(action.id) }
+                                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    if (isMochi) {
+                                        MochiIonicon(
+                                            name = bookInfoActionIcon(action.id),
+                                            contentDescription = null,
+                                            style = MochiIconStyle.Outline,
+                                            tint = if (checked) {
+                                                LegadoTheme.colorScheme.primary
+                                            } else {
+                                                LegadoTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            size = 18.dp,
+                                        )
+                                    } else {
+                                        AppIcon(
+                                            imageVector = AppIcons.Info,
+                                            contentDescription = null,
+                                            tint = if (checked) {
+                                                LegadoTheme.colorScheme.primary
+                                            } else {
+                                                LegadoTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    AppText(
+                                        text = action.label,
+                                        // 比正文小 10%，两行以内不挤压网格。
+                                        style = LegadoTheme.typography.bodyMedium.copy(
+                                            fontSize = 11.4.sp,
+                                            lineHeight = 14.sp,
+                                        ),
+                                        color = if (checked) {
+                                            LegadoTheme.colorScheme.primary
+                                        } else {
+                                            LegadoTheme.colorScheme.onSurface
+                                        },
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            repeat(3 - rowActions.size) { Spacer(modifier = Modifier.weight(1f)) }
+                        }
+                    }
+                    // 补满两行，保证翻页时高度不跳。
+                    repeat(2 - pageActions.chunked(3).size) {
+                        Spacer(modifier = Modifier.height(72.dp))
+                    }
+                }
+            }
+            if (pages.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    repeat(pages.size) { index ->
+                        val selected = pagerState.currentPage == index
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 3.dp)
+                                .size(width = if (selected) 16.dp else 6.dp, height = 6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (selected) {
+                                        LegadoTheme.colorScheme.primary
+                                    } else {
+                                        LegadoTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                                    }
+                                )
+                                .animateContentSize(),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+/** 详情页更多菜单的 Ionicon 图标：按动作枚举挑一个语义接近的名字。 */
+private fun bookInfoActionIcon(actionId: String): String =
+    when (actionId.removePrefix(MENU_PREFIX)) {
+        "CustomButton" -> "options-outline"
+        "Edit" -> "create-outline"
+        "Share" -> "share-social-outline"
+        "Upload" -> "cloud-upload-outline"
+        "SyncRemote" -> "cloud-done-outline"
+        "Refresh" -> "refresh-outline"
+        "ReadRecord" -> "time-outline"
+        "ToggleReadRecordDisabled" -> "pause-circle-outline"
+        "Login" -> "log-in-outline"
+        "Top" -> "arrow-up-circle-outline"
+        "SetSourceVariable" -> "code-slash-outline"
+        "SetBookVariable" -> "pricetag-outline"
+        "CopyBookUrl", "CopyTocUrl" -> "copy-outline"
+        "ToggleCanUpdate" -> "sync-outline"
+        "ToggleSplitLongChapter" -> "cut-outline"
+        "ToggleDeleteAlert" -> "trash-outline"
+        "ToggleShowGroupTag" -> "albums-outline"
+        "ClearCache" -> "file-tray-outline"
+        "ShowLog" -> "document-text-outline"
+        "TogglePrivate" -> "lock-closed-outline"
+        "ToggleDropped" -> "book-outline"
+        else -> "ellipsis-horizontal-outline"
+    }
 
 @Composable
 private fun BookInfoBackdrop(
@@ -2108,6 +2347,10 @@ private fun BookInfoHeader(
                                 .map { it.trim() }
                                 .filter { it.isNotBlank() }
                         }
+                        val ratingVersion by BookRatings.changes.collectAsState()
+                        val bookRating = remember(book.bookUrl, ratingVersion) {
+                            BookRatings.get(book.bookUrl)
+                        }
                         if (authorLabels.size > 1) {
                             FlowRow(
                                 horizontalArrangement = if (centerText) {
@@ -2139,6 +2382,26 @@ private fun BookInfoHeader(
                                     onLongClick = { onAuthorClick(true, null) }
                                 )
                             )
+                        }
+                        if (bookRating > 0f) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (centerText) {
+                                    Arrangement.Center
+                                } else {
+                                    Arrangement.Start
+                                },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RatingStars(rating = bookRating, starSize = 15.dp)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                AppText(
+                                    text = BookRatings.format(bookRating),
+                                    style = LegadoTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         AnimatedTextLine(
                             text = stringResource(R.string.origin_show, book.originName),

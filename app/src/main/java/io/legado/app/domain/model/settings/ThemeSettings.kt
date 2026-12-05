@@ -93,12 +93,18 @@ data class ThemeSettings(
     val eyeProtectionSoftTint: Int = 30,
     val eyeProtectionPaperEnabled: Boolean = false,
     val eyeProtectionPaperStrength: Int = 30,
+    /** 纸纹开启时是否柔化文字边缘；仅在 Android 12 及以上真正生效。 */
+    val eyeProtectionPaperSoftText: Boolean = false,
     val eyeProtectionTransparencyEnabled: Boolean = false,
     val eyeProtectionTransparency: Int = 18,
     val eyeProtectionAutoNight: Boolean = false,
+    /** 仅在阅读界面启用护眼；离开阅读页立即恢复原色。 */
+    val eyeProtectionOnlyInReader: Boolean = false,
     val eyeProtectionSchedule: Boolean = false,
     val eyeProtectionStartTime: String = "22:00",
     val eyeProtectionEndTime: String = "07:00",
+    /** 全局触感反馈：关闭后应用自绘的震动反馈（滚动刻度、长按、选择确认等）不再触发。 */
+    val hapticFeedbackEnabled: Boolean = true,
     val showRefactorTip: Boolean = true,
     val enableCustomTagColors: Boolean = false,
     val customTagColorsJson: String? = null,

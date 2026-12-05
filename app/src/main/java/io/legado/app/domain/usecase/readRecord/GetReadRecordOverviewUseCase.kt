@@ -324,7 +324,8 @@ class GetReadRecordOverviewUseCase {
     }
 
     private fun Book.readingTags(): List<String> {
-        val raw = listOfNotNull(customTag, kind)
+        // 「显示书源分类」关掉的书：书源给的 kind 不进统计，自定义标签照常参与。
+        val raw = listOfNotNull(customTag, kind.takeUnless { config.hideSourceTags })
         return raw.flatMap { value ->
             value.split(Regex("[,，、;；/|\\n]+"))
         }

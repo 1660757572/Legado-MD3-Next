@@ -30,6 +30,7 @@ object ThemeResolver {
         "11" to AppThemeMode.Mujika,
         "12" to AppThemeMode.Custom,
         "13" to AppThemeMode.Transparent,
+        "14" to AppThemeMode.Monochrome,
     )
 
     private val materialPaletteStyles = mapOf(
@@ -102,7 +103,7 @@ object ThemeResolver {
         return when {
             value.equals(COMPOSE_ENGINE_MIUIX, ignoreCase = true) -> ComposeEngine.Miuix
             value.equals("mochi", ignoreCase = true) -> ComposeEngine.Mochi
-            value.equals(COMPOSE_ENGINE_COUI, ignoreCase = true) && isCouiSupported() -> ComposeEngine.Coui
+            // COUI 已下线：旧存档里的 "coui" 一律回落到 Material，不再进入 Coui 引擎。
             else -> ComposeEngine.Material
         }
     }

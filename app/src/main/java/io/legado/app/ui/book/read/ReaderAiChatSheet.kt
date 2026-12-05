@@ -1,10 +1,12 @@
 package io.legado.app.ui.book.read
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import io.legado.app.ui.ai.chat.AiChatBookResultUi
 import io.legado.app.ui.ai.chat.AiChatRouteScreen
 import io.legado.app.ui.ai.chat.AiReadingContext
@@ -37,11 +39,15 @@ fun ReaderAiChatSheet(
         onDismissRequest = onDismiss,
         contentPaddingEnabled = false,
         mochiLayout = MochiSheetLayout.FullScreen,
+        // sheet 宿主默认会替内容吃掉导航栏 inset，AI 页自己也要按 inset 排布底部输入区，
+        // 两层叠加后导航栏那一条就变成 sheet 底色（白块）盖在输入区下面。
+        // 这里把宿主 inset 归零，底部安全区完全交给 AiChatRouteScreen 自己消费。
+        contentWindowInsets = { WindowInsets(0.dp) },
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.92f)
+                .fillMaxHeight()
         ) {
             AiChatRouteScreen(
                 readingContext = request.bookUrl?.let { bookUrl ->
@@ -54,6 +60,7 @@ fun ReaderAiChatSheet(
                     )
                 },
                 initialDraft = request.initialDraft,
+                startNewConversationOnOpen = true,
                 onBackClick = onDismiss,
                 onOpenBookInfo = { book: AiChatBookResultUi ->
                     onDismiss()

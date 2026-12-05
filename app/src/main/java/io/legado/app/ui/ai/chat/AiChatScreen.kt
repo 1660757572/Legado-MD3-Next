@@ -74,8 +74,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import android.content.ClipData
 import androidx.compose.ui.platform.ClipEntry
@@ -93,13 +95,18 @@ import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.ui.ai.AiReasoningModeButton
 import io.legado.app.domain.model.AiMessagePart
 import io.legado.app.ui.theme.ComposeEngine
+import io.legado.app.ui.theme.AppThemeMode
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.ProvideAppContentColor
+import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.card.GlassCard
+import io.legado.app.ui.widget.components.card.resolveBaseCardShape
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
@@ -118,7 +125,6 @@ import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.MochiTextFieldDefaults
-import ui.feice.mochi.effect.hdr.MochiEdgeGlow
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.navigation.MochiSidebarHeader
@@ -139,10 +145,17 @@ fun AiChatRouteScreen(
     initialDraft: String? = null,
     onBackClick: () -> Unit,
     onOpenBookInfo: (AiChatBookResultUi) -> Unit,
+    /** 阅读页 sheet 打开时若不是空白新对话，默认开一段新对话，避免接上一本书的上下文。 */
+    startNewConversationOnOpen: Boolean = false,
     viewModel: AiChatViewModel = koinViewModel()
 ) {
     LaunchedEffect(readingContext) {
         viewModel.onIntent(AiChatIntent.SetReadingContext(readingContext))
+    }
+    LaunchedEffect(startNewConversationOnOpen) {
+        if (startNewConversationOnOpen && viewModel.uiState.value.messages.isNotEmpty()) {
+            viewModel.onIntent(AiChatIntent.NewConversation)
+        }
     }
     AiChatScreen(
         state = viewModel.uiState.collectAsStateWithLifecycle().value,
@@ -172,10 +185,13 @@ fun AiChatScreen(
     val clipboard = LocalClipboard.current
     var draft by rememberSaveable { mutableStateOf(initialDraft.orEmpty()) }
     val listState = rememberLazyListState()
+    // 阅读页 AI 对话固定用中性底色：浅色 #EEEEEE、深色 #121212，
+    // 避免跟着主题的彩色 surface 走，和对话正文的白/黑卡片形成稳定的层次。
+    val aiChatBackground = if (LegadoTheme.isDark) Color(0xFF121212) else Color(0xFFEEEEEE)
     // 顶栏渐进模糊：正文作为 haze source，顶部遮罩按竖向渐变逐渐透明。
     val chatHazeState = remember { HazeState() }
     val topHazeStyle = HazeLegado.ultraThinPlus(
-        containerColor = LegadoTheme.colorScheme.surface,
+        containerColor = aiChatBackground,
     )
     val density = LocalDensity.current
     var topOverlayHeightPx by remember { mutableIntStateOf(0) }
@@ -201,28 +217,9 @@ fun AiChatScreen(
         currentConversation.modelName.isNotBlank() -> currentConversation.modelName
         else -> ""
     }
-    val generationGradientProgress = if (state.isSending) {
-        val transition = androidx.compose.animation.core.rememberInfiniteTransition(
-            label = "AiChatGeneratingGradient"
-        )
-        val progress by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1800, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "AiChatGeneratingGradientProgress"
-        )
-        progress
-    } else {
-        0f
-    }
-    val bottomGradientColor = lerp(
-        LegadoTheme.colorScheme.surface,
-        LegadoTheme.colorScheme.secondaryContainer,
-        generationGradientProgress
-    )
+    // 底部渐进色必须就是页面自己的背景色。之前这里在生成中用 lerp 混向 secondaryContainer，
+    // 那是跟着种子色走的粉/橙，底部那条模糊带一下就和正文背景不是一个颜色，看着像没沉浸。
+    val bottomGradientColor = aiChatBackground
 
     LaunchedEffect(Unit) {
         effects.collectLatest { effect ->
@@ -251,7 +248,8 @@ fun AiChatScreen(
         AppScaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             alwaysDrawBehindBars = true,
-            contentWindowInsets = WindowInsets(0)
+            contentWindowInsets = WindowInsets(0),
+            backgroundColorOverride = aiChatBackground,
         ) {
             // Track whether user is near the bottom
             val isNearBottom by remember {
@@ -341,26 +339,7 @@ fun AiChatScreen(
                     bottomOverlayHeightPx.toDp()
                 } + systemBottomPadding
 
-                val relatedBooks = remember(state.messages, state.streamingMessage) {
-                    val messages = state.messages + listOfNotNull(state.streamingMessage)
-                    messages.flatMap { message ->
-                        message.bookResults + message.parts
-                            .filterIsInstance<AiMessagePart.BookResult>()
-                            .map { part ->
-                                AiChatBookResultUi(
-                                    bookUrl = part.bookUrl,
-                                    name = part.name,
-                                    author = part.author,
-                                    origin = part.origin,
-                                    coverPath = part.coverPath,
-                                    latestChapterTitle = part.latestChapterTitle,
-                                    currentChapterTitle = part.currentChapterTitle,
-                                    intro = part.intro,
-                                )
-                            }
-                    }.filter { it.bookUrl.isNotBlank() || it.name.isNotBlank() }
-                        .distinctBy { it.bookUrl.ifBlank { it.name } }
-                }
+                // 相关书籍列表已改为「每次回答内容后面的打开入口」，会话末尾不再聚合卡片。
 
                 // Message list
                 LazyColumn(
@@ -428,16 +407,6 @@ fun AiChatScreen(
                             )
                         }
                     }
-                    // 会话级相关书籍：所有回答的书籍合并进一个折叠区，点开一次列出全部。
-                    if (relatedBooks.isNotEmpty()) {
-                        item(key = "related_books") {
-                            BookResultsList(
-                                books = relatedBooks,
-                                onOpenBookInfo = onOpenBookInfo,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
-                    }
                     // Bottom anchor for scroll target
                     item(key = "bottom_anchor") {
                         Spacer(modifier = Modifier.height(1.dp))
@@ -460,17 +429,21 @@ fun AiChatScreen(
                                         0f to bottomGradientColor.copy(alpha = 0f),
                                         0.58f to bottomGradientColor.copy(alpha = 0f),
                                         0.82f to bottomGradientColor.copy(alpha = 0.64f),
-                                        1f to bottomGradientColor.copy(alpha = 0.88f)
+                                        1f to bottomGradientColor
                                     )
                                 )
                             )
                     )
-                    Spacer(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(systemBottomPadding)
-                            .background(bottomGradientColor.copy(alpha = 0.88f))
-                    )
+                    // 手势条那一条直接铺页面背景色：不铺的话底部渐变会断在手势条上沿，
+                    // 手势条背后露出的是系统壁纸感的透明区，看着像「没沉浸」。
+                    if (systemBottomPadding > 0.dp) {
+                        Spacer(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(systemBottomPadding)
+                                .background(bottomGradientColor)
+                        )
+                    }
                 }
 
                 // Bottom controls consume IME/navigation insets exactly once.
@@ -509,10 +482,10 @@ fun AiChatScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         colorStops = arrayOf(
-                                            0f to LegadoTheme.colorScheme.surface.copy(alpha = 0f),
-                                            0.28f to LegadoTheme.colorScheme.surface.copy(alpha = 0.42f),
-                                            0.72f to LegadoTheme.colorScheme.surface.copy(alpha = 0.78f),
-                                            1f to LegadoTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                            0f to aiChatBackground.copy(alpha = 0f),
+                                            0.28f to aiChatBackground.copy(alpha = 0.42f),
+                                            0.72f to aiChatBackground.copy(alpha = 0.78f),
+                                            1f to aiChatBackground.copy(alpha = 0.94f),
                                         )
                                     )
                                 )
@@ -617,10 +590,10 @@ fun AiChatScreen(
                             .background(
                                 Brush.verticalGradient(
                                     colorStops = arrayOf(
-                                        0f to LegadoTheme.colorScheme.surface.copy(alpha = 0.88f),
-                                        0.38f to LegadoTheme.colorScheme.surface.copy(alpha = 0.72f),
-                                        0.72f to LegadoTheme.colorScheme.surface.copy(alpha = 0.40f),
-                                        1f to LegadoTheme.colorScheme.surface.copy(alpha = 0f)
+                                        0f to aiChatBackground.copy(alpha = 0.88f),
+                                        0.38f to aiChatBackground.copy(alpha = 0.72f),
+                                        0.72f to aiChatBackground.copy(alpha = 0.40f),
+                                        1f to aiChatBackground.copy(alpha = 0f)
                                     )
                                 )
                             )
@@ -731,14 +704,7 @@ fun AiChatScreen(
                     }
                 }
 
-                // AI 正在思考/生成时，屏幕边缘走一圈 Mochi 流光。
-                MochiEdgeGlow(
-                    active = state.isSending,
-                    modifier = Modifier.fillMaxSize(),
-                    width = 18.dp,
-                    line = 2.5.dp,
-                    intensity = 0.8f,
-                )
+                // （已移除思考/生成期间的屏幕边缘流光：阅读页里它盖在正文上方太抢眼。）
             }
         }
     }
@@ -1016,27 +982,54 @@ private fun ChatMessageItem(
 ) {
     val isUser = message.role == AiMessageRole.USER
     val isAssistant = message.role == AiMessageRole.ASSISTANT
+    // 用户气泡配色：
+    // - 其他主题：强调色底 + onPrimary 前景；
+    // - 现代黑白：浅色页面用深气泡白字、深色页面用白气泡黑字。
+    // 这里不再走 GlassCard：卡片的容器透明度、Mochi 浅色默认白底、item 背景图层
+    // 都可能把气泡底色吃掉，剩下白色前景就成了白底白字。改成直接画底色 + 显式
+    // 提供内容色，配色与卡片设置完全解耦。
+    // 用背景亮度而不是 isDark 判断，避免局部反色作用域里 isDark 与真实底色不一致。
+    val monochrome = ThemeResolver.resolveThemeMode(
+        LocalAppUiConfiguration.current.theme.appTheme
+    ) == AppThemeMode.Monochrome
+    val lightBackground = LegadoTheme.colorScheme.background.luminance() > 0.5f
+    val bubbleContainer = when {
+        !monochrome -> LegadoTheme.colorScheme.primary
+        lightBackground -> Color(0xFF141414)
+        else -> Color.White
+    }
+    val bubbleContent = when {
+        !monochrome -> LegadoTheme.colorScheme.onPrimary
+        lightBackground -> Color.White
+        else -> Color.Black
+    }
+    val bubbleShape = resolveBaseCardShape()
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
     ) {
         if (isUser) {
-            GlassCard(
-                containerColor = LegadoTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.fillMaxWidth(0.86f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.86f)
+                    .clip(bubbleShape)
+                    .background(bubbleContainer)
             ) {
-                AiGeneratedMessageContent(
-                    isUser = true,
-                    isAssistant = false,
-                    isStreaming = isStreaming,
-                    message = message,
-                    onOpenBookInfo = onOpenBookInfo,
-                    onCopy = onCopy,
-                    onRegenerate = onRegenerate,
-                    onSwitchBranch = onSwitchBranch,
-                    modifier = Modifier.padding(12.dp)
-                )
+                ProvideAppContentColor(bubbleContent) {
+                    AiGeneratedMessageContent(
+                        isUser = true,
+                        isAssistant = false,
+                        isStreaming = isStreaming,
+                        message = message,
+                        userContentColor = bubbleContent,
+                        onOpenBookInfo = onOpenBookInfo,
+                        onCopy = onCopy,
+                        onRegenerate = onRegenerate,
+                        onSwitchBranch = onSwitchBranch,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
         } else {
             AiGeneratedMessageContent(

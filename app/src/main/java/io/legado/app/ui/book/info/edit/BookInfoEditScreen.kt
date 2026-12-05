@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.info.edit
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -44,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -52,17 +55,20 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.repository.ReusableTagRepository
+import io.legado.app.help.config.BookRatings
 import io.legado.app.ui.book.info.ChangeCoverSheet
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.fadingEdge
 import io.legado.app.ui.widget.components.AppScaffold
+import io.legado.app.ui.widget.components.book.RatingStars
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.button.series.MediumOutlinedButton
@@ -135,10 +141,15 @@ fun BookInfoEditScreen(
                 BookInfoEditContent(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(paddingValues)
-                        .consumeWindowInsets(paddingValues)
                         .imePadding()
-                        .verticalScroll(rememberScrollState()),
+                        // 正文不能整体 padding 掉顶栏高度，否则顶栏后面没有内容可采样，
+                        // 渐进式模糊不会出现；顶部留白放到滚动内容里。
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            top = paddingValues.calculateTopPadding(),
+                            bottom = paddingValues.calculateBottomPadding(),
+                        )
+                        .consumeWindowInsets(paddingValues),
                     uiState = uiState,
                     viewModel = viewModel,
                     onOpenCharacterList = onOpenCharacterList,
@@ -181,6 +192,11 @@ fun BookInfoEditContent(
         }
     }
 
+    // Mochi 的普通容器卡片在 GlassCard 里走 16dp + 4dp 连续曲率 = 20dp。
+    // 「书籍类型 / 固定书籍类型 / 显示书源分类」三个容器本来是 4dp 的直角色块，
+    // 和同页的知识卡、输入框不在一个圆角体系里，这里跟 Mochi 容器统一。
+    val infoCardCornerRadius = if (LegadoTheme.composeEngine == ComposeEngine.Mochi) 20.dp else 4.dp
+
     Column(
         modifier = modifier.padding(16.dp)
     ) {
@@ -205,23 +221,39 @@ fun BookInfoEditContent(
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.End
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.height(154.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
                     MediumOutlinedButton(
                         onClick = { showChangeCoverSheet = true },
+                        modifier = Modifier
+                            .width(124.dp)
+                            .height(44.dp),
                         icon = Icons.Default.ImageSearch,
-                        contentDescription = stringResource(R.string.refresh_cover)
+                        text = stringResource(R.string.book_cover_change),
+                        contentDescription = stringResource(R.string.book_cover_change)
                     )
                     MediumOutlinedButton(
                         onClick = { selectCover.launch() },
+                        modifier = Modifier
+                            .width(124.dp)
+                            .height(44.dp),
                         icon = Icons.Default.FolderOpen,
-                        contentDescription = stringResource(R.string.select_folder)
+                        text = stringResource(R.string.book_cover_pick_local),
+                        contentDescription = stringResource(R.string.book_cover_pick_local)
                     )
                     MediumOutlinedButton(
                         onClick = { viewModel.resetCover() },
+                        modifier = Modifier
+                            .width(124.dp)
+                            .height(44.dp),
                         icon = Icons.Default.Replay,
-                        contentDescription = stringResource(R.string.cover_reset)
+                        text = stringResource(R.string.book_cover_restore_default),
+                        contentDescription = stringResource(R.string.book_cover_restore_default)
                     )
                 }
             }
@@ -243,14 +275,16 @@ fun BookInfoEditContent(
                 BookInfoEditType.IMAGE to stringResource(R.string.book_type_image)
             ),
             selectedType = uiState.selectedType,
-            onTypeSelected = { viewModel.onBookTypeChange(it) }
+            onTypeSelected = { viewModel.onBookTypeChange(it) },
+            cornerRadius = infoCardCornerRadius,
         )
         Spacer(modifier = Modifier.height(8.dp))
         SwitchSettingItem(
             title = stringResource(R.string.fixed_book_type),
             description = stringResource(R.string.fixed_book_type_summary),
             checked = uiState.fixedType,
-            onCheckedChange = { viewModel.onFixedTypeChange(it) }
+            onCheckedChange = { viewModel.onFixedTypeChange(it) },
+            cornerRadius = infoCardCornerRadius,
         )
         Spacer(modifier = Modifier.height(16.dp))
         BookInfoEditTextField(
@@ -281,7 +315,8 @@ fun BookInfoEditContent(
             title = stringResource(R.string.show_source_categories),
             description = stringResource(R.string.show_source_categories_summary),
             checked = uiState.showSourceKinds,
-            onCheckedChange = { viewModel.onShowSourceKindsChange(it) }
+            onCheckedChange = { viewModel.onShowSourceKindsChange(it) },
+            cornerRadius = infoCardCornerRadius,
         )
         if (uiState.showSourceKinds) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -294,6 +329,11 @@ fun BookInfoEditContent(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        BookRatingEditor(
+            bookUrl = uiState.book?.bookUrl.orEmpty(),
+            cornerRadius = infoCardCornerRadius,
+        )
         Spacer(modifier = Modifier.height(8.dp))
         KindEditor(
             kindList = uiState.kindList,
@@ -317,6 +357,46 @@ fun BookInfoEditContent(
             label = stringResource(R.string.book_remark),
             backgroundColor = LegadoTheme.colorScheme.surfaceInput,
             modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun BookRatingEditor(
+    bookUrl: String,
+    cornerRadius: Dp,
+) {
+    val version by BookRatings.changes.collectAsState()
+    val rating = remember(bookUrl, version) { BookRatings.get(bookUrl) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(LegadoTheme.colorScheme.surfaceInput)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            AppText(
+                text = stringResource(R.string.rating),
+                style = LegadoTheme.typography.titleMediumEmphasized,
+            )
+            AppText(
+                text = if (rating > 0f) {
+                    BookRatings.format(rating)
+                } else {
+                    stringResource(R.string.not_rated)
+                },
+                style = LegadoTheme.typography.bodySmall,
+                color = LegadoTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        RatingStars(
+            rating = rating,
+            starSize = 26.dp,
+            onRate = { value ->
+                BookRatings.set(bookUrl, value)
+            },
         )
     }
 }
@@ -416,7 +496,8 @@ private fun BookKnowledgeEditCard(
 fun BookTypeDropdown(
     bookTypes: List<Pair<BookInfoEditType, String>>,
     selectedType: BookInfoEditType,
-    onTypeSelected: (BookInfoEditType) -> Unit
+    onTypeSelected: (BookInfoEditType) -> Unit,
+    cornerRadius: Dp = 4.dp,
 ) {
     // SettingItem 内置受控 AppChoiceDropdown：四引擎原生单选行，锚点在右侧取值区。
     // ID 用枚举名（唯一且稳定），回解时按 bookTypes 校验，不依赖列表下标。
@@ -425,6 +506,7 @@ fun BookTypeDropdown(
     // 底色与取值文本都走 LegadoTheme，避免编辑页里混进设置页的 MaterialTheme 配色。
     SettingItem(
         color = LegadoTheme.colorScheme.surfaceInput,
+        cornerRadius = cornerRadius,
         title = stringResource(R.string.book_type_label),
         trailingContent = {
             Row(
@@ -460,9 +542,13 @@ private fun TagEditorActionButton(
     onClick: () -> Unit,
 ) {
     if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+        // 现代黑白的 Tonal 底色是纯黑/纯白，前景必须取按钮自己的反色，
+        // 之前写死 onSurface，黑底黑字整颗按钮看不见。
+        val buttonColors = MochiButtonDefaults.colors(MochiButtonStyle.Tonal)
         MochiButton(
             onClick = onClick,
             style = MochiButtonStyle.Tonal,
+            colors = buttonColors,
             minHeight = 38.dp,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
@@ -470,9 +556,10 @@ private fun TagEditorActionButton(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = LegadoTheme.colorScheme.onSurface,
+                tint = buttonColors.content,
             )
-            AppText(text = text, fontSize = 13.sp)        }
+            AppText(text = text, fontSize = 13.sp, color = buttonColors.content)
+        }
     } else {
         MediumOutlinedButton(
             onClick = onClick,

@@ -84,6 +84,7 @@ import io.legado.app.ui.widget.components.settingItem.SettingItem
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
+import io.legado.app.ui.widget.components.topbar.TopBarTitleAlignment
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.collectLatest
@@ -424,6 +425,7 @@ fun BookSourceScreen(
     RuleListScaffold(
         title = stringResource(R.string.book_source),
         subtitle = state.groupFilterName ?: stringResource(R.string.all),
+        titleAlignment = TopBarTitleAlignment.Start,
         state = state,
         onBackClick = onBackClick,
         onSearchToggle = { onIntent(BookSourceIntent.SetSearchMode(it)) },

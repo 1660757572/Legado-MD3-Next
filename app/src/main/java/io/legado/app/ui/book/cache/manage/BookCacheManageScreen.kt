@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.entities.BookGroup
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppFloatingActionButton
@@ -65,6 +66,7 @@ import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.DynamicTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
+import io.legado.app.ui.widget.components.topbar.TopBarTitleAlignment
 import io.legado.app.utils.toastOnUi
 import kotlinx.collections.immutable.toImmutableList
 import org.koin.androidx.compose.koinViewModel
@@ -174,6 +176,12 @@ private fun BookCacheManageScreen(
                 onSearchQueryChange = { searchKey = it },
                 searchPlaceholder = "筛选书名/作者",
                 onClearSelection = {},
+                // Mochi 风格下折叠标题贴在返回键右侧（与书源/规则这类长标题页一致）。
+                titleAlignment = if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                    TopBarTitleAlignment.Start
+                } else {
+                    TopBarTitleAlignment.Center
+                },
                 topBarActions = {
                     AppChoiceDropdown(
                         options = groupChoices,

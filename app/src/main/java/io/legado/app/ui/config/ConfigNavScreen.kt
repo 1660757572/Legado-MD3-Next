@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ fun ConfigNavScreen(
     onNavigateToReadAloud: () -> Unit,
     onNavigateToCover: () -> Unit,
     onNavigateToTheme: () -> Unit,
+    onNavigateToEyeProtection: () -> Unit,
     onNavigateToBackup: () -> Unit,
     onNavigateToAi: () -> Unit,
     onNavigateToDownloadCache: () -> Unit,
@@ -85,6 +87,11 @@ fun ConfigNavScreen(
                         title = stringResource(R.string.theme_setting),
                         imageVector = AppIcons.mochi("color-palette", Icons.Default.ColorLens),
                         onClick = onNavigateToTheme
+                    )
+                    ClickableSettingItem(
+                        title = stringResource(R.string.eye_protection),
+                        imageVector = AppIcons.mochi("eye", Icons.Default.Visibility),
+                        onClick = onNavigateToEyeProtection
                     )
                     ClickableSettingItem(
                         title = stringResource(R.string.other_setting),

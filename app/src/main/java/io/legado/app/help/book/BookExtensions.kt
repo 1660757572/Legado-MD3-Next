@@ -121,6 +121,10 @@ val Book.isArchive: Boolean
 val Book.isNotShelf: Boolean
     get() = isType(BookType.notShelf)
 
+/** 用户主动标记的「弃读」：之后统计归到「已读」分组，不再计入「在读」。 */
+val Book.isDropped: Boolean
+    get() = isType(BookType.drop)
+
 val Book.archiveName: String
     get() {
         if (!isArchive) throw NoStackTraceException("Book is not deCompressed from archive")

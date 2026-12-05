@@ -156,6 +156,9 @@ class ThemeConfigViewModel(
             is ThemeConfigIntent.SetLabelVisibilityMode -> updateAppShell {
                 it.copy(labelVisibilityMode = intent.value)
             }
+            is ThemeConfigIntent.SetMochiNavBarHeight -> updateAppShell {
+                it.copy(mochiNavBarHeight = intent.value.coerceIn(52, 72))
+            }
             is ThemeConfigIntent.SetMiuixMonet -> setMiuixMonet(intent.enabled)
             is ThemeConfigIntent.SetDynamicColors -> setDynamicColors(intent.enabled)
             is ThemeConfigIntent.SetBlurEnabled -> setBlurEnabled(intent.enabled)

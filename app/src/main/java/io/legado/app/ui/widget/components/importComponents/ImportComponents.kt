@@ -34,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -394,6 +396,10 @@ fun ImportItemRow(
     onInfoClick: () -> Unit,
     editAction: Boolean = false,
 ) {
+    // 书源导入的卡片在现代黑白下是纯白 / 纯黑的「贴纸」底色，状态文字要跟着底色换前景。
+    val sheetLuminance = LegadoTheme.colorScheme.onSheetContent.luminance()
+    val onLightCard = sheetLuminance > 0.5f
+    val onDarkCard = sheetLuminance < 0.5f
     SelectionItemCard(
         title = title,
         subtitle = subtitle,
@@ -401,6 +407,7 @@ fun ImportItemRow(
         inSelectionMode = true,
         onToggleSelection = onClick,
         containerColor = LegadoTheme.colorScheme.onSheetContent,
+        cornerRadius = 16.dp,
         trailingAction = {
             AppText(
                 text = when (status) {
@@ -410,11 +417,25 @@ fun ImportItemRow(
                     ImportStatus.Error -> stringResource(R.string.import_status_error)
                 },
                 style = LegadoTheme.typography.labelMedium,
-                color = when (status) {
-                    ImportStatus.New -> LegadoTheme.colorScheme.primary
-                    ImportStatus.Update -> LegadoTheme.colorScheme.secondary
-                    ImportStatus.Error -> LegadoTheme.colorScheme.error
-                    else -> LegadoTheme.colorScheme.outline
+                color = when {
+                    onLightCard -> when (status) {
+                        ImportStatus.Error -> Color(0xFFB3261E)
+                        ImportStatus.Existing -> Color.Black.copy(alpha = 0.55f)
+                        else -> Color.Black.copy(alpha = 0.75f)
+                    }
+
+                    onDarkCard -> when (status) {
+                        ImportStatus.Error -> Color(0xFFFFB4AB)
+                        ImportStatus.Existing -> Color.White.copy(alpha = 0.6f)
+                        else -> Color.White.copy(alpha = 0.85f)
+                    }
+
+                    else -> when (status) {
+                        ImportStatus.New -> LegadoTheme.colorScheme.primary
+                        ImportStatus.Update -> LegadoTheme.colorScheme.secondary
+                        ImportStatus.Error -> LegadoTheme.colorScheme.error
+                        else -> LegadoTheme.colorScheme.outline
+                    }
                 },
                 modifier = Modifier.padding(end = 4.dp)
             )
@@ -422,7 +443,12 @@ fun ImportItemRow(
             SmallPlainButton(
                 onClick = onInfoClick,
                 icon = if (editAction) Icons.Default.Edit else Icons.Default.Info,
-                contentDescription = stringResource(if (editAction) R.string.edit else R.string.details)
+                contentDescription = stringResource(if (editAction) R.string.edit else R.string.details),
+                contentColor = when {
+                    onLightCard -> Color.Black.copy(alpha = 0.7f)
+                    onDarkCard -> Color.White.copy(alpha = 0.85f)
+                    else -> LegadoTheme.colorScheme.onSurfaceVariant
+                },
             )
         }
     )

@@ -173,6 +173,11 @@ fun LabConfigScreen(
                         if (settings.readRestReminder) {
                             TinySliderSettingItem(
                                 title = stringResource(R.string.lab_read_rest_reminder_interval),
+                                // 与本组其他行一致：容器用卡片本身的白色，不再单独铺一层
+                                // surfaceContainerLow 灰底，否则整行看起来像另一个控件。
+                                color = null,
+                                // 改用 SettingItem 排版：标题字号与左边距跟上面的开关行对齐。
+                                useSettingMetrics = true,
                                 value = settings.readRestReminderMinutes.toFloat(),
                                 valueRange = 10f..180f,
                                 steps = 33,

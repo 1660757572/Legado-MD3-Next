@@ -17,23 +17,30 @@ class CustomColorScheme(
     private val specVersion = resolveColorSpecVersion(colorSpec)
     private val seedColor = Color(seed)
 
+    /**
+     * 纯黑 / 纯白 / 灰阶种子没有色相，Material 算法会当成色相 0 再放大彩度算出一片粉紫，
+     * 所以这类种子先按 Monochrome 生成中性层次，再把强调色强制收成纯黑/纯白并反色前景。
+     */
+    private val isMonochrome = seedColor.isAchromaticSeed()
+    private val effectiveStyle = if (isMonochrome) PaletteStyle.Monochrome else style
+
     override val lightScheme: ColorScheme = dynamicColorScheme(
         seedColor = seedColor,
         isDark = false,
         isAmoled = false,
-        style = style,
+        style = effectiveStyle,
         contrastLevel = contrastLevel,
         specVersion = specVersion
-    ).withVividPrimary()
+    ).withVividPrimary().let { if (isMonochrome) it.toMonochrome(false) else it }
 
     override val darkScheme: ColorScheme = dynamicColorScheme(
         seedColor = seedColor,
         isDark = true,
         isAmoled = false,
-        style = style,
+        style = effectiveStyle,
         contrastLevel = contrastLevel,
         specVersion = specVersion
-    ).withVividPrimary()
+    ).withVividPrimary().let { if (isMonochrome) it.toMonochrome(true) else it }
 
     /**
      * Material 色彩方案会把种子色压到 tone 40/80 再作为 primary，

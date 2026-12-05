@@ -151,10 +151,12 @@ fun VoiceEffectScreen(
         },
     ) { paddingValues ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = adaptiveContentPadding(top = 0.dp, bottom = 120.dp),
+            modifier = Modifier.fillMaxSize(),
+            // 手势小白条沉浸：底部 inset 作为滚动内容内边距，列表可滚到小白条下面。
+            contentPadding = adaptiveContentPadding(
+                top = paddingValues.calculateTopPadding(),
+                bottom = paddingValues.calculateBottomPadding() + 120.dp,
+            ),
         ) {
             item {
                 AppText(

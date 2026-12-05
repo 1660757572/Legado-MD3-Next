@@ -91,6 +91,7 @@ import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingIte
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
+import io.legado.app.ui.widget.components.topbar.TopBarTitleAlignment
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.M3GlassScrollBehavior
 import io.legado.app.ui.widget.components.topbar.TopBarAnimatedActionButton
@@ -321,6 +322,8 @@ fun SearchScreen(
             Column {
                 GlassMediumFlexibleTopAppBar(
                     title = stringResource(R.string.search),
+                    // 折叠态标题贴到返回键右侧（同阅读记录页），不再居中压到右侧动作按钮下面。
+                    titleAlignment = TopBarTitleAlignment.Start,
                     isContentScrolled = when {
                         showSuggestionPanel -> suggestionsListState.canScrollBackward
                         state.results.isEmpty() -> false

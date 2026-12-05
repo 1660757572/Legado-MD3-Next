@@ -18,6 +18,8 @@ import ui.feice.mochi.basic.rememberMochiToastState
 import ui.feice.mochi.effect.overscroll.MochiOverscrollSpec
 import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import ui.feice.mochi.theme.MochiColorScheme
+import ui.feice.mochi.theme.LocalMochiControlPalette
+import ui.feice.mochi.theme.MochiControlPalette
 import ui.feice.mochi.theme.MochiTextStyles
 import ui.feice.mochi.theme.MochiTheme
 import ui.feice.mochi.theme.defaultTextStyles
@@ -33,12 +35,25 @@ val LocalMochiThemeRevealState = compositionLocalOf<ui.feice.mochi.effect.conten
 internal fun ProvideMochiTheme(
     colorScheme: ColorScheme,
     isDark: Boolean,
+    /** 现代黑白：Mochi 开关轨道默认吃 primary，深色下会和白色拇指糊成一片，需要单独给灰。 */
+    monochrome: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val typography = MaterialTheme.typography
     val settings = LocalAppUiConfiguration.current
     val registry = LocalMochiBackdropRegistry.current ?: remember { MochiBackdropRegistry() }
     val colors = remember(colorScheme, isDark) { colorScheme.toMochiColorScheme(isDark) }
+    val controlPalette = remember(colorScheme, isDark, monochrome) {
+        if (!monochrome) {
+            null
+        } else {
+            MochiControlPalette(
+                thumb = Color.White,
+                // 浅色：纯黑轨道 + 白拇指；深色：纯白轨道会把白拇指吞掉，改用中性灰。
+                switchTrack = if (isDark) Color(0xFF636366) else colorScheme.primary,
+            )
+        }
+    }
     val textStyles = remember(typography) { typography.toMochiTextStyles() }
     // 默认 0.65 的阻力在分类栏/分页器上拉出的越界太远，松手后的回弹也很抢眼；
     // 调到 0.30 后手指只能带出很小一段位移，滚动到头的感觉更接近 Mochi 官方。
@@ -64,14 +79,51 @@ internal fun ProvideMochiTheme(
             themeAccent = true,
         ),
         content = {
-            CompositionLocalProvider(LocalMochiBackdropRegistry provides registry) {
+            CompositionLocalProvider(
+                LocalMochiBackdropRegistry provides registry,
+                LocalMochiControlPalette provides controlPalette,
+            ) {
                 ProvideMochiOverscroll(spec = overscrollSpec) {
-                    content()
-                    MochiToastHost(toastState)
+                    // MochiTheme 只管自己的文字样式，不写 Material 的 LocalContentColor；
+                    // 不在这里补一层，AppText 取默认色会落到 material3 的默认黑，深色下变成黑字。
+                    ProvideAppContentColor(colorScheme.onBackground) {
+                        content()
+                        MochiToastHost(toastState)
+                    }
                 }
             }
         },
     )
+}
+
+/**
+ * 给非 Mochi 引擎兜底的 Mochi 风格 Toast 宿主。
+ *
+ * 用户要求「所有 toast 都走 Mochi 样式，即使当前不是 Mochi 主题」，而 MochiToastHost
+ * 原本只挂在 [ProvideMochiTheme] 里，Material/Coui/Miuix 引擎下 toastOnUi 会退回系统 Toast。
+ * 这里只铺一层 Mochi 主题局部 + Host，配色仍取当前 Material ColorScheme，保证明暗一致。
+ */
+@Composable
+internal fun MochiToastLayer(colorScheme: ColorScheme, isDark: Boolean) {
+    val toastState = rememberMochiToastState()
+    val colors = remember(colorScheme, isDark) { colorScheme.toMochiColorScheme(isDark) }
+    val typography = MaterialTheme.typography
+    val textStyles = remember(typography) { typography.toMochiTextStyles() }
+    val materials = remember(isDark) {
+        iosMaterials(isDark = isDark, glass = false, blur = false, themeAccent = true)
+    }
+    DisposableEffect(toastState) {
+        MochiToastBridge.attach(toastState)
+        onDispose { MochiToastBridge.detach(toastState) }
+    }
+    MochiTheme(
+        colors = colors,
+        textStyles = textStyles,
+        systemBarAppearance = false,
+        materials = materials,
+    ) {
+        MochiToastHost(toastState)
+    }
 }
 
 internal fun ColorScheme.toMochiColorScheme(isDark: Boolean): MochiColorScheme = MochiColorScheme(

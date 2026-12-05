@@ -16,6 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
@@ -44,6 +50,7 @@ import io.legado.app.help.source.SourceVerificationHelp
 import io.legado.app.model.Download
 import io.legado.app.ui.association.OnLineImportActivity
 import io.legado.app.ui.rss.read.VisibleWebViewCompose
+import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.modalBottomSheet.OptionCard
 import io.legado.app.ui.widget.components.modalBottomSheet.OptionSheet
@@ -70,11 +77,9 @@ fun WebViewRouteScreen(
     var progress by remember { mutableIntStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var cloudflareChallenge by remember { mutableStateOf(false) }
-    var pageTitle by remember { mutableStateOf<String?>(null) }
     var imageUrlToSave by remember { mutableStateOf<String?>(null) }
     var pendingDownload by remember { mutableStateOf<Pair<String, String>?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val loadingText = stringResource(R.string.loading)
     val refreshDescription = stringResource(R.string.refresh)
     val openInBrowserDescription = stringResource(R.string.open_in_browser)
     val copyUrlDescription = stringResource(R.string.copy_url)
@@ -82,6 +87,8 @@ fun WebViewRouteScreen(
     val selectOperationTitle = stringResource(R.string.select_operation)
     val saveActionText = stringResource(R.string.action_save)
     val downloadActionText = stringResource(R.string.action_download)
+    // drawBehind 不是 @Composable 上下文，颜色先在这里取好。
+    val topBarFadeColor = LegadoTheme.colorScheme.background
 
     LaunchedEffect(intent) {
         viewModel.initData(intent) { ready = true }
@@ -100,11 +107,8 @@ fun WebViewRouteScreen(
     }
 
     fun handleBack() {
-        if (viewModel.sourceVerificationEnable) {
-            finishWithVerification()
-        } else {
-            finishScreen()
-        }
+        // 返回键只退出页面：校验结果的抓取走右上角 ✓，否则在离线 / 网络慢时点返回会像「没反应」。
+        finishScreen()
     }
 
     BackHandler {
@@ -122,12 +126,31 @@ fun WebViewRouteScreen(
         disableContentSampling = true,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            GlassSmallTopAppBar(
-                title = pageTitle ?: viewModel.sourceName.ifBlank {
-                    intent.getStringExtra("title") ?: loadingText
+            // WebView 不能作为模糊采样源（见 disableContentSampling），顶栏用「页面底色渐隐」
+            // 模拟 Mochi 的渐进模糊过渡：栏体保持液态玻璃底色，下方 22dp 内平滑融进网页。
+            Box(
+                modifier = Modifier.drawBehind {
+                    val fadeHeight = 22.dp.toPx()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                topBarFadeColor.copy(alpha = 0.92f),
+                                topBarFadeColor.copy(alpha = 0.55f),
+                                Color.Transparent,
+                            ),
+                            startY = size.height,
+                            endY = size.height + fadeHeight,
+                        ),
+                        topLeft = Offset(0f, size.height),
+                        size = Size(size.width, fadeHeight),
+                    )
                 },
-                navigationIcon = { TopBarNavigationButton(onClick = ::handleBack) },
-                actions = {
+            ) {
+                GlassSmallTopAppBar(
+                    // 标题文字会和右侧五个按钮抢位置，也挤压返回键的点击区域；这里只留按钮。
+                    title = "",
+                    navigationIcon = { TopBarNavigationButton(onClick = ::handleBack) },
+                    actions = {
                     TopBarActionButton(
                         onClick = { webView?.reload() },
                         imageVector = Icons.Default.Refresh,
@@ -160,7 +183,8 @@ fun WebViewRouteScreen(
                         contentDescription = confirmDescription,
                     )
                 },
-            )
+                )
+            }
         },
     ) { paddingValues ->
         Box(Modifier
@@ -240,8 +264,6 @@ fun WebViewRouteScreen(
                                 }
 
                                 override fun onPageFinished(view: WebView, url: String) {
-                                    pageTitle = view.title
-                                        ?.takeIf { it.isNotBlank() && it != url && it != view.url }
                                     AndroidCookieManager.getInstance().getCookie(url)
                                         ?.let { CookieStore.setCookie(url, it) }
                                     if (viewModel.sourceVerificationEnable) view.evaluateJavascript(

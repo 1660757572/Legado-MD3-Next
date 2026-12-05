@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.domain.model.settings.BookshelfHeaderStyle
 import io.legado.app.domain.model.settings.BookshelfSettings
 import io.legado.app.ui.config.themeConfig.LabelColorManageSheet
 import io.legado.app.ui.config.themeConfig.TagColorPair
@@ -46,6 +47,9 @@ import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingIte
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactSliderSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactSwitchSettingItem
+
+/** 书架布局 sheet 里所有设置卡片的圆角：比其他设置页的 8dp 略大，卡片边界更柔。 */
+private val BookshelfSheetCardCorner: androidx.compose.ui.unit.Dp = 12.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +86,7 @@ fun BookshelfConfigSheet(
             PillHeaderDivider(title = stringResource(R.string.group))
 
             CompactDropdownSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.group_style),
                 selectedValue = settings.bookGroupStyle.toString(),
                 displayEntries = stringArrayResource(R.array.group_style),
@@ -92,6 +97,7 @@ fun BookshelfConfigSheet(
             )
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.hide_empty_groups),
                 checked = settings.hideEmptyGroups,
                 color = LegadoTheme.colorScheme.surface,
@@ -103,6 +109,7 @@ fun BookshelfConfigSheet(
             PillHeaderDivider(title = stringResource(R.string.sort))
 
             CompactDropdownSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.sort),
                 selectedValue = settings.bookshelfSort.toString(),
                 displayEntries = stringArrayResource(R.array.bookshelf_px_array),
@@ -114,6 +121,7 @@ fun BookshelfConfigSheet(
 
             // Sort Order
             CompactDropdownSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.sort_order),
                 selectedValue = settings.bookshelfSortOrder.toString(),
                 displayEntries = arrayOf(
@@ -126,7 +134,101 @@ fun BookshelfConfigSheet(
                 }
             )
 
+            // 快速滚动条紧跟在排序方向后面：字母索引开启时它会自动隐藏，两者手势冲突。
+            CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
+                title = stringResource(R.string.show_bookshelf_fast_scroller),
+                description = stringResource(R.string.show_bookshelf_fast_scroller_summary),
+                checked = settings.showBookshelfFastScroller,
+                color = LegadoTheme.colorScheme.surface,
+                onCheckedChange = { value ->
+                    onUpdate { it.copy(showBookshelfFastScroller = value) }
+                }
+            )
+
+            // 字母索引：仅按书名(2)/按作者(5)排序时可用
+            AnimatedVisibility(visible = settings.bookshelfSort == 2 || settings.bookshelfSort == 5) {
+                CompactSwitchSettingItem(
+                    cornerRadius = BookshelfSheetCardCorner,
+                    title = stringResource(R.string.bookshelf_alphabet_index),
+                    description = stringResource(R.string.bookshelf_alphabet_index_summary),
+                    checked = settings.bookshelfAlphabetIndex,
+                    color = LegadoTheme.colorScheme.surface,
+                    onCheckedChange = { value ->
+                        onUpdate { it.copy(bookshelfAlphabetIndex = value) }
+                    }
+                )
+            }
+
             PillHeaderDivider(title = stringResource(R.string.bookshelf_section_layout))
+
+            CompactDropdownSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
+                title = stringResource(R.string.bookshelf_header_style),
+                selectedValue = settings.bookshelfHeaderStyle.storageValue,
+                displayEntries = arrayOf(
+                    stringResource(R.string.bookshelf_header_hidden),
+                    stringResource(R.string.dimensional_bookshelf),
+                    stringResource(R.string.bookshelf_header_diagonal),
+                ),
+                entryValues = BookshelfHeaderStyle.entries
+                    .map { it.storageValue }
+                    .toTypedArray(),
+                onValueChange = { value ->
+                    BookshelfHeaderStyle.fromStorage(value)?.let { style ->
+                        onUpdate { it.copy(bookshelfHeaderStyle = style) }
+                    }
+                }
+            )
+
+            AnimatedVisibility(visible = settings.bookshelfDimensionalShelf) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactDropdownSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
+                        title = stringResource(R.string.dimensional_bookshelf_open_mode),
+                        description = stringResource(R.string.dimensional_bookshelf_open_mode_summary),
+                        selectedValue = settings.bookshelfDimensionalShelfOpenDetail.toString(),
+                        displayEntries = arrayOf(
+                            stringResource(R.string.dimensional_bookshelf_open_direct),
+                            stringResource(R.string.dimensional_bookshelf_open_detail),
+                        ),
+                        entryValues = arrayOf("false", "true"),
+                        onValueChange = { value ->
+                            onUpdate { it.copy(bookshelfDimensionalShelfOpenDetail = value.toBoolean()) }
+                        }
+                    )
+                    CompactSwitchSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
+                        title = stringResource(R.string.dimensional_bookshelf_immersive),
+                        description = stringResource(R.string.dimensional_bookshelf_immersive_summary),
+                        checked = settings.bookshelfDimensionalShelfImmersive,
+                        color = LegadoTheme.colorScheme.surface,
+                        onCheckedChange = { value ->
+                            onUpdate { it.copy(bookshelfDimensionalShelfImmersive = value) }
+                        }
+                    )
+                    CompactSwitchSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
+                        title = stringResource(R.string.dimensional_bookshelf_haptic),
+                        description = stringResource(R.string.dimensional_bookshelf_haptic_summary),
+                        checked = settings.bookshelfDimensionalShelfHaptic,
+                        color = LegadoTheme.colorScheme.surface,
+                        onCheckedChange = { value ->
+                            onUpdate { it.copy(bookshelfDimensionalShelfHaptic = value) }
+                        }
+                    )
+                    CompactSwitchSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
+                        title = stringResource(R.string.dimensional_bookshelf_serif_title),
+                        description = stringResource(R.string.dimensional_bookshelf_serif_title_summary),
+                        checked = settings.bookshelfDimensionalShelfSerifTitle,
+                        color = LegadoTheme.colorScheme.surface,
+                        onCheckedChange = { value ->
+                            onUpdate { it.copy(bookshelfDimensionalShelfSerifTitle = value) }
+                        }
+                    )
+                }
+            }
 
             // Layout Mode (non-folder)
             val layoutMode =
@@ -141,6 +243,7 @@ fun BookshelfConfigSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 
                     CompactDropdownSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.folder_layout_mode),
                         description = stringResource(if (isLandscape) R.string.screen_landscape else R.string.screen_portrait),
                         selectedValue = folderLayoutMode.toString(),
@@ -165,6 +268,7 @@ fun BookshelfConfigSheet(
                             if (isLandscape) settings.bookshelfFolderLayoutGridLandscape
                             else settings.bookshelfFolderLayoutGridPortrait
                         CompactSliderSettingItem(
+                            cornerRadius = BookshelfSheetCardCorner,
                             title = stringResource(R.string.number_rows_columns),
                             value = folderGridCount.toFloat(),
                             valueRange = 1f..15f,
@@ -187,6 +291,7 @@ fun BookshelfConfigSheet(
                             else settings.bookshelfFolderLayoutListPortrait
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             CompactSliderSettingItem(
+                                cornerRadius = BookshelfSheetCardCorner,
                                 title = stringResource(R.string.number_rows_columns),
                                 value = folderListCount.toFloat(),
                                 valueRange = 1f..5f,
@@ -203,6 +308,7 @@ fun BookshelfConfigSheet(
                             )
 
                             CompactSliderSettingItem(
+                                cornerRadius = BookshelfSheetCardCorner,
                                 title = stringResource(R.string.list_cover_width),
                                 value = settings.bookshelfListCoverWidth.toFloat(),
                                 valueRange = 40f..120f,
@@ -221,6 +327,7 @@ fun BookshelfConfigSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CompactDropdownSettingItem(
+                                cornerRadius = BookshelfSheetCardCorner,
                                 title = stringResource(R.string.folder_list_style),
                                 selectedValue = settings.bookshelfGroupListStyle.toString(),
                                 displayEntries = arrayOf(stringResource(R.string.group), stringResource(R.string.compact_list), stringResource(R.string.horizontal_cover_count)),
@@ -231,6 +338,7 @@ fun BookshelfConfigSheet(
                             )
                             AnimatedVisibility(visible = settings.bookshelfGroupListStyle == 2) {
                                 CompactSliderSettingItem(
+                                    cornerRadius = BookshelfSheetCardCorner,
                                     title = stringResource(R.string.horizontal_cover_count),
                                     value = settings.bookshelfGroupCoverCount.toFloat(),
                                     valueRange = 1f..10f,
@@ -250,6 +358,7 @@ fun BookshelfConfigSheet(
             // 封面圆角已统一到「外观设置 → 封面圆角」，这里不再重复提供入口。
 
             CompactDropdownSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.layout_mode),
                 description = stringResource(if (isLandscape) R.string.screen_landscape else R.string.screen_portrait),
                 selectedValue = layoutMode.toString(),
@@ -276,6 +385,7 @@ fun BookshelfConfigSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     CompactDropdownSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.grid_style),
                         selectedValue = settings.bookshelfGridLayout.toString(),
                         displayEntries = stringArrayResource(R.array.bookshelf_grid_layout),
@@ -288,6 +398,7 @@ fun BookshelfConfigSheet(
                     // 沉浸网格只在紧凑/仅封面下有意义：标准样式封面下方还有书名，贴边会被裁掉。
                     AnimatedVisibility(visible = settings.bookshelfGridLayout != 0) {
                         CompactSwitchSettingItem(
+                            cornerRadius = BookshelfSheetCardCorner,
                             title = stringResource(R.string.bookshelf_grid_immersive),
                             description = stringResource(R.string.bookshelf_grid_immersive_summary),
                             checked = settings.bookshelfGridImmersive,
@@ -301,6 +412,7 @@ fun BookshelfConfigSheet(
                     val gridCount =
                         if (isLandscape) settings.bookshelfLayoutGridLandscape else settings.bookshelfLayoutGridPortrait
                     CompactSwitchSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.bookshelf_grid_fixed_columns),
                         description = stringResource(R.string.bookshelf_grid_fixed_columns_summary),
                         checked = settings.bookshelfGridFixedColumns,
@@ -320,6 +432,7 @@ fun BookshelfConfigSheet(
 
                     AnimatedVisibility(visible = settings.bookshelfGridFixedColumns) {
                         CompactSliderSettingItem(
+                            cornerRadius = BookshelfSheetCardCorner,
                             title = stringResource(R.string.number_rows_columns),
                             value = gridCount.toFloat(),
                             valueRange = 1f..15f,
@@ -337,6 +450,7 @@ fun BookshelfConfigSheet(
                     }
 
                     CompactSwitchSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.bookshelf_grid_fixed_cover_width),
                         description = stringResource(R.string.bookshelf_grid_fixed_cover_width_summary),
                         checked = settings.bookshelfGridFixedCoverWidth,
@@ -355,6 +469,7 @@ fun BookshelfConfigSheet(
 
                     AnimatedVisibility(visible = settings.bookshelfGridFixedCoverWidth) {
                         CompactSliderSettingItem(
+                            cornerRadius = BookshelfSheetCardCorner,
                             title = stringResource(R.string.grid_cover_width),
                             value = settings.bookshelfGridCoverWidth.toFloat(),
                             valueRange = 40f..170f,
@@ -373,6 +488,7 @@ fun BookshelfConfigSheet(
                             stringResource(R.string.position_bottom_start),
                         )
                         CompactDropdownSettingItem(
+                            cornerRadius = BookshelfSheetCardCorner,
                             title = stringResource(R.string.bookshelf_badge_position),
                             selectedValue = settings.bookshelfBadgePosition.toString(),
                             displayEntries = positionLabels,
@@ -385,6 +501,7 @@ fun BookshelfConfigSheet(
                             }
                         )
                         CompactDropdownSettingItem(
+                            cornerRadius = BookshelfSheetCardCorner,
                             title = stringResource(R.string.bookshelf_type_badge_position),
                             selectedValue = settings.bookshelfTypeBadgePosition.toString(),
                             displayEntries = positionLabels,
@@ -399,6 +516,7 @@ fun BookshelfConfigSheet(
                     }
 
                     CompactSwitchSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.compact_title_font),
                         checked = settings.bookshelfTitleSmallFont,
                         color = LegadoTheme.colorScheme.surface,
@@ -408,6 +526,7 @@ fun BookshelfConfigSheet(
                     )
 
                     CompactSwitchSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.center_aligned_title),
                         checked = settings.bookshelfTitleCenter,
                         color = LegadoTheme.colorScheme.surface,
@@ -425,6 +544,7 @@ fun BookshelfConfigSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     CompactSwitchSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.show_divider_line),
                         checked = settings.bookshelfShowDivider,
                         color = LegadoTheme.colorScheme.surface,
@@ -434,6 +554,7 @@ fun BookshelfConfigSheet(
                     )
 
                     CompactClickableSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.day_card_bg_color),
                         color = LegadoTheme.colorScheme.surface,
                         onClick = { showColorPicker = true },
@@ -455,6 +576,7 @@ fun BookshelfConfigSheet(
                     )
 
                     CompactClickableSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.night_card_bg_color),
                         color = LegadoTheme.colorScheme.surface,
                         onClick = { showColorPickerDark = true },
@@ -476,6 +598,7 @@ fun BookshelfConfigSheet(
                     )
 
                     CompactSwitchSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.compact_details),
                         checked = settings.bookshelfLayoutCompact,
                         color = LegadoTheme.colorScheme.surface,
@@ -487,6 +610,7 @@ fun BookshelfConfigSheet(
                     val listColCount =
                         if (isLandscape) settings.bookshelfLayoutListLandscape else settings.bookshelfLayoutListPortrait
                     CompactSliderSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.list_cover_width),
                         value = settings.bookshelfListCoverWidth.toFloat(),
                         valueRange = 40f..120f,
@@ -497,6 +621,7 @@ fun BookshelfConfigSheet(
                     )
 
                     CompactSliderSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.number_rows_columns),
                         value = listColCount.toFloat(),
                         valueRange = 1f..5f,
@@ -513,6 +638,7 @@ fun BookshelfConfigSheet(
                     )
 
                     CompactSwitchSettingItem(
+                        cornerRadius = BookshelfSheetCardCorner,
                         title = stringResource(R.string.show_more_info),
                         checked = settings.showBookIntro,
                         color = LegadoTheme.colorScheme.surface,
@@ -526,6 +652,7 @@ fun BookshelfConfigSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CompactSwitchSettingItem(
+                                cornerRadius = BookshelfSheetCardCorner,
                                 title = stringResource(R.string.center_cover_vertically),
                                 description = stringResource(R.string.center_cover_vertically_description),
                                 checked = settings.bookshelfListCoverCenter,
@@ -535,6 +662,7 @@ fun BookshelfConfigSheet(
                                 }
                             )
                             CompactSwitchSettingItem(
+                                cornerRadius = BookshelfSheetCardCorner,
                                 title = stringResource(R.string.show_latest_chapter),
                                 checked = settings.bookshelfShowLatestChapter,
                                 color = LegadoTheme.colorScheme.surface,
@@ -544,6 +672,7 @@ fun BookshelfConfigSheet(
                             )
 
                             CompactSwitchSettingItem(
+                                cornerRadius = BookshelfSheetCardCorner,
                                 title = stringResource(R.string.show_synopsis),
                                 checked = settings.bookshelfShowIntro,
                                 color = LegadoTheme.colorScheme.surface,
@@ -553,6 +682,7 @@ fun BookshelfConfigSheet(
                             )
                             AnimatedVisibility(visible = settings.bookshelfShowIntro && layoutMode == 0) {
                                 CompactSwitchSettingItem(
+                                    cornerRadius = BookshelfSheetCardCorner,
                                     title = stringResource(R.string.show_synopsis_below_content),
                                     checked = settings.bookshelfListIntroBelowContent,
                                     color = LegadoTheme.colorScheme.surface,
@@ -565,6 +695,7 @@ fun BookshelfConfigSheet(
                                 visible = settings.bookshelfShowIntro
                             ) {
                                 CompactSliderSettingItem(
+                                    cornerRadius = BookshelfSheetCardCorner,
                                     title = stringResource(R.string.synopsis_lines),
                                     description = if (settings.bookshelfIntroMaxLines == 0) stringResource(R.string.show_all_synopsis) else stringResource(R.string.show_lines_synopsis, settings.bookshelfIntroMaxLines),
                                     value = settings.bookshelfIntroMaxLines.toFloat(),
@@ -576,6 +707,7 @@ fun BookshelfConfigSheet(
                                 )
                             }
                             CompactSwitchSettingItem(
+                                cornerRadius = BookshelfSheetCardCorner,
                                 title = stringResource(R.string.show_tags),
                                 checked = settings.bookshelfShowTag,
                                 color = LegadoTheme.colorScheme.surface,
@@ -598,6 +730,7 @@ fun BookshelfConfigSheet(
                                             .takeIf { settings.bookshelfShowWordCount },
                                     )
                                     CompactClickableSettingItem(
+                                        cornerRadius = BookshelfSheetCardCorner,
                                         title = stringResource(R.string.bookshelf_tag_content),
                                         description = selectedTagSources.joinToString(" · ")
                                             .ifEmpty { stringResource(R.string.bookshelf_tag_none) },
@@ -605,6 +738,7 @@ fun BookshelfConfigSheet(
                                         onClick = { showTagContentDialog = true },
                                     )
                                     CompactSwitchSettingItem(
+                                        cornerRadius = BookshelfSheetCardCorner,
                                         title = stringResource(R.string.custom_tag_colors),
                                         checked = enableCustomTagColors,
                                         color = LegadoTheme.colorScheme.surface,
@@ -612,6 +746,7 @@ fun BookshelfConfigSheet(
                                     )
                                     AnimatedVisibility(visible = enableCustomTagColors) {
                                         CompactClickableSettingItem(
+                                            cornerRadius = BookshelfSheetCardCorner,
                                             title = stringResource(R.string.manage_tag_colors),
                                             color = LegadoTheme.colorScheme.surface,
                                             onClick = { showLabelColorManage = true }
@@ -627,6 +762,7 @@ fun BookshelfConfigSheet(
 
 
             CompactSliderSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.max_title_lines),
                 value = settings.bookshelfTitleMaxLines.toFloat(),
                 valueRange = 1f..5f,
@@ -637,6 +773,7 @@ fun BookshelfConfigSheet(
             )
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.cover_shadow),
                 checked = settings.bookshelfCoverShadow,
                 color = LegadoTheme.colorScheme.surface,
@@ -646,6 +783,7 @@ fun BookshelfConfigSheet(
             )
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.book_spine_effect),
                 checked = settings.bookshelfSpineEffect,
                 color = LegadoTheme.colorScheme.surface,
@@ -657,6 +795,7 @@ fun BookshelfConfigSheet(
             // 投影强度：开关打开时才显示，数值越大投影越深、扩散越广。
             if (settings.bookshelfCoverShadow) {
                 CompactSliderSettingItem(
+                    cornerRadius = BookshelfSheetCardCorner,
                     title = stringResource(
                         R.string.cover_shadow_strength,
                         settings.bookshelfCoverShadowStrength,
@@ -673,6 +812,7 @@ fun BookshelfConfigSheet(
             PillHeaderDivider(title = stringResource(R.string.bookshelf_section_badge))
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.show_unread),
                 checked = settings.showUnread,
                 color = LegadoTheme.colorScheme.surface,
@@ -682,6 +822,7 @@ fun BookshelfConfigSheet(
             )
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.show_unread_new),
                 checked = settings.showUnreadNew,
                 color = LegadoTheme.colorScheme.surface,
@@ -691,6 +832,17 @@ fun BookshelfConfigSheet(
             )
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
+                title = stringResource(R.string.show_drop_badge),
+                checked = settings.showDropBadge,
+                color = LegadoTheme.colorScheme.surface,
+                onCheckedChange = { value ->
+                    onUpdate { it.copy(showDropBadge = value) }
+                }
+            )
+
+            CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.show_wait_up_count),
                 checked = settings.showWaitUpCount,
                 color = LegadoTheme.colorScheme.surface,
@@ -700,6 +852,7 @@ fun BookshelfConfigSheet(
             )
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.show_book_count),
                 checked = settings.showBookCount,
                 color = LegadoTheme.colorScheme.surface,
@@ -709,6 +862,7 @@ fun BookshelfConfigSheet(
             )
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.show_last_update_time),
                 checked = settings.showLastUpdateTime,
                 color = LegadoTheme.colorScheme.surface,
@@ -718,6 +872,7 @@ fun BookshelfConfigSheet(
             )
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.show_tip),
                 checked = settings.showTip,
                 color = LegadoTheme.colorScheme.surface,
@@ -729,6 +884,7 @@ fun BookshelfConfigSheet(
             PillHeaderDivider(title = stringResource(R.string.other))
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.search_filter_first),
                 description = stringResource(R.string.bookshelf_search_button_hint),
                 checked = settings.bookshelfSearchActionDirectToSearch,
@@ -739,6 +895,7 @@ fun BookshelfConfigSheet(
             )
 
             CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.bookshelf_search_show_keyboard),
                 description = stringResource(R.string.bookshelf_search_show_keyboard_summary),
                 checked = settings.bookshelfSearchShowKeyboard,
@@ -749,15 +906,7 @@ fun BookshelfConfigSheet(
             )
 
             CompactSwitchSettingItem(
-                title = stringResource(R.string.show_bookshelf_fast_scroller),
-                checked = settings.showBookshelfFastScroller,
-                color = LegadoTheme.colorScheme.surface,
-                onCheckedChange = { value ->
-                    onUpdate { it.copy(showBookshelfFastScroller = value) }
-                }
-            )
-
-            CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.show_bookshelf_tab_menu),
                 checked = settings.shouldShowExpandButton,
                 color = LegadoTheme.colorScheme.surface,
@@ -767,6 +916,7 @@ fun BookshelfConfigSheet(
             )
 
             CompactSliderSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.bookshelf_update_limit),
                 description = if (settings.bookshelfRefreshingLimit <= 0) stringResource(R.string.refresh_limit_unlimited) else stringResource(R.string.refresh_limit_books, settings.bookshelfRefreshingLimit),
                 value = settings.bookshelfRefreshingLimit.toFloat(),

@@ -26,12 +26,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -58,9 +62,33 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val UnderPageTravel = 0.25f
-private const val SidePushResponseSeconds = 0.46f
-private const val ScaleDurationMillis = 320
+private const val SidePushResponseSeconds = 0.36f
+private const val ScaleDurationMillis = 260
 private const val ScaleFadeMillis = 100
+
+/**
+ * 预测性返回的 seek 时长。
+ *
+ * NavDisplay 把手势进度按「动画总时长」做 seek，进度映射本身是线性的，
+ * 但松手后的收尾也复用这条 spec——所以时长越短，返回动画启动越快、收得越干脆。
+ * 之前 300/320ms 在 Pad 上手感偏慢，压到 170ms。
+ */
+private const val PredictiveSeekMillis = 170
+
+/**
+ * 场景在返回栈里的深度（1 起）。
+ *
+ * 连续快速 pop、或弹窗层与主场景交替时，nav3 交给 transitionSpec 的 initial/target 角色
+ * 有时和真实的前进/返回相反；用返回栈深度判断谁更深，方向就不会跟着角色翻转。
+ */
+internal fun sceneDepth(
+    scene: Scene<NavKey>,
+    backStack: List<NavKey>,
+): Int {
+    val key = scene.entries.lastOrNull()?.contentKey ?: return 0
+    val index = backStack.indexOfFirst { it == key }
+    return if (index >= 0) index + 1 else 0
+}
 
 internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
     style: NavigationAnimationStyle,
@@ -70,18 +98,21 @@ internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
 ): ContentTransform? {
     if (initialState !is NavigationPageScene || targetState !is NavigationPageScene) return null
     val direction = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
+    // 返回方向永远固定按书写方向（LTR 向右退场），不跟起手边缘走：
+    // 右边缘起手会先看到系统预览向左，松手后再统一往右收，这是预期行为，不做镜像。
+    val backDirection = direction
     return when (style) {
         NavigationAnimationStyle.Default -> null
-        NavigationAnimationStyle.Miuix -> sidePushTransform(forward, direction, swipeEdge != null)
+        NavigationAnimationStyle.Miuix -> sidePushTransform(forward, if (forward) direction else backDirection, swipeEdge != null)
         NavigationAnimationStyle.Scale -> if (forward) sidePushTransform(true, direction, false)
-            else scaleTransform(direction, swipeEdge)
+            else scaleTransform(backDirection, swipeEdge)
         NavigationAnimationStyle.Mochi -> if (forward) {
             sidePushTransform(true, direction, swipeEdge != null)
         } else {
-            mochiBackTransform(direction, swipeEdge)
+            mochiBackTransform(backDirection, swipeEdge)
         }
 
-        NavigationAnimationStyle.System -> systemBackTransform(forward, direction, swipeEdge)
+        NavigationAnimationStyle.System -> systemBackTransform(forward, if (forward) direction else backDirection, swipeEdge)
     }
 }
 
@@ -98,25 +129,31 @@ private fun systemBackTransform(
     swipeEdge: Int?,
 ): ContentTransform {
     val motion = if (swipeEdge != null) {
-        tween<IntOffset>(durationMillis = 300, easing = LinearEasing)
+        tween<IntOffset>(durationMillis = PredictiveSeekMillis, easing = LinearEasing)
     } else {
-        tween(durationMillis = 260, easing = FastOutSlowInEasing)
+        tween(durationMillis = ScaleDurationMillis, easing = FastOutSlowInEasing)
     }
     return if (forward) {
         slideInHorizontally(motion) { width -> direction * width / 3 } togetherWith
             slideOutHorizontally(motion) { width -> -direction * width / 3 }
     } else {
+        // 跟手阶段淡入淡出也要线性，否则透明度会抢跑，和位移对不上。
+        val fadeMotion = if (swipeEdge != null) {
+            tween<Float>(durationMillis = PredictiveSeekMillis, easing = LinearEasing)
+        } else {
+            tween<Float>(ScaleDurationMillis, easing = FastOutSlowInEasing)
+        }
         (slideInHorizontally(motion) { width -> -direction * width / 3 } +
-            fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
+            fadeIn(fadeMotion)) togetherWith
             (slideOutHorizontally(motion) { width -> direction * width / 4 } +
-                fadeOut(tween(220, easing = FastOutSlowInEasing)))
+                fadeOut(fadeMotion))
     }
 }
 
 private fun sidePushTransform(forward: Boolean, direction: Int, predictive: Boolean): ContentTransform {
     // NavDisplay seeks the transition by gesture progress. Linear motion keeps that mapping direct.
     val motion = if (predictive) {
-        tween<IntOffset>(durationMillis = 300, easing = LinearEasing)
+        tween<IntOffset>(durationMillis = PredictiveSeekMillis, easing = LinearEasing)
     } else {
         spring(
             dampingRatio = 1f,
@@ -144,8 +181,10 @@ private val QuickExitEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
  * 松手后（swipeEdge == null）用 Mochi 的弹簧手感收尾。
  */
 private fun mochiBackTransform(direction: Int, swipeEdge: Int?): ContentTransform {
+    // 手势拖动期间所有通道都必须线性：NavDisplay 直接把手指进度喂给动画，
+    // 一旦把手势曲线（GestureEasing）叠进去，页面就会跑在手指前面，看起来「不跟手」。
     val enterMotion = if (swipeEdge != null) {
-        tween<IntOffset>(durationMillis = 300, easing = LinearEasing)
+        tween<IntOffset>(durationMillis = PredictiveSeekMillis, easing = LinearEasing)
     } else {
         spring(
             dampingRatio = 1f,
@@ -154,22 +193,33 @@ private fun mochiBackTransform(direction: Int, swipeEdge: Int?): ContentTransfor
         )
     }
     val enter = slideInHorizontally(enterMotion) { width -> (-direction * width * UnderPageTravel).roundToInt() }
+    // 跟手阶段缩放/淡出也用短时长，否则缩放通道会拖在位移后面，看起来是「慢半拍」。
+    val exitMillis = if (swipeEdge != null) PredictiveSeekMillis else ScaleDurationMillis
     val exit = scaleOut(
-        tween(ScaleDurationMillis, easing = if (swipeEdge != null) GestureEasing else QuickExitEasing),
+        tween(
+            exitMillis,
+            easing = if (swipeEdge != null) LinearEasing else QuickExitEasing,
+        ),
         targetScale = 0.9f,
         transformOrigin = TransformOrigin.Center,
-    ) + fadeOut(tween(ScaleDurationMillis))
+    ) + fadeOut(
+        tween(
+            exitMillis,
+            easing = if (swipeEdge != null) LinearEasing else FastOutSlowInEasing,
+        )
+    )
     return enter togetherWith exit
 }
 
 private fun scaleTransform(direction: Int, swipeEdge: Int?): ContentTransform {
     val pivot = TransformOrigin(if (swipeEdge == NavigationEvent.EDGE_LEFT) 0.8f else 0.2f, 0.5f)
     val exit = if (swipeEdge != null) {
-        scaleOut(tween(ScaleDurationMillis, easing = GestureEasing), targetScale = 0.85f, transformOrigin = pivot) +
+        // 同上：跟手阶段线性，松手后（swipeEdge == null）才走手势曲线收尾。
+        scaleOut(tween(PredictiveSeekMillis, easing = LinearEasing), targetScale = 0.85f, transformOrigin = pivot) +
             fadeOut(tween(
                 durationMillis = ScaleFadeMillis,
-                delayMillis = ScaleDurationMillis - ScaleFadeMillis,
-                easing = FastOutSlowInEasing,
+                delayMillis = PredictiveSeekMillis - ScaleFadeMillis,
+                easing = LinearEasing,
             ))
     } else {
         scaleOut(tween(ScaleDurationMillis, easing = QuickExitEasing), targetScale = 0.85f, transformOrigin = pivot) +
@@ -266,12 +316,31 @@ private fun Modifier.sidePushSurface(displayLeft: FloatState): Modifier {
             onDrawWithContent {
                 val x = (position.floatValue - displayLeft.floatValue) * direction
                 if (x > 0f && size.width > 0f) {
-                    drawRect(
-                        brush = shadow,
-                        topLeft = Offset(if (rtl) size.width else -shadowWidth, 0f),
-                        size = Size(shadowWidth, size.height),
-                        alpha = 0.14f * (1f - x / size.width).coerceIn(0f, 1f),
-                    )
+                    // 阴影带必须跟着页面的圆角走。原来直接画一个满高的矩形渐变，
+                    // 页面收圆角后阴影仍停在方角上——退场卡片左上/左下就会露出一对直角阴影。
+                    val progress = (x / 14.dp.toPx()).coerceIn(0f, 1f)
+                    val eased = progress * progress * (3f - 2f * progress)
+                    val radiusPx = cornerRadiusDp * eased
+                    val bandLeft = if (rtl) size.width else -shadowWidth
+                    val bandRight = if (rtl) size.width + shadowWidth else 0f
+                    clipPath(
+                        Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    Rect(bandLeft, 0f, bandRight, size.height),
+                                    radiusPx,
+                                    radiusPx,
+                                )
+                            )
+                        }
+                    ) {
+                        drawRect(
+                            brush = shadow,
+                            topLeft = Offset(bandLeft, 0f),
+                            size = Size(shadowWidth, size.height),
+                            alpha = 0.14f * (1f - x / size.width).coerceIn(0f, 1f),
+                        )
+                    }
                 }
                 drawContent()
             }

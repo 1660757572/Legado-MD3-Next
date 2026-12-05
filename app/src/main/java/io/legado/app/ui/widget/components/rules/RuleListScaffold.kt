@@ -35,6 +35,7 @@ import io.legado.app.ui.widget.components.list.ListUiState
 import io.legado.app.ui.widget.components.menu.AppActionGroup
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarScrollBehavior
+import io.legado.app.ui.widget.components.topbar.TopBarTitleAlignment
 import kotlinx.collections.immutable.ImmutableList
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -43,6 +44,8 @@ fun <T> RuleListScaffold(
     title: String,
     state: ListUiState<T>,
     subtitle: String? = null,
+    /** 折叠态标题对齐：默认居中，长标题列表页可设为 Start 贴到返回键右侧。 */
+    titleAlignment: TopBarTitleAlignment = TopBarTitleAlignment.Center,
     onBackClick: () -> Unit,
     onSearchToggle: (Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -94,6 +97,7 @@ fun <T> RuleListScaffold(
     ListScaffold(
         title = title,
         subtitle = subtitle,
+        titleAlignment = titleAlignment,
         state = state,
         onBackClick = onBackClick,
         onSearchToggle = onSearchToggle,

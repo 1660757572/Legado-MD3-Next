@@ -43,9 +43,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalHazeState
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.fadingEdge
@@ -85,6 +89,9 @@ fun AppTabRow(
             onTabSelected = onTabSelected,
             modifier = modifier,
             trailingAction = trailingAction,
+            // chip 的左右内边距必须和调用页自己的内容内边距一致：
+            // 这里再补一份 16dp 的话，第一颗 chip 会比下面的卡片多缩进一段，对不齐。
+            horizontalPadding = horizontalPadding,
         )
         return
     }
@@ -140,6 +147,7 @@ private fun MochiChipTabRow(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier,
     trailingAction: (@Composable () -> Unit)?,
+    horizontalPadding: Dp = 0.dp,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -153,7 +161,7 @@ private fun MochiChipTabRow(
             modifier = Modifier
                 .weight(1f)
                 .fadingEdge(listState, gradientWidth = 20.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(chipSpacing),
             // 分类栏不需要 Mochi 的越界拉伸回弹，滑到头直接停住。
             overscrollEffect = null,
@@ -192,8 +200,9 @@ private fun MochiCategoryChip(
             cs.primary
         } else {
             // 浅色用 High 才是可见的浅灰；Low 接近白色，放在封面上仍然发虚。
-            // 75% 不透明度：保留实色轮廓，又能透出一点背景，避免整块死灰。
-            cs.surfaceContainerHigh.copy(alpha = 0.75f)
+            // 不透明度压到 0.45：底层再叠一层更强的高斯模糊，透出来的封面被彻底虚化，
+            // 既保留磨砂感（跟 COUI 的 chip tab 一个路子），文字对比度也够。
+            cs.surfaceContainerHigh.copy(alpha = 0.45f)
         },
         label = "categoryChipContainer",
     )
@@ -201,11 +210,27 @@ private fun MochiCategoryChip(
         if (selected) cs.onPrimary else cs.onSurface,
         label = "categoryChipContent",
     )
+    // 未选中芯片在封面/列表上做一层轻高斯模糊；关闭全局模糊或没有采样源时退回纯色。
+    val hazeState = LocalHazeState.current
+    val blurEnabled = LocalAppUiConfiguration.current.theme.enableBlur
+    val chipBlur = if (!selected && blurEnabled && hazeState != null) {
+        Modifier.hazeBlur(
+            input = HazeInput.Sources(hazeState),
+            style = HazeBlurStyle {
+                // 半径加大到 50dp：之前 14dp 只够把封面糊成灰块，边缘还看得见书脊。
+                blurRadius(50.dp)
+                backgroundColor(Color.Transparent)
+            },
+        )
+    } else {
+        Modifier
+    }
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .height(34.dp * scale)
             .clip(MochiCapsule)
+            .then(chipBlur)
             .background(container)
             .clickable(
                 interactionSource = interactionSource,

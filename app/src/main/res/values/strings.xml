@@ -1281,6 +1281,30 @@
     <string name="group_style">Group style</string>
     <string name="hide_empty_groups">Hide empty groups</string>
     <string name="bookshelf_section_layout">Layout</string>
+    <string name="dimensional_bookshelf">3D bookshelf</string>
+    <string name="bookshelf_header_style">Top display</string>
+    <string name="bookshelf_header_hidden">Hidden</string>
+    <string name="bookshelf_header_diagonal">Diagonal covers</string>
+    <string name="dimensional_bookshelf_summary">A loopable 3D spine shelf above the book grid. Long-press a volume to preview.</string>
+    <string name="dimensional_bookshelf_open_mode">Tap action</string>
+    <string name="dimensional_bookshelf_open_mode_summary">Applied when tapping a volume in the 3D shelf</string>
+    <string name="dimensional_bookshelf_open_direct">Open book</string>
+    <string name="dimensional_bookshelf_open_detail">Book details</string>
+    <string name="dimensional_bookshelf_immersive">Immersive mode</string>
+    <string name="dimensional_bookshelf_immersive_summary">Show only the 3D bookshelf and hide the grid and category bar below</string>
+    <string name="bookshelf_alphabet_index">Alphabet index</string>
+    <string name="bookshelf_alphabet_index_summary">Show letter shortcuts on the right for quick jumping; hides the fast scroller</string>
+    <string name="dimensional_bookshelf_haptic">Haptic on swipe</string>
+    <string name="dimensional_bookshelf_haptic_summary">A short vibration each time a book passes the center</string>
+    <string name="dimensional_bookshelf_serif_title">Serif book title</string>
+    <string name="dimensional_bookshelf_serif_title_summary">Show the selected book title under the shelf in Source Han Serif</string>
+    <string name="dimensional_bookshelf_previous_book">Previous book</string>
+    <string name="dimensional_bookshelf_next_book">Next book</string>
+    <string name="dimensional_bookshelf_counter">%1$d/%2$d</string>
+    <string name="dimensional_bookshelf_open_book">Open book</string>
+    <string name="dimensional_bookshelf_preview_book">Show book details</string>
+    <string name="dimensional_bookshelf_spine_number">%1$d</string>
+    <string name="dimensional_bookshelf_book_position">Book %1$d of %2$d</string>
     <string name="bookshelf_section_badge">Badges &amp; info</string>
     <string name="export_file_name">Export file name</string>
     <string name="export_file_name_template_hint">{name} - {author}</string>
@@ -1697,6 +1721,7 @@
     <string name="open_book_info_by_click_title">Click on the book title to open details</string>
     <string name="export_wait">Waiting for export</string>
     <string name="show_bookshelf_fast_scroller">Show Quick Scroll Bar</string>
+    <string name="show_bookshelf_fast_scroller_summary">Hidden automatically while the letter index is on; the two share the same edge gesture.</string>
     <string name="export_all_use_book_source">Export book source for all books</string>
     <string name="keep_enable">Retain Enabled Status</string>
     <string name="preview_image_by_click">Click to preview image</string>
@@ -1903,6 +1928,7 @@
     <string name="pager_swipe_enabled">Swipe between pages</string>
     <string name="pager_swipe_enabled_summary">Allow swiping left and right between main pages; when off, use the bottom navigation or taps only</string>
     <string name="home_dashboard_homepage_modules">Homepage modules</string>
+    <string name="home_header_visible">Show page title</string>
     <string name="home_dashboard_long_press_edit">Long-press dashboard editing</string>
     <string name="home_dashboard_edit_mode">Editing dashboard</string>
     <string name="home_dashboard_edit_hint">Drag up or down to reorder, left or right to switch columns</string>
@@ -2080,6 +2106,8 @@
     <string name="mochi_nav_collapse_on_scroll">Collapse Bottom Bar on Scroll</string>
     <string name="mochi_nav_collapse_on_scroll_summary">When content scrolls down, collapse the Mochi floating bar into a small capsule showing only the current icon; it expands when scrolling up or tapping</string>
     <string name="nav_label_mode">Navigation Bar Label Mode</string>
+    <string name="mochi_nav_bar_height">Mochi navigation bar height</string>
+    <string name="mochi_nav_bar_height_summary">The reading accessory strip scales with the bar; its gap to the bar stays unchanged.</string>
     <string name="read">Read</string>
     <string name="privacy">Privacy</string>
     <string name="notification_permission">Notification Permission</string>
@@ -2173,6 +2201,23 @@
     <string name="page_anim_sea_wave">Sea Wave</string>
     <string name="show_bookshelf_tab_menu">Show More Bookshelf Tab</string>
     <string name="show_unread_new">Show New Chapter Flag</string>
+    <string name="accessory_reading_progress">Reading progress %1$d%%</string>
+    <string name="shelf_progress_title">Bookshelf progress</string>
+    <string name="shelf_progress_summary">%1$d of %2$d finished</string>
+    <string name="shelf_progress_finished">Finished</string>
+    <string name="shelf_progress_reading">Reading</string>
+    <string name="shelf_progress_unread">Unread</string>
+    <string name="a11y_shelf_progress">Bookshelf progress: %1$d of %2$d books finished, %3$d percent</string>
+    <string name="home_memory_title">Memory</string>
+    <string name="home_memory_source">From “%1$s” — %2$s</string>
+    <string name="home_memory_open">Open book details</string>
+    <string name="a11y_memory_open_book">Open details of %1$s</string>    <string name="show_drop_badge">Show Dropped Flag</string>
+    <string name="hold_to_delete">Hold to delete</string>
+    <string name="book_dropped_badge">Dropped</string>
+    <string name="book_mark_dropped">Mark as dropped</string>
+    <string name="book_unmark_dropped">Unmark dropped</string>
+    <string name="book_marked_dropped">Marked as dropped</string>
+    <string name="book_unmarked_dropped">Dropped mark removed</string>
     <string name="read_change_all">Source Change Default Applies to Entire Book</string>
     <string name="read_change_all_s">Otherwise, Only Applies to Single Chapter.</string>
     <string name="show_tip">Show Book Type</string>
@@ -2463,6 +2508,7 @@
     <string name="ai_tool_trace">Tools</string>
     <string name="ai_tool_confirmation">Confirm tool action</string>
     <string name="ai_book_results">Related books</string>
+    <string name="ai_open_book">Open“%1$s”</string>
     <string name="ai_scroll_to_bottom">Scroll to bottom</string>
     <string name="ai_thinking_seconds">Thinking %.1fs</string>
     <string name="ai_thinking_show_more">Show %d more steps</string>
@@ -2593,6 +2639,7 @@
     <string name="homepage_layout_columns_landscape_summary">Separate column count for landscape; falls back to portrait when unset</string>
     <string name="homepage_edit_raw_json">Edit Raw JSON (LayoutConfig)</string>
     <string name="home_recent_reading">Currently Reading</string>
+    <string name="home_recent_book_position">Reading %1$d of %2$d</string>
     <string name="home_recent_books">Recent Reading</string>
     <string name="home_carousel_previous">Previous recommendation</string>
     <string name="home_carousel_next">Next recommendation</string>
@@ -2615,7 +2662,14 @@
     <string name="home_today_goal_value">%1$d / %2$d</string>
     <string name="home_minutes">minutes</string>
     <string name="home_set_reading_goal">Set Reading Goal</string>
+    <string name="my_group_manage">Manage</string>
+    <string name="my_group_more">More</string>
+    <string name="my_rss_entry_desc">RSS subscriptions and article sources</string>
     <string name="home_goal_minutes_label">Goal (minutes)</string>
+    <string name="home_reading_goal">Reading Goal</string>
+    <string name="home_today_reading_progress">Today\'s reading progress</string>
+    <string name="home_goal_target">(Goal %1$d min)</string>
+    <string name="home_continue_reading">Continue reading</string>
     <string name="home_webdav_backup">WebDAV Backup</string>
     <string name="home_latest_backup_value">Latest backup: %1$s</string>
     <string name="home_no_webdav_backup">No WebDAV backup found</string>
@@ -2683,6 +2737,11 @@
     <string name="read_menu_blur_alpha">Menu opacity</string>
     <string name="read_menu_blur_color">Menu tint color</string>
     <string name="read_menu_border">Border</string>
+    <string name="read_sheet_blur">Blur reader background</string>
+    <string name="read_sheet_blur_summary">Applies a real gaussian blur to the page behind reader sheets (Android 12+).</string>
+    <string name="read_sheet_blur_radius">Blur radius</string>
+    <string name="home_diagonal_auto_scroll">Auto-scroll diagonal covers</string>
+    <string name="home_diagonal_auto_scroll_summary">The diagonal cover wall drifts downward slowly.</string>
     <string name="read_menu_border_width">Width</string>
     <string name="read_menu_border_color">Color</string>
     <string name="read_menu_bar_blur">Enable Blur</string>
@@ -2727,6 +2786,7 @@
     <string name="read_menu_bottom_arrangement_left">Align left</string>
     <string name="read_menu_bottom_arrangement_right">Align right</string>
     <string name="read_menu_bottom_button_size">Bottom button size</string>
+    <string name="read_menu_top_button_size">Top button size</string>
     <string name="read_menu_bottom_capsule">Merge into a capsule</string>
     <string name="read_menu_bottom_capsule_summary">All bottom buttons share one capsule background, like merged top bar buttons</string>
 
@@ -2738,6 +2798,11 @@
 
     <!-- Eye Protection -->
     <string name="eye_protection">Eye Protection</string>
+    <string name="eye_protection_on">Eye protection on</string>
+    <string name="eye_protection_off">Eye protection off</string>
+    <string name="haptic_feedback">Haptic Feedback</string>
+    <string name="haptic_feedback_enabled">Global haptic feedback</string>
+    <string name="haptic_feedback_enabled_summary">Turn off to silence in-app vibration for scrolling ticks, long presses and selection confirmations</string>
     <string name="eye_protection_enabled">Enable Eye Protection</string>
     <string name="eye_protection_enabled_summary">Reduce eye strain with temperature, soft tint and paper grain</string>
     <string name="eye_protection_intensity">Eye protection intensity</string>
@@ -2753,11 +2818,15 @@
     <string name="eye_protection_paper">Paper grain</string>
     <string name="eye_protection_paper_summary">Overlay a fine paper texture for a printed-book feel</string>
     <string name="eye_protection_paper_strength">Grain strength</string>
+    <string name="eye_protection_paper_soft_text">Soften text edges</string>
+    <string name="eye_protection_paper_soft_text_summary">Feather glyph edges slightly to mimic paper diffusion (Android 12+)</string>
     <string name="eye_protection_transparency">Transparency (experimental)</string>
     <string name="eye_protection_transparency_summary">Lower page opacity to faintly reveal the layer beneath</string>
     <string name="eye_protection_transparency_strength">Transparency strength</string>
     <string name="eye_protection_auto_night">Enable with dark reading mode</string>
     <string name="eye_protection_auto_night_summary">Automatically follow the reader day/night mode</string>
+    <string name="eye_protection_only_in_reader">Only while reading</string>
+    <string name="eye_protection_only_in_reader_summary">Apply eye protection only on the reading page and restore the normal screen when you leave</string>
     <string name="color_temperature">Color Temperature</string>
     <string name="color_temperature_summary">Current temperature: %1$d</string>
     <string name="eye_protection_schedule">Scheduled</string>
@@ -4275,4 +4344,12 @@
     <string name="ambience_delete_combo_confirm">Delete \"%1$s\"?</string>
     <string name="ambience_add_scene">Add %1$s</string>
     <string name="ambience_remove_scene">Remove %1$s</string>
-</resources>
+    <string name="to_read_list">Reading list</string>
+    <string name="add_to_reading_list">Add to reading list</string>
+    <string name="remove_from_reading_list">Remove from reading list</string>
+    <string name="reading_list_empty">No books yet. Add the next book you want to read.</string>
+    <string name="rating">Rating</string>
+    <string name="not_rated">Not rated</string>
+    <string name="book_cover_change">Online cover</string>
+    <string name="book_cover_pick_local">Local image</string>
+    <string name="book_cover_restore_default">Default cover</string></resources>

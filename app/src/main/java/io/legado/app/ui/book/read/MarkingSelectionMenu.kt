@@ -74,8 +74,10 @@ import io.legado.app.domain.model.MarkingEffect
 import io.legado.app.domain.model.TextProcessStyle
 import io.legado.app.ui.book.read.sheet.MarkingPresetColors
 import io.legado.app.ui.book.read.sheet.labelRes
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ProvideAppDensity
+import ui.feice.mochi.basic.MochiTextField
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.button.series.SmallOutlinedButton
 import io.legado.app.ui.widget.components.dialog.ColorPickerSheet
@@ -273,7 +275,7 @@ fun MarkingSelectionMenu(
                     ReaderSelectionMenuSurface(
                         modifier = Modifier.width(width),
                         elevation = 10.dp,
-                        cornerRadius = 16.dp,
+                        cornerRadius = 20.dp,
                     ) {
                         Column(
                             modifier = Modifier
@@ -336,18 +338,33 @@ fun MarkingSelectionMenu(
                                 }
                             }
 
-                            AppTextField(
-                                value = note,
-                                onValueChange = {
-                                    note = it
-                                    noteDirty = true
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 88.dp),
-                                placeholder = { AppText(stringResource(R.string.bookmark_mark_note_hint)) },
-                                placeholderText = stringResource(R.string.bookmark_mark_note_hint),
-                            )
+                            if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                                MochiTextField(
+                                    value = note,
+                                    onValueChange = {
+                                        note = it
+                                        noteDirty = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    placeholder = stringResource(R.string.bookmark_mark_note_hint),
+                                    singleLine = false,
+                                    maxLines = 6,
+                                    clearButton = false,
+                                )
+                            } else {
+                                AppTextField(
+                                    value = note,
+                                    onValueChange = {
+                                        note = it
+                                        noteDirty = true
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 88.dp),
+                                    placeholder = { AppText(stringResource(R.string.bookmark_mark_note_hint)) },
+                                    placeholderText = stringResource(R.string.bookmark_mark_note_hint),
+                                )
+                            }
 
                             if (state.editing != null) {
                                 SmallOutlinedButton(
@@ -476,31 +493,40 @@ private fun MarkingEffectTile(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val selectedBg = LegadoTheme.colorScheme.secondaryContainer
+    val tint = if (selected) {
+        // 选中态容器色可能和前景色撞在一起（如现代黑白），按亮度强制取黑/白。
+        if (selectedBg.luminance() > 0.5f) Color.Black else Color.White
+    } else {
+        LegadoTheme.colorScheme.onSurface
+    }
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) LegadoTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .background(if (selected) selectedBg else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 7.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        MarkingEffectIcon(effect = effect)
+        MarkingEffectIcon(effect = effect, tint = tint)
         AppText(
             text = stringResource(effect.labelRes()),
             style = LegadoTheme.typography.labelSmall,
+            color = tint,
             maxLines = 1,
         )
     }
 }
 
 @Composable
-private fun MarkingEffectIcon(effect: MarkingEffect) {
-    val foreground = LegadoTheme.colorScheme.onSurface
+private fun MarkingEffectIcon(effect: MarkingEffect, tint: Color) {
+    val foreground = tint
     when (effect) {
         MarkingEffect.SOLID -> AppIcon(
             imageVector = Icons.Outlined.FormatUnderlined,
             contentDescription = null,
+            tint = foreground,
             modifier = Modifier.size(23.dp),
         )
 
@@ -535,12 +561,14 @@ private fun MarkingEffectIcon(effect: MarkingEffect) {
         MarkingEffect.STRIKE -> AppIcon(
             imageVector = Icons.Outlined.StrikethroughS,
             contentDescription = null,
+            tint = foreground,
             modifier = Modifier.size(23.dp),
         )
 
         MarkingEffect.HIGHLIGHT -> AppIcon(
             imageVector = Icons.Outlined.Highlight,
             contentDescription = null,
+            tint = foreground,
             modifier = Modifier.size(23.dp),
         )
     }

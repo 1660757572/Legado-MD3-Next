@@ -24,10 +24,18 @@ import org.intellij.lang.annotations.Language
 @SuppressLint("NewApi")
 class InteractiveHighlight(
     val animationScope: CoroutineScope,
-    val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset }
+    val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
+    /** 按下 / 松开回调：用来给按钮配一声短触感，弥补轻形变在玻璃按钮上感知弱的问题。 */
+    val onPressChanged: ((pressed: Boolean) -> Unit)? = null,
 ) {
 
-    private val pressProgressAnimationSpec = spring(0.5f, 300f, 0.001f)
+    // 阻尼调大（0.5 → 0.86）、刚度提高：按下时快速到位、几乎不回弹，
+    // 避免原来那种弹两下才停住的“软”手感。
+    private val pressProgressAnimationSpec = spring(
+        dampingRatio = 0.86f,
+        stiffness = 1200f,
+        visibilityThreshold = 0.001f,
+    )
     private val positionAnimationSpec = spring(0.5f, 300f, Offset.VisibilityThreshold)
 
     private val pressProgressAnimation = Animatable(0f, 0.001f)
@@ -88,18 +96,21 @@ class InteractiveHighlight(
             inspectDragGestures(
                 onDragStart = { down ->
                     startPosition = down.position
+                    onPressChanged?.invoke(true)
                     animationScope.launch {
                         launch { pressProgressAnimation.animateTo(1f, pressProgressAnimationSpec) }
                         launch { positionAnimation.snapTo(startPosition) }
                     }
                 },
                 onDragEnd = {
+                    onPressChanged?.invoke(false)
                     animationScope.launch {
                         launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
                         launch { positionAnimation.animateTo(startPosition, positionAnimationSpec) }
                     }
                 },
                 onDragCancel = {
+                    onPressChanged?.invoke(false)
                     animationScope.launch {
                         launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
                         launch { positionAnimation.animateTo(startPosition, positionAnimationSpec) }

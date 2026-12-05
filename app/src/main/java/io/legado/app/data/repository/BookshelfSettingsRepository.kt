@@ -4,9 +4,11 @@ import androidx.datastore.preferences.core.Preferences
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.domain.gateway.BookshelfSettingsGateway
+import io.legado.app.domain.model.settings.BookshelfHeaderStyle
 import io.legado.app.domain.model.settings.BookshelfSettings
 import io.legado.app.help.config.AppConfigStore
 import io.legado.app.help.config.compatDsBoolean
+import io.legado.app.help.config.compatDsString
 import io.legado.app.help.config.compatDsInt
 import io.legado.app.help.config.compatDsLong
 import io.legado.app.help.config.rawPrefValue
@@ -36,8 +38,10 @@ internal fun Preferences.toBookshelfSettings() = BookshelfSettings(
     hideEmptyGroups = compatDsBoolean(PreferKey.hideEmptyGroups) ?: true,
     bookshelfSort = compatDsInt(PreferKey.bookshelfSort) ?: 0,
     bookshelfSortOrder = compatDsInt(PreferKey.bookshelfSortOrder) ?: 1,
+    bookshelfAlphabetIndex = compatDsBoolean(PreferKey.bookshelfAlphabetIndex) ?: false,
     showUnread = compatDsBoolean(PreferKey.showUnread) ?: true,
     showUnreadNew = compatDsBoolean(PreferKey.showUnreadNew) ?: true,
+    showDropBadge = compatDsBoolean(PreferKey.showDropBadge) ?: true,
     showTip = compatDsBoolean(PreferKey.showTip) ?: false,
     showBookCount = compatDsBoolean(PreferKey.showBookCount) ?: true,
     showLastUpdateTime = compatDsBoolean(PreferKey.showLastUpdateTime) ?: false,
@@ -75,6 +79,22 @@ internal fun Preferences.toBookshelfSettings() = BookshelfSettings(
     bookshelfTitleCenter = compatDsBoolean(PreferKey.bookshelfTitleCenter) ?: true,
     bookshelfTitleMaxLines = compatDsInt(PreferKey.bookshelfTitleMaxLines) ?: 2,
     bookshelfCoverShadow = compatDsBoolean(PreferKey.bookshelfCoverShadow) ?: false,
+    // 新键优先；旧版本只有布尔开关，读不到新键时按旧的立体书架开关迁移一次。
+    bookshelfHeaderStyle = BookshelfHeaderStyle.fromStorage(
+        compatDsString(PreferKey.bookshelfHeaderStyle),
+    ) ?: if (compatDsBoolean(PreferKey.bookshelfDimensionalShelf) == true) {
+        BookshelfHeaderStyle.Dimensional
+    } else {
+        BookshelfHeaderStyle.Hidden
+    },
+    bookshelfDimensionalShelfOpenDetail =
+        compatDsBoolean(PreferKey.bookshelfDimensionalShelfOpenDetail) ?: true,
+    bookshelfDimensionalShelfImmersive =
+        compatDsBoolean(PreferKey.bookshelfDimensionalShelfImmersive) ?: false,
+    bookshelfDimensionalShelfHaptic =
+        compatDsBoolean(PreferKey.bookshelfDimensionalShelfHaptic) ?: true,
+    bookshelfDimensionalShelfSerifTitle =
+        compatDsBoolean(PreferKey.bookshelfDimensionalShelfSerifTitle) ?: false,
     bookshelfSpineEffect = compatDsBoolean(PreferKey.bookshelfSpineEffect) ?: false,
     bookshelfCoverShadowStrength =
         (compatDsInt(PreferKey.bookshelfCoverShadowStrength) ?: 40).coerceIn(0, 100),
@@ -111,8 +131,10 @@ internal fun BookshelfSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.hideEmptyGroups to hideEmptyGroups,
     PreferKey.bookshelfSort to bookshelfSort,
     PreferKey.bookshelfSortOrder to bookshelfSortOrder,
+    PreferKey.bookshelfAlphabetIndex to bookshelfAlphabetIndex,
     PreferKey.showUnread to showUnread,
     PreferKey.showUnreadNew to showUnreadNew,
+    PreferKey.showDropBadge to showDropBadge,
     PreferKey.showTip to showTip,
     PreferKey.showBookCount to showBookCount,
     PreferKey.showLastUpdateTime to showLastUpdateTime,
@@ -149,6 +171,13 @@ internal fun BookshelfSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.bookshelfTitleCenter to bookshelfTitleCenter,
     PreferKey.bookshelfTitleMaxLines to bookshelfTitleMaxLines,
     PreferKey.bookshelfCoverShadow to bookshelfCoverShadow,
+    PreferKey.bookshelfHeaderStyle to bookshelfHeaderStyle.storageValue,
+    // 旧布尔键继续同步，保证旧备份/旧版本回退时仍能还原立体书架。
+    PreferKey.bookshelfDimensionalShelf to bookshelfDimensionalShelf,
+    PreferKey.bookshelfDimensionalShelfOpenDetail to bookshelfDimensionalShelfOpenDetail,
+    PreferKey.bookshelfDimensionalShelfImmersive to bookshelfDimensionalShelfImmersive,
+    PreferKey.bookshelfDimensionalShelfHaptic to bookshelfDimensionalShelfHaptic,
+    PreferKey.bookshelfDimensionalShelfSerifTitle to bookshelfDimensionalShelfSerifTitle,
     PreferKey.bookshelfSpineEffect to bookshelfSpineEffect,
     PreferKey.bookshelfCoverShadowStrength to bookshelfCoverShadowStrength,
     PreferKey.bookshelfCardColor to bookshelfCardColor,

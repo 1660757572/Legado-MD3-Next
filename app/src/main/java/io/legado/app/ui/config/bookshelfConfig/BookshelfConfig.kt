@@ -11,6 +11,7 @@ object BookshelfConfig {
     val bookshelfSortOrder get() = settings.bookshelfSortOrder
     val showUnread get() = settings.showUnread
     val showUnreadNew get() = settings.showUnreadNew
+    val showDropBadge get() = settings.showDropBadge
     val showTip get() = settings.showTip
     val showBookCount get() = settings.showBookCount
     val showLastUpdateTime get() = settings.showLastUpdateTime

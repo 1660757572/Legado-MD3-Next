@@ -1079,8 +1079,11 @@ class ReadBookViewModel(
                     _effects.tryEmit(ReadBookEffect.OpenSourceEdit(src.bookSourceUrl))
                 }
             }
-            is ReadBookIntent.OpenBookInfo -> openBookNavigation(ReaderBookSheetTab.Information) {
-                ReadBookEffect.OpenBookInfo(it.name, it.author, it.bookUrl)
+            is ReadBookIntent.OpenBookInfo -> {
+                // 单击标题只打开「阅读信息」sheet，不再按 useNewTocSheet 开关去跳详情页：
+                // 跳页会让阅读界面直接退出，和用户点标题的预期（看信息）不符。详情页留给长按。
+                closeReadMenu()
+                _uiState.update { it.withSheet(ReadBookSheet.BookNavigation(ReaderBookSheetTab.Information)) }
             }
             is ReadBookIntent.OpenBookInfoDirect -> openBookInfoDirect()
 
@@ -1507,7 +1510,15 @@ class ReadBookViewModel(
             is ReadBookIntent.MoveReadStylesToEdge -> styleDelegate.moveStylesToEdge(intent.indices, intent.toTop)
             is ReadBookIntent.OpenBgTextConfig -> styleDelegate.openBgTextConfig(intent.index)
 
-            is ReadBookIntent.ToggleDayNight -> styleDelegate.toggleDayNight()
+            is ReadBookIntent.ToggleDayNight -> {
+                val nextMode = styleDelegate.toggleDayNight()
+                val (title, iconName) = when (nextMode) {
+                    "1" -> context.getString(R.string.light_mode) to "sunny"
+                    "2" -> context.getString(R.string.dark_mode) to "moon"
+                    else -> context.getString(R.string.flow_sys) to "contrast"
+                }
+                _effects.tryEmit(ReadBookEffect.ShowMochiToast(title, iconName))
+            }
             // Text action menu
             is ReadBookIntent.TextActionAloud -> {
                 when (readAloudSettingsRepository.currentSettings.contentSelectSpeakMode) {
@@ -1639,7 +1650,17 @@ class ReadBookViewModel(
             is ReadBookIntent.OpenBooksDirPicker -> requestBooksDirPicker(reloadChapterList = false)
             is ReadBookIntent.BooksDirSelected -> onBooksDirSelected(intent.uri)
 
-            ReadBookIntent.ToggleEyeProtection -> styleDelegate.toggleEyeProtection()
+            ReadBookIntent.ToggleEyeProtection -> {
+                val enabled = styleDelegate.toggleEyeProtection()
+                _effects.tryEmit(
+                    ReadBookEffect.ShowMochiToast(
+                        title = context.getString(
+                            if (enabled) R.string.eye_protection_on else R.string.eye_protection_off
+                        ),
+                        iconName = "eye",
+                    )
+                )
+            }
             is ReadBookIntent.EyeProtectionEnabledChanged -> styleDelegate.updateEyeProtection {
                 it.copy(eyeProtectionEnabled = intent.value)
             }
@@ -1657,6 +1678,9 @@ class ReadBookViewModel(
             }
             is ReadBookIntent.EyeProtectionPaperStrengthChanged -> styleDelegate.updateEyeProtection {
                 it.copy(eyeProtectionPaperStrength = intent.value.coerceIn(0, 100))
+            }
+            is ReadBookIntent.EyeProtectionPaperSoftTextChanged -> styleDelegate.updateEyeProtection {
+                it.copy(eyeProtectionPaperSoftText = intent.value)
             }
             is ReadBookIntent.EyeProtectionTransparencyEnabledChanged -> styleDelegate.updateEyeProtection {
                 it.copy(eyeProtectionTransparencyEnabled = intent.value)
@@ -2162,6 +2186,7 @@ class ReadBookViewModel(
                 readMenuIconRowCount = ReadBookConfig.readMenuIconRowCount,
                 readMenuBottomBarArrangement = ReadBookConfig.readMenuBottomBarArrangement,
                 readMenuBottomBarButtonScale = ReadBookConfig.readMenuBottomBarButtonScale,
+                readMenuTopBarButtonScale = ReadBookConfig.readMenuTopBarButtonScale,
                 readMenuBottomBarCapsule = ReadBookConfig.readMenuBottomBarCapsule,
                 readMenuBorderWidth = ReadBookConfig.readMenuBorderWidth,
                 readMenuBorderColor = ReadBookConfig.readMenuBorderColor,
@@ -2192,6 +2217,11 @@ class ReadBookViewModel(
                 titleBarButtons = current.menuConfig.titleBarButtons,
                 bottomBarButtons = current.menuConfig.bottomBarButtons,
                 titleBarActions = current.menuConfig.titleBarActions,
+                // 左右独立圆钮的配置也必须原样带过来：这里只从配置快照重建 ReadMenuConfig，
+                // 漏掉这两个字段就会退回默认（左=更多菜单、右=书籍信息），
+                // 表现为「过一会儿/切一次主题后按钮自己变回去」。
+                bottomBarLeftButton = current.menuConfig.bottomBarLeftButton,
+                bottomBarRightButton = current.menuConfig.bottomBarRightButton,
                 moreActionItems = buttonConfigDelegate
                     .parseMoreActions(readSettingsRepository.currentSettings.moreActionsConfig)
                     .toImmutableList(),
@@ -2283,6 +2313,17 @@ class ReadBookViewModel(
     private var closeReadBookKeepReadAloud = false
     private var addToShelfPromptShown = false
 
+    /**
+     * 退出阅读的 Finish 必须送到 UI。
+     *
+     * `_effects` 是 replay=0 的 SharedFlow：没有订阅者时 tryEmit 的成功值会被直接丢掉，
+     * 表现为「按了返回/左上关闭，界面毫无反应」。收口到 emitEffectWhenSubscribed，
+     * 至少等路由层挂上收集器再发。
+     */
+    private fun emitFinish() {
+        viewModelScope.launch { emitEffectWhenSubscribed(ReadBookEffect.Finish) }
+    }
+
     private fun closeReadBook(keepReadAloud: Boolean = false) {
         closeReadBookKeepReadAloud = keepReadAloud
         val book = ReadBook.book
@@ -2299,8 +2340,11 @@ class ReadBookViewModel(
         } else if (!ReadBook.inBookshelf) {
             removeCurrentNotShelfBookAndFinish()
         } else {
-            stopReadAloudForClose()
-            _effects.tryEmit(ReadBookEffect.Finish)
+            // 停朗读只是「顺手」的清理：服务停止失败不能连累退出阅读，
+            // 否则标题栏关闭和返回手势都会变成「按了没反应」。
+            runCatching { stopReadAloudForClose() }
+                .onFailure { AppLog.put("退出阅读时停止朗读失败", it) }
+            emitFinish()
         }
     }
 
@@ -2333,7 +2377,7 @@ class ReadBookViewModel(
         }.onSuccess {
             _uiState.update { it.copy(activeDialog = null, inBookshelf = true) }
             stopReadAloudForClose()
-            _effects.tryEmit(ReadBookEffect.Finish)
+            emitFinish()
         }.onError {
             AppLog.put("添加书籍到书架失败", it)
             _effects.tryEmit(ReadBookEffect.ShowToast("添加书籍失败"))
@@ -2344,7 +2388,7 @@ class ReadBookViewModel(
         _uiState.update { it.copy(activeDialog = null) }
         removeFromBookshelf {
             stopReadAloudForClose()
-            _effects.tryEmit(ReadBookEffect.Finish)
+            emitFinish()
         }
     }
 

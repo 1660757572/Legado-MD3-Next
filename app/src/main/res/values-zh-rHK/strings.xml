@@ -1031,6 +1031,28 @@
     <string name="navigation_order">導覽順序</string>
     <string name="style">樣式</string>
     <string name="group_style">分組樣式</string>
+    <string name="dimensional_bookshelf">立體書架</string>
+    <string name="bookshelf_header_style">頂部展示</string>
+    <string name="bookshelf_header_hidden">不顯示</string>
+    <string name="bookshelf_header_diagonal">斜向封面</string>
+    <string name="dimensional_bookshelf_summary">在書架頂部展示可左右循環滑動的立體書脊，長按書脊可預覽。</string>
+    <string name="dimensional_bookshelf_open_mode">開啟方式</string>
+    <string name="dimensional_bookshelf_open_mode_summary">點擊立體書架中的書脊時</string>
+    <string name="dimensional_bookshelf_open_direct">直接閱讀</string>
+    <string name="dimensional_bookshelf_open_detail">書籍詳情</string>
+    <string name="dimensional_bookshelf_immersive">沉浸模式</string>
+    <string name="dimensional_bookshelf_immersive_summary">只顯示立體書架，隱藏下方書架和分類列</string>
+    <string name="bookshelf_alphabet_index">字母索引</string>
+    <string name="bookshelf_alphabet_index_summary">書架右側顯示首字母條，便於快速定位；開啟後隱藏快速滾動條</string>
+    <string name="dimensional_bookshelf_haptic">滑動震動反饋</string>
+    <string name="dimensional_bookshelf_haptic_summary">每劃過一本書給一次短促震動</string>
+    <string name="dimensional_bookshelf_previous_book">上一本</string>
+    <string name="dimensional_bookshelf_next_book">下一本</string>
+    <string name="dimensional_bookshelf_counter">%1$d/%2$d</string>
+    <string name="dimensional_bookshelf_open_book">開啟書籍</string>
+    <string name="dimensional_bookshelf_preview_book">查看書籍詳情</string>
+    <string name="dimensional_bookshelf_spine_number">%1$d</string>
+    <string name="dimensional_bookshelf_book_position">第 %1$d 本，共 %2$d 本</string>
     <string name="export_file_name">導出文件名</string>
     <string name="reset">重置</string>
     <string name="null_url">url為空</string>
@@ -1358,6 +1380,7 @@
     <string name="sync_book_progress_success">進度同步成功</string>
     <string name="default_home_page">默认主页</string>
     <string name="show_bookshelf_fast_scroller">显示快速滚动条</string>
+    <string name="show_bookshelf_fast_scroller_summary">開啟字母索引時自動隱藏，兩者共用右側邊緣手勢。</string>
     <string name="export_all_use_book_source">导出所有书的书源</string>
     <string name="cloud_progress_exceeds_current">雲端進度超過目前進度，是否同步？</string>
     <string name="test_sync_t">測試 WebDav 配置</string>
@@ -1574,6 +1597,7 @@
     <string name="homepage_layout_config_label">佈局配置</string>
     <string name="homepage_edit_raw_json">編輯原始 JSON (LayoutConfig)</string>
     <string name="home_recent_reading">最近閱讀</string>
+    <string name="home_recent_book_position">第 %1$d / %2$d 本</string>
     <string name="home_recent_books">最近閱讀記錄</string>
     <string name="home_dashboard_settings">首頁組件</string>
     <string name="home_random_recommend">隨機推薦</string>
@@ -1946,6 +1970,8 @@
 可在變數前後加入固定文字。</string>
     <string name="export_file_name_template_hint">{name} - {author}</string>
     <string name="eye_protection">護眼模式</string>
+    <string name="eye_protection_on">護眼模式開</string>
+    <string name="eye_protection_off">護眼模式關</string>
     <string name="eye_protection_enabled">啟用護眼模式</string>
     <string name="eye_protection_enabled_summary">透過暖色調減少藍光</string>
     <string name="eye_protection_intensity">護眼強度</string>
@@ -2115,6 +2141,8 @@
     <string name="move_to_top">移至頂部</string>
     <string name="multi_select_items">多選項目</string>
     <string name="nav_label_mode">導航欄標籤模式</string>
+    <string name="mochi_nav_bar_height">Mochi 導航欄高度</string>
+    <string name="mochi_nav_bar_height_summary">附件條內容會跟隨導航欄等比縮放，附件條與導航欄的間距保持不變。</string>
     <string name="network">網路</string>
     <string name="network_book_badge_setting">網路書籍標記</string>
     <string name="new_rule">新建規則</string>
@@ -2215,6 +2243,11 @@
     <string name="read_menu_blur_style_progressive">漸變</string>
     <string name="read_menu_blur_style_solid">填充</string>
     <string name="read_menu_border">邊框</string>
+    <string name="read_sheet_blur">彈層背景高斯模糊</string>
+    <string name="read_sheet_blur_summary">閱讀介面的更多選單、資訊等彈層開啟時，正文背景做真實高斯模糊（Android 12 及以上）。</string>
+    <string name="read_sheet_blur_radius">模糊程度</string>
+    <string name="home_diagonal_auto_scroll">「斜向封面」自動捲動</string>
+    <string name="home_diagonal_auto_scroll_summary">開啟後斜向封面區緩慢向下捲動。</string>
     <string name="read_menu_border_color">顏色</string>
     <string name="read_menu_border_width">寬度</string>
     <string name="read_menu_bottom_bar_layout">底部欄佈局</string>
@@ -2354,6 +2387,23 @@
     <string name="show_tip">顯示書籍類型</string>
     <string name="show_title_bar_icons">顯示浮動圖標</string>
     <string name="show_unread_new">顯示新章節標記</string>
+    <string name="accessory_reading_progress">閱讀進度 %1$d%%</string>
+    <string name="shelf_progress_title">書架完成進度</string>
+    <string name="shelf_progress_summary">已讀 %1$d / %2$d 本</string>
+    <string name="shelf_progress_finished">已讀</string>
+    <string name="shelf_progress_reading">在讀</string>
+    <string name="shelf_progress_unread">未讀</string>
+    <string name="a11y_shelf_progress">書架完成進度：已讀 %1$d / %2$d 本，完成 %3$d%%</string>
+    <string name="home_memory_title">回憶</string>
+    <string name="home_memory_source">來自《%1$s》 —— %2$s</string>
+    <string name="home_memory_open">開啟書籍詳情</string>
+    <string name="a11y_memory_open_book">開啟《%1$s》的詳情頁</string>    <string name="show_drop_badge">顯示棄讀標記</string>
+    <string name="hold_to_delete">長按刪除</string>
+    <string name="book_dropped_badge">棄讀</string>
+    <string name="book_mark_dropped">標記為棄讀</string>
+    <string name="book_unmark_dropped">取消棄讀</string>
+    <string name="book_marked_dropped">已標記為棄讀</string>
+    <string name="book_unmarked_dropped">已取消棄讀</string>
     <string name="show_web_log">輸出日誌</string>
     <string name="show_word_count">顯示字數</string>
     <string name="slider">滑桿</string>
@@ -2517,6 +2567,7 @@
     <string name="pager_swipe_enabled">頁面間滑動切換</string>
     <string name="pager_swipe_enabled_summary">開啟後可在主頁各頁面之間左右滑動切換，關閉只能用底部導航或點按切換</string>
     <string name="home_dashboard_homepage_modules">首頁模組</string>
+    <string name="home_header_visible">顯示首頁標題</string>
     <string name="book_info_hide_cover_summary">隱藏書籍詳情頁頂部封面，但保留佔位，書名等文字位置不變</string>
     <string name="book_info_backdrop_overlay">背景顏色遮罩</string>
     <string name="book_info_backdrop_overlay_summary">用書籍取色為模糊背景大圖疊加一層著色；關閉後只保留過渡到頁面底色的漸層</string>

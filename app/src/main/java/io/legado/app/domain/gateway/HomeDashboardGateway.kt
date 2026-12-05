@@ -34,6 +34,9 @@ interface HomeDashboardGateway {
     /** 横屏首页是否允许长按组件进入拖拽编辑模式。 */
     fun observeLongPressEditEnabled(): Flow<Boolean>
 
+    /** 首页顶栏大标题是否显示；关闭后首页顶部只剩操作按钮。 */
+    fun observeHomeHeaderVisible(): Flow<Boolean>
+
     suspend fun updateDailyGoal(minutes: Int)
 
     suspend fun updateSelectedSourceSetUrl(sourceUrl: String)
@@ -49,4 +52,6 @@ interface HomeDashboardGateway {
     suspend fun updateRecentProgressStyle(style: Int)
 
     suspend fun updateLongPressEditEnabled(enabled: Boolean)
+
+    suspend fun updateHomeHeaderVisible(visible: Boolean)
 }

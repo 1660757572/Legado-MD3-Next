@@ -69,6 +69,8 @@ fun <T> DynamicTopAppBar(
      */
     menuGroups: ImmutableList<AppActionGroup>? = null,
     onMenuAction: (String) -> Unit = {},
+    /** 折叠态标题对齐：Center 为整屏居中，Start 贴在返回键右侧（避免长标题被操作区挤压）。 */
+    titleAlignment: TopBarTitleAlignment = TopBarTitleAlignment.Center,
     bottomContent: @Composable (ColumnScope.(GlassTopAppBarScrollBehavior) -> Unit)? = null
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -90,6 +92,7 @@ fun <T> DynamicTopAppBar(
         },
         useCharMode = isSelecting || state.isLoading,
         subtitle = subtitle,
+        titleAlignment = titleAlignment,
         navigationIcon = {
             if (isSelecting || onBackClick != null) {
                 TopBarNavigationButton(

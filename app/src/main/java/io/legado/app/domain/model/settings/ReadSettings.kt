@@ -109,6 +109,8 @@ data class ReadSettings(
     val readMenuBottomBarArrangement: Int = 0,
     /** 底栏按钮尺寸百分比，100 为标准尺寸。 */
     val readMenuBottomBarButtonScale: Int = 100,
+    /** 顶栏按钮/标题胶囊尺寸百分比，100 为标准尺寸。 */
+    val readMenuTopBarButtonScale: Int = 100,
     val readMenuBottomBarCapsule: Boolean = false,
     val readMenuBottomCornerRadius: Int = 32,
     val readMenuFloatingBottomBar: Boolean = true,

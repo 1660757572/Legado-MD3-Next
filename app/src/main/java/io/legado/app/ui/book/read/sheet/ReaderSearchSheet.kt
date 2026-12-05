@@ -32,6 +32,7 @@ import io.legado.app.ui.widget.components.SearchBar
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -83,16 +84,30 @@ fun ReaderSearchSheet(
     onIntent: (SearchContentIntent) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // Mochi 下让面板自带滚动（Compact）：正文高度跟随内容，键盘收起后不会有
+    // 「列表被 520dp 截断、下面剩一整块面板底色」的白块。
+    // 其他引擎仍走 HalfScreen + 固定高度滚动，避免 ModalBottomSheet 内的长列表被裁掉。
+    val mochiScrollBody = LegadoTheme.composeEngine == ComposeEngine.Mochi
     AppModalBottomSheet(
         show = true,
         onDismissRequest = onDismiss,
         title = "全文搜索",
-        mochiLayout = MochiSheetLayout.HalfScreen,
+        mochiLayout = if (mochiScrollBody) {
+            MochiSheetLayout.Compact
+        } else {
+            MochiSheetLayout.HalfScreen
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                // Compact 走 MochiSheetContent，它已经按面板头部按钮做了左右内缩，
+                // 这里不再叠 16dp，否则正文比标题窄一截。
+                .padding(
+                    start = if (mochiScrollBody) 0.dp else 16.dp,
+                    end = if (mochiScrollBody) 0.dp else 16.dp,
+                    bottom = 16.dp,
+                ),
         ) {
             SearchBar(
                 modifier = Modifier.fillMaxWidth(),
@@ -133,8 +148,13 @@ fun ReaderSearchSheet(
                 else -> Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 520.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .let {
+                            if (mochiScrollBody) {
+                                it
+                            } else {
+                                it.heightIn(max = 520.dp).verticalScroll(rememberScrollState())
+                            }
+                        },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     state.searchResults.forEach { result ->

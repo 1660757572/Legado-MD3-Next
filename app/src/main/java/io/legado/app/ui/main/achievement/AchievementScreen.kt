@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
@@ -152,6 +153,7 @@ private fun AchievementList(
             val badgeFilters = remember {
                 listOf(
                     "all" to "全部",
+                    "unlocked" to "已完成",
                     "time" to "阅读时长",
                     "books" to "阅读量",
                     "streak" to "连续达标",
@@ -166,8 +168,11 @@ private fun AchievementList(
             val selectedFilterIndex =
                 badgeFilters.indexOfFirst { it.first == badgeCategory }.coerceAtLeast(0)
             val visibleBadges = remember(state.badges, badgeCategory) {
-                if (badgeCategory == "all") state.badges
-                else state.badges.filter { it.category == badgeCategory }
+                when (badgeCategory) {
+                    "all" -> state.badges.sortedBy { if (it.unlocked) 1 else 0 }
+                    "unlocked" -> state.badges.filter { it.unlocked }
+                    else -> state.badges.filter { it.category == badgeCategory }
+                }
             }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(if (isWide) 2 else 1),
@@ -408,57 +413,90 @@ private fun BadgeCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
-        Column(
-            modifier = Modifier
-                .padding(14.dp)
-                .alpha(if (badge.unlocked) 1f else 0.55f),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = with(sharedScope) {
-                        Modifier.sharedBounds(
-                            rememberSharedContentState("achievement-badge-${badge.id}"),
-                            animatedVisibilityScope = animatedScope,
+        Box {
+            Column(
+                modifier = Modifier
+                    .padding(14.dp)
+                    .alpha(if (badge.unlocked) 1f else 0.55f),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = with(sharedScope) {
+                            Modifier.sharedBounds(
+                                rememberSharedContentState("achievement-badge-${badge.id}"),
+                                animatedVisibilityScope = animatedScope,
+                            )
+                        },
+                    ) {
+                        BadgeIcon(name = badge.iconName, unlocked = badge.unlocked)
+                    }
+                    Spacer(Modifier.size(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            // 已完成态右上角有勾（20dp + 14dp 留白），标题列让出这块位置。
+                            .padding(end = if (badge.unlocked) 34.dp else 0.dp),
+                    ) {
+                        AppText(
+                            text = badge.title,
+                            style = LegadoTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    },
-                ) {
-                    BadgeIcon(name = badge.iconName, unlocked = badge.unlocked)
+                        AppText(
+                            text = badge.description,
+                            style = LegadoTheme.typography.labelSmall,
+                            color = LegadoTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                Spacer(Modifier.size(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    AppText(
-                        text = badge.title,
-                        style = LegadoTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                if (!badge.unlocked) {
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { badge.progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp),
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                        trackColor = LegadoTheme.colorScheme.surfaceContainerHigh,
                     )
+                    Spacer(Modifier.height(4.dp))
                     AppText(
-                        text = badge.description,
+                        text = badge.progressText,
                         style = LegadoTheme.typography.labelSmall,
                         color = LegadoTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress = { badge.progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp),
-                color = if (badge.unlocked) LegadoTheme.colorScheme.primary
-                else LegadoTheme.colorScheme.onSurfaceVariant,
-                trackColor = LegadoTheme.colorScheme.surfaceContainerHigh,
-            )
-            Spacer(Modifier.height(4.dp))
-            AppText(
-                text = if (badge.unlocked) "已解锁" else badge.progressText,
-                style = LegadoTheme.typography.labelSmall,
-                color = if (badge.unlocked) LegadoTheme.colorScheme.primary
-                else LegadoTheme.colorScheme.onSurfaceVariant,
-            )
+            if (badge.unlocked) {
+                // 已完成不再显示进度条，改为右上角勾选；上下右留白与卡片内边距一致（14dp）。
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 14.dp, end = 14.dp),
+                ) {
+                    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                        MochiIonicon(
+                            name = "checkmark-circle",
+                            contentDescription = null,
+                            tint = LegadoTheme.colorScheme.primary,
+                            size = 20.dp,
+                            style = MochiIconStyle.Filled,
+                            optical = false,
+                        )
+                    } else {
+                        AppIcon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = LegadoTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

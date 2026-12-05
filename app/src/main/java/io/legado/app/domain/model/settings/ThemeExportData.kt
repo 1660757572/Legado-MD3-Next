@@ -73,6 +73,7 @@ data class ThemeExportData(
     val useFloatingBottomBarLiquidGlass: Boolean = false,
     val tabletInterface: String = "auto",
     val labelVisibilityMode: String = "auto",
+    /** Mochi 底部标签栏高度（dp）。 */
     val defaultHomePage: String = "bookshelf",
     val mainNavigationOrder: String = "home,bookshelf,explore,rss,my",
     val navIconHome: String = "",

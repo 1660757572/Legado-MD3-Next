@@ -156,8 +156,11 @@ fun ThemeConfigScreen(
                 val isDarkTheme = LegadoTheme.isDark
 
                 fun applyThemeMode(mode: String) {
+                    // 不能读 context.resources：强制浅色/深色时 AppCompat 已经把本进程的
+                    // uiMode 改写成了 override 值，读出来永远等于当前主题，选「跟随系统」
+                    // 时 targetDark 判定为没变化，主题揭开动画因此被跳过。
                     val systemDark = (
-                        context.resources.configuration.uiMode and
+                        android.content.res.Resources.getSystem().configuration.uiMode and
                             android.content.res.Configuration.UI_MODE_NIGHT_MASK
                         ) == android.content.res.Configuration.UI_MODE_NIGHT_YES
                     val targetDark = when (mode) {
@@ -315,22 +318,12 @@ fun ThemeConfigScreen(
                         }
                     }
                     SearchableSetting("theme.compose_engine") {
-                        val couiSupported = ThemeResolver.isCouiSupported()
-                        val coui = ThemeResolver.COMPOSE_ENGINE_COUI
-                        val selectedValue = if (appShell.composeEngine.equals(coui, ignoreCase = true)) {
-                            if (couiSupported) coui else "material"
-                        } else {
-                            appShell.composeEngine
-                        }
-                        val entries = stringArrayResource(R.array.composeEngine) +
-                            (if (couiSupported) "COUI" else stringResource(R.string.coui_theme_requires_android_14))
-                        val values = stringArrayResource(R.array.composeEngine_value) + coui
+                        // COUI 已下线：不再提供入口，旧存档里的 "coui" 由 ThemeResolver 回落到 Material。
                         DropdownListSettingItem(
                             title = stringResource(R.string.compose_engine),
-                            selectedValue = selectedValue,
-                            displayEntries = entries,
-                            entryValues = values,
-                            unavailableValues = if (couiSupported) emptySet() else setOf(coui),
+                            selectedValue = appShell.composeEngine,
+                            displayEntries = stringArrayResource(R.array.composeEngine),
+                            entryValues = stringArrayResource(R.array.composeEngine_value),
                             // 切换根主题会立刻重建 composition。Mochi 的浮层挂在 DecorView 上，
                             // 必须等它收起并摘掉再提交，否则会在测量期间移除 DecorView 子视图。
                             commitAfterDismiss = true,
@@ -665,95 +658,18 @@ fun ThemeConfigScreen(
                     }
                 }
 
-                SplicedColumnGroup(title = stringResource(R.string.eye_protection)) {
-                    SearchableSetting("theme.eye_protection_enabled") {
+                // 护眼模式已独立成「设置 → 护眼模式」二级页（与阅读界面的护眼选项对齐），
+                // 外观页不再放这一组；这里保留触感反馈总开关。
+                SplicedColumnGroup(title = stringResource(R.string.haptic_feedback)) {
+                    SearchableSetting("theme.haptic_feedback_enabled") {
                         SwitchSettingItem(
-                            title = stringResource(R.string.eye_protection_enabled),
-                            description = stringResource(R.string.eye_protection_enabled_summary),
-                            checked = theme.eyeProtectionEnabled,
+                            title = stringResource(R.string.haptic_feedback_enabled),
+                            description = stringResource(R.string.haptic_feedback_enabled_summary),
+                            checked = theme.hapticFeedbackEnabled,
                             onCheckedChange = { value ->
-                                updateTheme { it.copy(eyeProtectionEnabled = value) }
+                                updateTheme { it.copy(hapticFeedbackEnabled = value) }
                             }
                         )
-                    }
-
-                    SearchableSetting("theme.eye_protection_auto_night") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.eye_protection_auto_night),
-                            description = stringResource(R.string.eye_protection_auto_night_summary),
-                            checked = theme.eyeProtectionAutoNight,
-                            onCheckedChange = { value ->
-                                updateTheme { it.copy(eyeProtectionAutoNight = value) }
-                            }
-                        )
-                    }
-
-                    AnimatedVisibility(visible = theme.isEyeProtectionConfigured) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            SearchableSetting("theme.color_temperature") {
-                                SliderSettingItem(
-                                    title = stringResource(R.string.color_temperature),
-                                    description = stringResource(
-                                        R.string.color_temperature_summary,
-                                        theme.colorTemperature
-                                    ),
-                                    value = theme.colorTemperature.toFloat(),
-                                    defaultValue = 50f,
-                                    valueRange = 0f..100f,
-                                    onValueChange = { value ->
-                                        updateTheme { it.copy(colorTemperature = value.toInt()) }
-                                    }
-                                )
-                            }
-
-                            SearchableSetting("theme.eye_protection_schedule") {
-                                SwitchSettingItem(
-                                    title = stringResource(R.string.eye_protection_schedule),
-                                    description = stringResource(R.string.eye_protection_schedule_summary),
-                                    checked = theme.eyeProtectionSchedule,
-                                    onCheckedChange = { value ->
-                                        updateTheme { it.copy(eyeProtectionSchedule = value) }
-                                    }
-                                )
-                            }
-
-                            AnimatedVisibility(visible = theme.eyeProtectionSchedule) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    SearchableSetting("theme.eye_protection_start_time") {
-                                        ClickableSettingItem(
-                                            title = stringResource(R.string.eye_protection_start_time),
-                                            option = theme.eyeProtectionStartTime,
-                                            onClick = {
-                                                onIntent(
-                                                    ThemeConfigIntent.RequestTimePicker(
-                                                        ThemeTimeField.EyeProtectionStart,
-                                                        theme.eyeProtectionStartTime,
-                                                    )
-                                                )
-                                            }
-                                        )
-                                    }
-                                    SearchableSetting("theme.eye_protection_end_time") {
-                                        ClickableSettingItem(
-                                            title = stringResource(R.string.eye_protection_end_time),
-                                            option = theme.eyeProtectionEndTime,
-                                            onClick = {
-                                                onIntent(
-                                                    ThemeConfigIntent.RequestTimePicker(
-                                                        ThemeTimeField.EyeProtectionEnd,
-                                                        theme.eyeProtectionEndTime,
-                                                    )
-                                                )
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -1196,6 +1112,9 @@ fun ThemeConfigScreen(
         onSetLabelVisibilityMode = {
             onIntent(ThemeConfigIntent.SetLabelVisibilityMode(it))
         },
+        onSetMochiNavBarHeight = {
+            onIntent(ThemeConfigIntent.SetMochiNavBarHeight(it))
+        },
     )
 
     TopBottomBarSettingsSheet(
@@ -1341,26 +1260,41 @@ fun ThemeModeSelector(
     val selectedIndex = modes.indexOfFirst { it.first == selectedMode }
         .coerceAtLeast(0)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-    ) {
-        val modifiers = listOf(Modifier.weight(1.2f), Modifier.weight(1f), Modifier.weight(1f))
+    // 选项多于三个时一行塞不下（带图标会截断标签），拆成多行；现在只有三个，走单行。
+    val rows = if (modes.size > 3) modes.chunked(2) else listOf(modes)
 
-        modes.forEachIndexed { index, (value, label, icon) ->
-            ToggleButton(
-                checked = selectedIndex == index,
-                onCheckedChange = { onModeSelected(value) },
-                modifier = modifiers[index].semantics { role = Role.RadioButton },
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        rows.forEach { rowModes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(
+                    ButtonGroupDefaults.ConnectedSpaceBetween
+                )
             ) {
-                AppIcon(imageVector = icon, contentDescription = null)
-                Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
-                Text(text = label, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                rowModes.forEachIndexed { indexInRow, (value, label, icon) ->
+                    val index = modes.indexOfFirst { it.first == value }
+                    ToggleButton(
+                        checked = selectedIndex == index,
+                        onCheckedChange = { onModeSelected(value) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { role = Role.RadioButton },
+                        shapes = when {
+                            rowModes.size == 1 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            indexInRow == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            indexInRow == rowModes.lastIndex ->
+                                ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        }
+                    ) {
+                        AppIcon(imageVector = icon, contentDescription = null)
+                        Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
+                        Text(text = label, overflow = TextOverflow.Ellipsis, maxLines = 1)
+                    }
+                }
             }
         }
     }

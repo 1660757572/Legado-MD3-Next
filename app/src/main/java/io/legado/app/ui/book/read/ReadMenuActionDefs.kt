@@ -94,12 +94,23 @@ internal data class ReadMenuActionDef(
     val icon: ImageVector,
     val label: String,
     val isActive: Boolean = false,
+    /** 这条动作在 Mochi 主题下要用的 Ionicons 名称；只有需要换掉 Material 图标的少数按钮才有值。 */
+    val mochiIconName: String? = null,
     val onClick: () -> Unit,
     val onLongClick: (() -> Unit)? = null,
     val longPressMenu: ReadMenuLongPressMenu? = null,
     /** 当前这本书是否用得上这个按钮；不适用的在渲染时过滤掉。 */
     val applicable: Boolean = true,
 )
+
+/**
+ * Mochi 主题下少数按钮要换用 Ionicons（例如朗读用 headset）；
+ * 没有列在这里的按钮继续用 Material 图标。
+ */
+internal fun readMenuMochiIconName(id: String): String? = when (id) {
+    "read_aloud" -> "headset"
+    else -> null
+}
 
 /**
  * 按钮在当前这本书上是否适用（不随配置变化，只跟书的类型与书源有关）。
@@ -325,6 +336,7 @@ internal fun buildTopBarActionDefs(
             id = info.id,
             icon = info.icon,
             label = info.label,
+            mochiIconName = readMenuMochiIconName(info.id),
             onClick = onClick,
             onLongClick = onLongClick,
             longPressMenu = longPressMenu,
@@ -410,6 +422,7 @@ internal fun buildReadMenuActionDefs(
             icon = info.icon,
             label = info.label,
             isActive = isActive,
+            mochiIconName = readMenuMochiIconName(info.id),
             onClick = onClick,
             onLongClick = onLongClick,
         )

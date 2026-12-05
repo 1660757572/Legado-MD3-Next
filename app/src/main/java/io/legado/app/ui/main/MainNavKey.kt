@@ -98,6 +98,10 @@ data object MainRouteSettingsCoverAlbums : MainRoute
 @Serializable
 data object MainRouteSettingsTheme : MainRoute
 
+/** 护眼模式独立二级页：紧贴「外观」下面，选项与阅读界面的护眼模式一致。 */
+@Serializable
+data object MainRouteSettingsEyeProtection : MainRoute
+
 @Serializable
 data object MainRouteSettingsBackup : MainRoute
 
@@ -335,6 +339,10 @@ data object MainRouteAllBookmark : MainRoute
 /** 阅读成就与徽章页（我的页入口与可选一级页共用）。 */
 @Serializable
 data object MainRouteAchievement : MainRoute
+
+/** 订阅（RSS）二级页：从「我的」进入，带返回键，与成就/阅读记录同一层级。 */
+@Serializable
+data object MainRouteRss : MainRoute
 
 /** 朗读设置 hub（设置 → 朗读设置）：变声器 / 引擎 / 识别 / 正则角色。 */
 @Serializable

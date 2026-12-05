@@ -28,6 +28,8 @@ fun TextCard(
     modifier: Modifier = Modifier,
     text: String? = null,
     icon: ImageVector? = null,
+    /** 需要非 Material 图标（Mochi 图标）时用这个槽替换 [icon]，参数是这一帧的内容色。 */
+    iconSlot: (@Composable (Color) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     backgroundColor: Color? = null,
     contentColor: Color? = null,
@@ -63,7 +65,9 @@ fun TextCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
 
-            if (icon != null) {
+            if (iconSlot != null) {
+                iconSlot(finalContentColor)
+            } else if (icon != null) {
                 AppIcon(
                     imageVector = icon,
                     contentDescription = null,
@@ -72,7 +76,7 @@ fun TextCard(
                 )
             }
 
-            if (icon != null && text != null)
+            if ((iconSlot != null || icon != null) && text != null)
                 Spacer(modifier = Modifier.width(spacing))
 
             text?.let {

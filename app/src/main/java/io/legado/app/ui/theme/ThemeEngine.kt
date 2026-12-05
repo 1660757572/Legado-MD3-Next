@@ -98,6 +98,16 @@ object ThemeEngine {
         if (mode == AppThemeMode.Dynamic) {
             return resolveDynamicColorScheme(context = context, darkTheme = darkTheme)
         }
+        // 现代黑白：纯黑种子 + Monochrome 中性层次，再由 toMonochrome 收成纯黑/纯白强调色。
+        if (mode == AppThemeMode.Monochrome) {
+            return resolveCustomColorScheme(
+                seedColor = 0xFF000000.toInt(),
+                darkTheme = darkTheme,
+                paletteStyle = "monochrome",
+                materialVersion = materialVersion,
+                customContrast = customContrast,
+            )
+        }
         if (mode == AppThemeMode.Custom) {
             return resolveCustomColorScheme(
                 seedColor = customSeedColor ?: context.primaryColor,

@@ -85,6 +85,7 @@ sealed interface ReadConfigIntent {
     data class EyeProtectionSoftTintChanged(val value: Int) : ReadConfigIntent
     data class EyeProtectionPaperEnabledChanged(val value: Boolean) : ReadConfigIntent
     data class EyeProtectionPaperStrengthChanged(val value: Int) : ReadConfigIntent
+    data class EyeProtectionPaperSoftTextChanged(val value: Boolean) : ReadConfigIntent
     data class EyeProtectionTransparencyEnabledChanged(val value: Boolean) : ReadConfigIntent
     data class EyeProtectionTransparencyChanged(val value: Int) : ReadConfigIntent
     data class EyeProtectionAutoNightChanged(val value: Boolean) : ReadConfigIntent

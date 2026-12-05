@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
@@ -76,6 +77,7 @@ import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadBookMenuRoute
 import io.legado.app.ui.book.read.ReadBookSheet
 import io.legado.app.ui.book.read.ReadBookUiState
+import io.legado.app.ui.book.read.buildAllReadMenuActionDefs
 import io.legado.app.ui.book.read.isReadMenuActionApplicable
 import io.legado.app.ui.book.read.readMenuActionScopeLabelRes
 import io.legado.app.ui.theme.ComposeEngine
@@ -117,9 +119,29 @@ fun ReaderMoreActionsSheet(
         onIntent(intent)
     }
 
-    val specs = moreActionSpecs(state, onIntent, ::dispatch)
-    val config = state.menuConfig.moreActionItems.ifEmpty {
-        MoreActionIds.map { ReadBookButtonConfigItem(it, true) }
+    val ownSpecs = moreActionSpecs(state, onIntent, ::dispatch)
+    // 与顶栏/底栏/浮动图标共用一个按钮池：池里已有、这里还没自实现的按钮直接补进来，
+    // 图标/文案/启用态都跟按钮池保持一致（深浅色、护眼、AI 改写、翻译等）。
+    val sharedSpecs = sharedMoreActionSpecs(
+        state = state,
+        dispatch = ::dispatch,
+        ownSpecIds = ownSpecs.mapTo(mutableSetOf()) { it.id },
+    )
+    val specs = ownSpecs + sharedSpecs
+    val knownIds = specs.map { it.id }.toSet()
+    val sharedExtraIds = sharedSpecs.map { it.id }
+    val defaultIds = MoreActionIds + sharedExtraIds
+    val defaultConfig = defaultIds
+        .filter { it in knownIds }
+        .map { ReadBookButtonConfigItem(it, true) }
+    val savedConfig = state.menuConfig.moreActionItems
+    val config = if (savedConfig.isEmpty()) {
+        defaultConfig
+    } else {
+        // 旧配置里没有共享池新增的按钮：补到末尾并默认启用，用户不必先去设置里找。
+        val savedIds = savedConfig.mapTo(mutableSetOf()) { it.id }
+        savedConfig.filter { it.id in knownIds } +
+            defaultConfig.filter { it.id !in savedIds }
     }
 
     val isListLayout = state.menuConfig.moreActionsLayout == MORE_ACTIONS_LAYOUT_LIST
@@ -167,6 +189,50 @@ fun ReaderMoreActionsSheet(
         Spacer(modifier = Modifier.height(8.dp))
     }
 }
+
+/**
+ * 按钮池里「更多操作」还没有自有实现的那批按钮。
+ *
+ * 只做形状转换：图标、文案、启用态、点击动作都用按钮池里的定义，
+ * 保证同一个按钮在顶栏/底栏/浮动图标/更多菜单里表现一致。
+ */
+@Composable
+private fun sharedMoreActionSpecs(
+    state: ReadBookUiState,
+    dispatch: (ReadBookIntent) -> Unit,
+    ownSpecIds: Set<String>,
+): List<MoreActionSpec> {
+    val context = LocalContext.current
+    val defs = buildAllReadMenuActionDefs(
+        context = context,
+        state = state,
+        eyeProtectionActive = state.eyeProtection.enabled,
+        onIntent = dispatch,
+    )
+    return defs.values
+        .filter { it.id !in ownSpecIds && it.id !in MoreSheetPoolDuplicateIds }
+        .map { def ->
+            MoreActionSpec(
+                id = def.id,
+                label = def.label,
+                icon = def.icon,
+                applicable = def.applicable,
+                selected = def.isActive,
+                onClick = def.onClick,
+                mochiIconName = def.mochiIconName,
+            )
+        }
+}
+
+/** 按钮池里与「更多操作」自有条目等价的 id：保留自带实现，避免出现两个同样的格子。 */
+private val MoreSheetPoolDuplicateIds = setOf(
+    "more_actions",
+    "replace",
+    "replace_badge",
+    "addBookmark",
+    // 「设置」与 sheet 自有的「阅读设置」是同一个入口。
+    "setting",
+)
 
 private fun orderedVisibleActions(
     config: List<ReadBookButtonConfigItem>,
@@ -354,7 +420,7 @@ private fun ActionListRow(
                     contentDescription = null,
                     tint = iconTint,
                     size = 24.dp,
-                    style = MochiIconStyle.Filled,
+                    style = MochiIconStyle.Outline,
                     optical = false,
                 )
             } else {
@@ -631,6 +697,21 @@ private fun moreActionSpecs(
     MoreActionSpec(
         "ai_chat", stringResource(R.string.ai_chat), Icons.AutoMirrored.Filled.Chat,
         onClick = { dispatch(ReadBookIntent.OpenAiChat) }),
+    // 朗读入口：与底栏按钮同一套语义——朗读中点击回到听书页，未朗读则直接开始。
+    // 两种分支都要收起本 sheet：这里用 dispatch（先 dismiss 再发 intent），
+    // 直接 onIntent 只会关掉底部菜单栏，更多菜单面板会留在屏幕上。
+    MoreActionSpec(
+        "read_aloud", stringResource(R.string.read_aloud), Icons.Default.RecordVoiceOver,
+        selected = state.isReadAloudRunning,
+        onClick = {
+            if (state.isReadAloudRunning) {
+                dispatch(ReadBookIntent.ReadAloudAction)
+            } else {
+                onIntent(ReadBookIntent.HideMenu)
+                dispatch(ReadBookIntent.ToggleReadAloud)
+            }
+        },
+        mochiIconName = "headset"),
     MoreActionSpec(
         "edit_content", stringResource(R.string.edit_content), Icons.Default.Edit,
         onClick = { dispatch(ReadBookIntent.OpenContentEdit) }),

@@ -68,6 +68,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -81,6 +83,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.widget.components.icon.AppIcon
+import ui.feice.mochi.effect.elastic.mochiPressDeform
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
 import io.legado.app.ui.widget.components.text.AppText
@@ -177,7 +180,7 @@ fun TextActionSelectionMenu(
                             ReaderSelectionMenuSurface(
                                 modifier = Modifier.wrapContentWidth(Alignment.Start),
                                 elevation = 12.dp,
-                                cornerRadius = 12.dp,
+                                cornerRadius = 18.dp,
                             ) {
                                 MultiLineMenuView(
                                     items = activeMultiItems,
@@ -221,7 +224,7 @@ fun TextActionSelectionMenu(
                             ReaderSelectionMenuSurface(
                                 modifier = Modifier.wrapContentWidth(Alignment.Start),
                                 elevation = 6.dp,
-                                cornerRadius = 12.dp,
+                                cornerRadius = 18.dp,
                             ) {
                                 QuickMenuView(
                                     items = primaryItems,
@@ -288,7 +291,7 @@ fun TextActionSelectionMenu(
                         ReaderSelectionMenuSurface(
                             modifier = Modifier.widthIn(max = menuCardWidth),
                             elevation = 6.dp,
-                            cornerRadius = 12.dp,
+                            cornerRadius = 18.dp,
                         ) {
                             MoreMenuView(
                                 items = collapsedItems,
@@ -374,13 +377,27 @@ private fun QuickMenuView(
                 items = items,
                 key = { _, item -> item.uniqueId },
             ) { index, item ->
-                QuickMenuItem(
-                    item = item,
-                    showIcon = showIcons,
-                    onClick = { onItemClick(item) },
-                    startPadding = if (index == 0) 16.dp else 10.dp,
-                    endPadding = 8.dp,
-                )
+                val iconSpacing = if (showIcons) 1.15f else 1f
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (index > 0) {
+                        // 浅色细分割线：只在功能项之间，不顶到卡片边缘。
+                        VerticalDivider(
+                            color = LegadoTheme.colorScheme.outlineVariant.copy(
+                                alpha = if (LegadoTheme.isDark) 0.42f else 0.28f,
+                            ),
+                            modifier = Modifier
+                                .height(18.dp)
+                                .width(0.5.dp),
+                        )
+                    }
+                    QuickMenuItem(
+                        item = item,
+                        showIcon = showIcons,
+                        onClick = { onItemClick(item) },
+                        startPadding = if (index == 0) 20.2.dp else 12.65f.dp * iconSpacing,
+                        endPadding = 10.1f.dp * iconSpacing,
+                    )
+                }
             }
         }
         if (items.isNotEmpty()) {
@@ -405,7 +422,7 @@ private fun QuickMenuView(
                     )
                 }
                 .clickable(onClick = if (hasMore) onMoreClick else onSettingsClick)
-                .padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 15.2.dp, end = 20.2.dp, top = 15.2.dp, bottom = 15.2.dp),
             contentAlignment = Alignment.Center
         ) {
             AppIcon(
@@ -425,10 +442,17 @@ private fun QuickMenuItem(
     onClick: () -> Unit,
     startPadding: androidx.compose.ui.unit.Dp = 16.dp,
     endPadding: androidx.compose.ui.unit.Dp = 16.dp,
-    verticalPadding: androidx.compose.ui.unit.Dp = 12.dp,
+    verticalPadding: androidx.compose.ui.unit.Dp = 15.2.dp,
 ) {
+    val useMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+    // 无图标时整体更高、更接近胶囊；有图标时保持方一点的块状。
+    val tileShape = RoundedCornerShape(if (showIcon) 12.dp else 30.8.dp)
     Column(
         modifier = Modifier
+            .clip(tileShape)
+            .then(
+                if (useMochi) Modifier.mochiPressDeform(scale = 0.94f, follow = 0.dp) else Modifier
+            )
             .clickable(onClick = onClick)
             .padding(
                 start = startPadding,
@@ -566,6 +590,14 @@ private fun MoreMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                    Modifier.mochiPressDeform(scale = 0.97f, follow = 0.dp)
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically

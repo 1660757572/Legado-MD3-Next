@@ -27,6 +27,8 @@ data class AppShellSettings(
     val tabletInterface: String = "auto",
     val multiPaneMode: String = "auto",
     val labelVisibilityMode: String = "auto",
+    /** Mochi 底部标签栏胶囊高度，单位 dp；52–72，默认 64。 */
+    val mochiNavBarHeight: Int = 64,
     val defaultHomePage: String = "bookshelf",
     val mainNavigationOrder: String = "home,bookshelf,explore,rss,my",
     val navExtended: Boolean = false,

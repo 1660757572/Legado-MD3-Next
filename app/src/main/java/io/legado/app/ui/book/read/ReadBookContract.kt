@@ -455,6 +455,7 @@ data class EyeProtectionUiState(
     val softTint: Int = 30,
     val paperEnabled: Boolean = false,
     val paperStrength: Int = 30,
+    val paperSoftText: Boolean = false,
     val transparencyEnabled: Boolean = false,
     val transparency: Int = 18,
     val autoNight: Boolean = false,
@@ -507,6 +508,8 @@ data class ReadMenuConfig(
     val readMenuIconRowCount: Int = 1,
     val readMenuBottomBarArrangement: Int = 0,
     val readMenuBottomBarButtonScale: Int = 100,
+    /** 顶栏图标按钮与标题胶囊的尺寸百分比，100 为标准尺寸。 */
+    val readMenuTopBarButtonScale: Int = 100,
     val readMenuBottomBarCapsule: Boolean = false,
     /** 胶囊模式时放在中间胶囊左侧的独立圆钮 id；空串表示不显示。 */
     val bottomBarLeftButton: String = "more_actions",
@@ -592,7 +595,7 @@ internal val ReadBookButtonIds = listOf(
 internal val MoreActionIds = listOf(
     "source_custom_button", "source_login", "source_pay", "edit_source", "disable_source",
     "change_source", "refresh", "download", "audio_download",
-    "ai_chat", "edit_content", "add_bookmark",
+    "ai_chat", "read_aloud", "edit_content", "add_bookmark",
     "text_processing", "reverse_content", "re_segment",
     "del_ruby", "del_h", "toc_rule", "charset", "image_style", "page_anim",
     "simulated_reading", "ambience", "get_progress", "cover_progress", "highlight_rule", "read_style",
@@ -908,6 +911,7 @@ sealed interface ReadBookIntent {
     data class EyeProtectionSoftTintChanged(val value: Int) : ReadBookIntent
     data class EyeProtectionPaperEnabledChanged(val value: Boolean) : ReadBookIntent
     data class EyeProtectionPaperStrengthChanged(val value: Int) : ReadBookIntent
+    data class EyeProtectionPaperSoftTextChanged(val value: Boolean) : ReadBookIntent
     data class EyeProtectionTransparencyEnabledChanged(val value: Boolean) : ReadBookIntent
     data class EyeProtectionTransparencyChanged(val value: Int) : ReadBookIntent
     data class EyeProtectionAutoNightChanged(val value: Boolean) : ReadBookIntent
@@ -1208,6 +1212,12 @@ sealed interface ReadBookIntent {
 sealed interface ReadBookEffect {
     // Toast
     data class ShowToast(val message: String) : ReadBookEffect
+
+    /**
+     * 带 Mochi 图标的短提示（护眼模式、深浅色切换用）。
+     * [iconName] 取值来自 MochiIonicons（eye / sunny / moon / contrast）。
+     */
+    data class ShowMochiToast(val title: String, val iconName: String) : ReadBookEffect
     data class LongToast(val message: String) : ReadBookEffect
     data class TtsCacheCleared(val message: String) : ReadBookEffect
 
@@ -1944,6 +1954,10 @@ sealed interface ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
     data class MenuBottomBarButtonScale(val value: Int) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+
+    data class MenuTopBarButtonScale(val value: Int) : ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
     data class MenuBottomBarCapsule(val value: Boolean) : ConfigUpdate {

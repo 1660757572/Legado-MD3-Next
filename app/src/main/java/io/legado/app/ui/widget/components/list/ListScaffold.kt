@@ -39,6 +39,7 @@ import io.legado.app.ui.widget.components.topbar.DynamicTopAppBar
 import kotlinx.collections.immutable.ImmutableList
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarScrollBehavior
+import io.legado.app.ui.widget.components.topbar.TopBarTitleAlignment
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -69,6 +70,8 @@ fun <T> ListScaffold(
     keepActionsInSelection: Boolean = false,
     /** 选择态自定义标题，跨分组多选时默认计数口径会失真，详见 [DynamicTopAppBar]。 */
     selectionTitle: String? = null,
+    /** 折叠态标题对齐；书源/规则这类标题较长的列表页用 Start 贴在返回键右侧。 */
+    titleAlignment: TopBarTitleAlignment = TopBarTitleAlignment.Center,
     onAddClick: (() -> Unit)? = null,
     floatingActionButton: @Composable () -> Unit = {
         onAddClick?.let { onClick ->
@@ -115,6 +118,7 @@ fun <T> ListScaffold(
                 onClearSelection = { onClearSelection?.invoke() ?: selectionActions?.onClearSelection?.invoke() },
                 keepActionsInSelection = keepActionsInSelection,
                 selectionTitle = selectionTitle,
+                titleAlignment = titleAlignment,
                 topBarActions = topBarActions,
                 dropDownMenuContent = dropDownMenuContent,
                 menuGroups = menuGroups,

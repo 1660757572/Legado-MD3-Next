@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
@@ -79,6 +80,7 @@ fun MyRouteScreen(
     onOpenSettings: () -> Unit,
     onNavigateToChat: () -> Unit,
     onOpenAchievement: () -> Unit,
+    onOpenRss: () -> Unit,
     onNavigate: (PrefClickEvent) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -107,6 +109,7 @@ fun MyRouteScreen(
         onOpenSettings = onOpenSettings,
         onNavigateToChat = onNavigateToChat,
         onOpenAchievement = onOpenAchievement,
+        onOpenRss = onOpenRss,
         onNavigate = onNavigate,
     )
 }
@@ -119,6 +122,7 @@ fun MyScreen(
     onOpenSettings: () -> Unit,
     onNavigateToChat: () -> Unit,
     onOpenAchievement: () -> Unit,
+    onOpenRss: () -> Unit,
     onNavigate: (PrefClickEvent) -> Unit,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
@@ -158,8 +162,15 @@ fun MyScreen(
             }
 
             SplicedColumnGroup(
-                title = stringResource(R.string.rule_segment),
+                // 「规则」这类条目改叫「管理」，订阅（二级页）放在书源管理上面。
+                title = stringResource(R.string.my_group_manage),
             ) {
+                ClickableSettingItem(
+                    title = stringResource(R.string.rss),
+                    description = stringResource(R.string.my_rss_entry_desc),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.Newspaper),
+                    onClick = onOpenRss,
+                )
                 ClickableSettingItem(
                     title = stringResource(R.string.book_source_manage),
                     description = stringResource(R.string.book_source_manage_desc),
@@ -202,7 +213,7 @@ fun MyScreen(
             }
 
             SplicedColumnGroup(
-                title = stringResource(R.string.other)
+                title = stringResource(R.string.my_group_more)
             ) {
                 ClickableSettingItem(
                     title = stringResource(R.string.ai_chat),

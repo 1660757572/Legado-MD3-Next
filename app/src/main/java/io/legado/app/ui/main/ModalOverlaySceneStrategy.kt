@@ -158,8 +158,10 @@ private data class PageSlideOverlayScene(
                 .fillMaxSize()
                 .zIndex(previousEntries.size.toFloat())
                 .graphicsLayer {
-                    translationX =
-                        if (animation.removing) 0f else size.width * (1f - animation.progress.value)
+                    // 进入：progress 0→1，从右侧滑入；退出/预测性返回：progress 1→0，
+                    // 必须继续按同一方向滑回右侧。以前这里 removing 时把 translationX 钉成 0，
+                    // 松手/返回时页面直接跳回正中再缩小，观感就是「方向反了」。
+                    translationX = size.width * (1f - animation.progress.value)
                     scaleX = if (animation.removing) 0.8f + 0.2f * animation.progress.value else 1f
                     scaleY = scaleX
                     alpha = animation.opacity.value

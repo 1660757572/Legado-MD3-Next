@@ -84,10 +84,12 @@ fun BookEventDetailScreen(
                 onIntent = onIntent,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
                     .consumeWindowInsets(paddingValues)
                     .imePadding()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    // 手势小白条沉浸：insets 放进滚动内容内部，正文可滚到小白条下面。
+                    .padding(paddingValues)
+                    .padding(bottom = 24.dp),
             )
         }
     }

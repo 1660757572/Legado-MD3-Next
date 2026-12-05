@@ -9,19 +9,40 @@ import ui.feice.mochi.basic.MochiToastState
  * [ProvideMochiTheme] 注册的 state，页面销毁时清掉，避免把提示发到已经离开的窗口。
  */
 object MochiToastBridge {
-    private var state: MochiToastState? = null
+    /**
+     * 宿主栈，最后注册的在最上层。
+     *
+     * 之前只存单个 state：sheet / dialog 通过 ProvideColorSchemeOverride 也会走
+     * ProvideMochiTheme，打开时覆盖主宿主，关闭时 detach 又把 state 清成 null，
+     * 于是「开过一次弹窗之后全局 Mochi toast 就失效、退回系统 Toast」。
+     * 改成栈后，弹层关闭只弹掉自己，主宿主自动恢复。
+     */
+    private val hosts = mutableListOf<MochiToastState>()
+
+    /**
+     * 书源相关页面（书源/RSS 源管理、编辑、调试）置为 true，提示退回系统 Toast。
+     * 书源调试输出和书源 JS 的 toast 依赖旧样式，不能换成 Mochi 卡片。
+     */
+    @Volatile
+    var suppress: Boolean = false
 
     fun attach(value: MochiToastState) {
-        state = value
+        synchronized(hosts) {
+            hosts.removeAll { it === value }
+            hosts.add(value)
+        }
     }
 
     fun detach(value: MochiToastState) {
-        if (state === value) state = null
+        synchronized(hosts) { hosts.removeAll { it === value } }
     }
+
+    private fun currentHost(): MochiToastState? = synchronized(hosts) { hosts.lastOrNull() }
 
     /** @return true 表示已经交给 Mochi Toast 显示；false 时调用方应回退到系统 Toast。 */
     fun show(message: CharSequence, long: Boolean): Boolean {
-        val host = state ?: return false
+        if (suppress) return false
+        val host = currentHost() ?: return false
         host.show(
             title = message.toString(),
             durationMillis = if (long) 3_200L else 1_900L,
@@ -41,7 +62,8 @@ object MochiToastBridge {
         iconName: String,
         durationMillis: Long = 2_800L,
     ): Boolean {
-        val host = state ?: return false
+        if (suppress) return false
+        val host = currentHost() ?: return false
         host.show(
             title = title,
             subtitle = subtitle,

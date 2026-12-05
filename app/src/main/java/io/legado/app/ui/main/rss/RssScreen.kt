@@ -90,6 +90,7 @@ fun RssRouteScreen(
     onOpenLogin: (sourceUrl: String) -> Unit,
     onOpenSourceEdit: (sourceUrl: String) -> Unit,
     onOpenSourceManage: () -> Unit,
+    onBackClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -150,6 +151,7 @@ fun RssRouteScreen(
     RssScreen(
         state = uiState,
         onIntent = viewModel::onIntent,
+        onBackClick = onBackClick,
     )
 }
 
@@ -158,6 +160,7 @@ fun RssRouteScreen(
 fun RssScreen(
     state: RssUiState,
     onIntent: (RssIntent) -> Unit,
+    onBackClick: (() -> Unit)? = null,
 ) {
     var sourceToDeleteUrl by rememberSaveable { mutableStateOf<String?>(null) }
     val sourceToDelete = remember(sourceToDeleteUrl, state.items) {
@@ -167,8 +170,9 @@ fun RssScreen(
     ListScaffold(
             title = stringResource(R.string.rss),
             state = state,
-            subtitle = state.group.ifEmpty { stringResource(R.string.all) },
-            onBackClick = null,
+            // 标题下不再显示当前分组名：分组在列表里已有自己的分区标题。
+            subtitle = null,
+            onBackClick = onBackClick,
             onSearchToggle = { onIntent(RssIntent.ToggleSearch(it)) },
             onSearchQueryChange = { onIntent(RssIntent.Search(it)) },
             searchPlaceholder = stringResource(R.string.search_rss_source),

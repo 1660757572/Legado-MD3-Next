@@ -158,31 +158,42 @@ fun ProvideColorSchemeOverride(
         LocalLegadoColorScheme provides legadoColorScheme,
         LocalThemeOverride provides overrideState
     ) {
-        when (composeEngine) {
-            ComposeEngine.Miuix -> {
-                MiuixTheme(controller = requireNotNull(miuixController)) {
-                    content()
-                }
-            }
-            ComposeEngine.Mochi -> {
-                MaterialTheme(
-                    colorScheme = colorScheme,
-                    typography = MaterialTheme.typography,
-                    shapes = MaterialTheme.shapes
-                ) {
-                    ProvideMochiTheme(colorScheme, resolvedIsDark, content = content)
-                }
-            }
-            ComposeEngine.Material, ComposeEngine.Coui -> {
-                MaterialTheme(
-                    colorScheme = colorScheme,
-                    typography = MaterialTheme.typography,
-                    shapes = MaterialTheme.shapes
-                ) {
-                    if (composeEngine == ComposeEngine.Coui && ThemeResolver.isCouiSupported()) {
-                        ProvideCouiTheme(resolvedIsDark, content = content)
-                    } else {
+        // 根内容色：弹层/弹窗是独立 composition，没有 AppTheme 那几层的
+        // ProvideAppContentColor，缺了它 appContentColor() 就分不清
+        // 「material3 内容色是主题根色」还是「被具体容器改写过」。
+        ProvideAppContentColor(legadoColorScheme.onBackground) {
+            when (composeEngine) {
+                ComposeEngine.Miuix -> {
+                    MiuixTheme(controller = requireNotNull(miuixController)) {
                         content()
+                    }
+                }
+                ComposeEngine.Mochi -> {
+                    MaterialTheme(
+                        colorScheme = colorScheme,
+                        typography = MaterialTheme.typography,
+                        shapes = MaterialTheme.shapes
+                    ) {
+                        ProvideMochiTheme(
+                            colorScheme,
+                            resolvedIsDark,
+                            monochrome = ThemeResolver.resolveThemeMode(themeSettings.appTheme) ==
+                                AppThemeMode.Monochrome,
+                            content = content,
+                        )
+                    }
+                }
+                ComposeEngine.Material, ComposeEngine.Coui -> {
+                    MaterialTheme(
+                        colorScheme = colorScheme,
+                        typography = MaterialTheme.typography,
+                        shapes = MaterialTheme.shapes
+                    ) {
+                        if (composeEngine == ComposeEngine.Coui && ThemeResolver.isCouiSupported()) {
+                            ProvideCouiTheme(resolvedIsDark, content = content)
+                        } else {
+                            content()
+                        }
                     }
                 }
             }

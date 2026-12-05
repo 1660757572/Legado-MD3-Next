@@ -416,6 +416,68 @@ private fun BackupConfigSheets(
     )
 }
 
+enum class BackupIgnoreMode { Backup, Restore }
+
+/**
+ * 首页 WebDAV 卡片长按「备份 / 恢复」直接弹出的忽略列表。
+ * 复用备份设置页的同一套数据与保存逻辑，不必先进入设置页。
+ */
+@Composable
+fun BackupIgnoreItemsSheetHost(
+    mode: BackupIgnoreMode?,
+    onDismissRequest: () -> Unit,
+) {
+    val viewModel: BackupConfigViewModel = koinViewModel()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(mode) {
+        when (mode) {
+            BackupIgnoreMode.Backup -> viewModel.onIntent(BackupConfigIntent.OpenBackupIgnoreDialog)
+            BackupIgnoreMode.Restore -> viewModel.onIntent(BackupConfigIntent.OpenIgnoreDialog)
+            null -> Unit
+        }
+    }
+    IgnoreItemsSheet(
+        show = mode == BackupIgnoreMode.Restore,
+        title = stringResource(R.string.restore_ignore),
+        ignoreItems = state.ignoreItems,
+        dbIgnoreItems = state.dbIgnoreItems,
+        onToggleIgnoreItem = { key, value ->
+            viewModel.onIntent(BackupConfigIntent.ToggleIgnoreItem(key, value))
+        },
+        onToggleDbIgnoreItem = { key, value ->
+            viewModel.onIntent(BackupConfigIntent.ToggleDbIgnoreItem(key, value))
+        },
+        onConfirm = {
+            viewModel.onIntent(BackupConfigIntent.SaveIgnoreItems)
+            onDismissRequest()
+        },
+        onDismissRequest = {
+            viewModel.onIntent(BackupConfigIntent.SaveIgnoreItems)
+            onDismissRequest()
+        },
+    )
+    IgnoreItemsSheet(
+        show = mode == BackupIgnoreMode.Backup,
+        title = stringResource(R.string.backup_ignore),
+        ignoreItems = state.backupIgnoreItems,
+        dbIgnoreItems = state.backupDbIgnoreItems,
+        onToggleIgnoreItem = { key, value ->
+            viewModel.onIntent(BackupConfigIntent.ToggleBackupIgnoreItem(key, value))
+        },
+        onToggleDbIgnoreItem = { key, value ->
+            viewModel.onIntent(BackupConfigIntent.ToggleBackupDbIgnoreItem(key, value))
+        },
+        onConfirm = {
+            viewModel.onIntent(BackupConfigIntent.SaveBackupIgnoreItems)
+            onDismissRequest()
+        },
+        onDismissRequest = {
+            viewModel.onIntent(BackupConfigIntent.SaveBackupIgnoreItems)
+            onDismissRequest()
+        },
+    )
+}
+
 @Composable
 private fun IgnoreItemsSheet(
     show: Boolean,

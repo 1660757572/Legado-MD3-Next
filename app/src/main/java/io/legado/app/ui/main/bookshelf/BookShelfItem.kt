@@ -51,6 +51,9 @@ data class BookShelfItem(
 
     val isNotShelf: Boolean get() = (type and BookType.notShelf) > 0
 
+    /** 已标记「弃读」：归到「已读」分组，书架上可显示弃读角标。 */
+    val isDropped: Boolean get() = (type and BookType.drop) > 0
+
     val isNew: Boolean get() = lastCheckCount > 0
 
     fun getUnreadChapterNum() = max(totalChapterNum - durChapterIndex - 1, 0)

@@ -15,11 +15,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +58,7 @@ fun SearchBookPreviewSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
+                .padding(top = 8.dp, bottom = 24.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -65,7 +67,7 @@ fun SearchBookPreviewSheet(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(120.dp)
+                        .width(96.dp)
                         .aspectRatio(5f / 7f)
                 ) {
                     CoilBookCover(
@@ -74,8 +76,9 @@ fun SearchBookPreviewSheet(
                         path = book.coverUrl,
                         sourceOrigin = book.origin,
                         modifier = Modifier
-                            .width(120.dp)
-                            .aspectRatio(5f / 7f),
+                            .width(96.dp)
+                            .aspectRatio(5f / 7f)
+                            .clip(RoundedCornerShape(16.dp)),
                     )
                 }
 

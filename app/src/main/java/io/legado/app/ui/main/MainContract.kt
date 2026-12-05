@@ -12,6 +12,8 @@ data class MainUiState(
     val showBottomView: Boolean = true,
     val useFloatingBottomBar: Boolean = true,
     val mochiNavAccessory: Boolean = false,
+    /** Mochi 底部标签栏胶囊高度（dp，52–72）；附件条内容按同比例缩放。 */
+    val mochiNavBarHeight: Int = 64,
     val recentBook: MainRecentBookUi? = null,
     val useFloatingBottomBarLiquidGlass: Boolean = true,
     val mochiNavCollapseOnScroll: Boolean = false,
@@ -58,6 +60,8 @@ data class MainRecentBookUi(
     val author: String,
     val origin: String?,
     val coverPath: String?,
+    /** 整本书的阅读进度 0..1；附件条右侧圆环用它画百分比。 */
+    val progress: Float = 0f,
 )
 
 sealed interface MainUiIntent {

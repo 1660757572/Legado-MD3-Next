@@ -55,11 +55,17 @@ object BookType {
      */
     const val notShelf = 0b100_0000_0000
 
+    /**
+     * 2048 弃读：用户主动标记「不读了」。
+     * 仍是书架成员（不参与 notShelf 的清理），只是不再计入「在读」，而是归到「已读」分组。
+     */
+    const val drop = 0b1000_0000_0000
+
     @Target(AnnotationTarget.VALUE_PARAMETER)
     @Retention(AnnotationRetention.SOURCE)
     @IntDef(
         flag = true,
-        value = [text, updateError, audio, image, video, webFile, local, archive, notShelf],
+        value = [text, updateError, audio, image, video, webFile, local, archive, notShelf, drop],
     )
     annotation class Type
 

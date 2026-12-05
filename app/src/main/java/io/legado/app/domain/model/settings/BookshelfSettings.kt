@@ -7,8 +7,12 @@ data class BookshelfSettings(
     val hideEmptyGroups: Boolean = true,
     val bookshelfSort: Int = 0,
     val bookshelfSortOrder: Int = 1,
+    /** 字母索引：按书名/作者排序时在书架右侧显示首字母条，便于跳转。 */
+    val bookshelfAlphabetIndex: Boolean = false,
     val showUnread: Boolean = true,
     val showUnreadNew: Boolean = true,
+    /** 书架上是否显示「弃读」角标（书籍详情页更多菜单里标记）。 */
+    val showDropBadge: Boolean = true,
     val showTip: Boolean = false,
     val showBookCount: Boolean = true,
     val showLastUpdateTime: Boolean = false,
@@ -45,6 +49,16 @@ data class BookshelfSettings(
     val bookshelfTitleCenter: Boolean = true,
     val bookshelfTitleMaxLines: Int = 2,
     val bookshelfCoverShadow: Boolean = false,
+    /** 书架顶部展示样式：不显示 / 立体书架 / 斜向封面。 */
+    val bookshelfHeaderStyle: BookshelfHeaderStyle = BookshelfHeaderStyle.Hidden,
+    /** 立体书架/首页书架的点击行为：false 直接阅读，true 进入详情页。 */
+    val bookshelfDimensionalShelfOpenDetail: Boolean = true,
+    /** 立体书架沉浸模式：只显示立体书架，隐藏下方原始书架与分类 chip 栏。 */
+    val bookshelfDimensionalShelfImmersive: Boolean = false,
+    /** 立体书架滑动时每划过一本给一次短促震动。 */
+    val bookshelfDimensionalShelfHaptic: Boolean = true,
+    /** 立体书架下方书名改用衬线字体（随包思源宋体）。 */
+    val bookshelfDimensionalShelfSerifTitle: Boolean = false,
     /** 全局书脊光影：所有封面左侧绘制书脊高光与阴影。 */
     val bookshelfSpineEffect: Boolean = false,
     /** 封面投影强度（0–100），越大越深、扩散越广。 */
@@ -82,4 +96,20 @@ data class BookshelfSettings(
     /** 沉浸网格是否真正生效：样式为紧凑(1)/仅封面(2)时才贴边排布。 */
     val gridImmersiveActive: Boolean
         get() = bookshelfGridImmersive && bookshelfGridLayout != 0
+
+    /** 顶部展示为立体书架，供既有书脊相关逻辑（点击行为、沉浸、震动）继续复用。 */
+    val bookshelfDimensionalShelf: Boolean
+        get() = bookshelfHeaderStyle == BookshelfHeaderStyle.Dimensional
+}
+
+/** 书架/首页顶部展示样式。 */
+enum class BookshelfHeaderStyle(val storageValue: String) {
+    Hidden("hidden"),
+    Dimensional("dimensional"),
+    Diagonal("diagonal");
+
+    companion object {
+        fun fromStorage(value: String?): BookshelfHeaderStyle? =
+            entries.firstOrNull { it.storageValue == value }
+    }
 }

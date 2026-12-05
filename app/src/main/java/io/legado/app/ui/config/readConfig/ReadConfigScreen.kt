@@ -603,6 +603,7 @@ fun ReadConfigScreen(
         softTint = state.eyeProtection.softTint,
         paperEnabled = state.eyeProtection.paperEnabled,
         paperStrength = state.eyeProtection.paperStrength,
+        paperSoftText = state.eyeProtection.paperSoftText,
         transparencyEnabled = state.eyeProtection.transparencyEnabled,
         transparency = state.eyeProtection.transparency,
         autoNight = state.eyeProtection.autoNight,
@@ -620,6 +621,9 @@ fun ReadConfigScreen(
             onIntent(ReadConfigIntent.EyeProtectionPaperEnabledChanged(it))
         },
         onPaperStrengthChange = { onIntent(ReadConfigIntent.EyeProtectionPaperStrengthChanged(it)) },
+        onPaperSoftTextChange = {
+            onIntent(ReadConfigIntent.EyeProtectionPaperSoftTextChanged(it))
+        },
         onTransparencyEnabledChange = {
             onIntent(ReadConfigIntent.EyeProtectionTransparencyEnabledChanged(it))
         },

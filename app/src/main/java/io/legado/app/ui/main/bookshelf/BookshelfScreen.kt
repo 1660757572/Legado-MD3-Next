@@ -21,6 +21,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,6 +51,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -108,7 +112,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.entities.BookGroup
+import io.legado.app.ui.main.bookshelf.dimensional.DimensionalBookshelf
+import io.legado.app.ui.main.bookshelf.dimensional.DimensionalShelfBook
 import io.legado.app.domain.model.PrivateUnlockTarget
+import io.legado.app.domain.model.settings.BookshelfHeaderStyle
 import io.legado.app.help.security.BiometricUnlockLauncher
 import io.legado.app.ui.book.group.GroupEditSheet
 import io.legado.app.ui.book.info.GroupSelectSheet
@@ -117,6 +124,7 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.theme.adaptiveContentPaddingBookshelf
+import io.legado.app.ui.theme.extendIntoHorizontalPadding
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.widget.components.AppPullToRefresh
 import io.legado.app.ui.widget.components.AppScaffold
@@ -153,6 +161,7 @@ import io.legado.app.ui.widget.components.menu.AppActionMenu
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
+import ui.feice.mochi.list.MochiIndexBar
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
@@ -763,6 +772,7 @@ fun BookshelfScreen(
                     }
                 },
                 bottomContent = {
+                    // 沉浸模式只收起下方书架网格，分类 chip 栏保留：切分类仍然需要入口。
                     if (bookGroupStyle == 0 && uiState.groups.isNotEmpty()) {
                         val selectedTabIndex = pagerState.currentPage.coerceIn(uiState.groups.indices)
                         val tabTitles = remember(uiState.groups) { uiState.groups.map { it.groupName } }
@@ -917,7 +927,8 @@ fun BookshelfScreen(
                                 }
                             ),
                         contentPadding = adaptiveContentPaddingBookshelf(
-                            top = paddingValues.calculateTopPadding(),
+                            top = paddingValues.calculateTopPadding() +
+                                    if (folderImmersive) 8.dp else 0.dp,
                             bottom = (if (uiState.useRaisedBottomInset) 120.dp else 8.dp)
                                 .coerceAtLeast(LocalBottomOverlayPadding.current),
                             horizontal = if (folderImmersive) 0.dp else 4.dp,
@@ -1732,7 +1743,6 @@ fun BookshelfPage(
     val bookItemTitleMaxLines = uiState.settings.bookshelfTitleMaxLines
     val bookItemCoverShadow = uiState.settings.bookshelfCoverShadow
     val bookItemCoverShadowStrength = uiState.settings.bookshelfCoverShadowStrength
-    val showFastScroll = uiState.settings.showBookshelfFastScroller
     val listContentDescription = stringResource(R.string.bookshelf)
     val totalHorizontalPadding =
         if (LegadoTheme.composeEngine == ComposeEngine.Miuix) 12.dp else 16.dp
@@ -1740,6 +1750,30 @@ fun BookshelfPage(
     val gridInnerHorizontalPadding = totalHorizontalPadding / 2
     val hapticFeedback = LocalHapticFeedback.current
     val displayBooks = draggingBooks ?: pendingSavedBooks ?: books
+    // 字母索引：只在按书名(2)/按作者(5)排序、且不在编辑/搜索时出现。
+    // 沉浸网格下也要显示——封面网格更需要靠字母跳转。
+    val alphabetIndexAvailable = uiState.settings.bookshelfAlphabetIndex &&
+        (uiState.settings.bookshelfSort == 2 || uiState.settings.bookshelfSort == 5) &&
+        !uiState.isEditMode && !uiState.isSearch
+    // 任意指针事件（滑动/点按书架）都会自增，用来给字母索引条续命。
+    var indexInteractionTick by remember { mutableIntStateOf(0) }
+    val alphabetSections = remember(
+        displayBooks,
+        alphabetIndexAvailable,
+        uiState.settings.bookshelfSort,
+    ) {
+        if (!alphabetIndexAvailable) {
+            emptyList()
+        } else {
+            BookshelfAlphabet.sections(displayBooks) { item ->
+                if (uiState.settings.bookshelfSort == 5) item.book.author else item.book.name
+            }
+        }
+    }
+    // 字母索引一开就收起快速滚动条（两者抢右侧边缘手势），
+    // 而不是等索引桶算出来才隐藏。
+    val showFastScroll = uiState.settings.showBookshelfFastScroller && !alphabetIndexAvailable
+    val alphabetIndexDescription = stringResource(R.string.bookshelf_alphabet_index)
     val reorderableState = rememberReorderableLazyGridState(gridState) { from, to ->
         if (canReorderBooks) {
             onMoveBook(from.index, to.index, displayBooks)
@@ -1752,6 +1786,70 @@ fun BookshelfPage(
         }
     }
 
+    // 顶部展示样式：不显示 / 立体书架 / 斜向封面。
+    val headerStyle = uiState.settings.bookshelfHeaderStyle
+    // 立体书架：只在非编辑、非搜索、非拖拽重排时出现，避免和网格索引打架。
+    val dimensionalShelfVisible = headerStyle == BookshelfHeaderStyle.Dimensional &&
+        !uiState.isEditMode && !uiState.isSearch && !canReorderBooks
+    val dimensionalShelfItems = remember(books, dimensionalShelfVisible, uiState.privateAccess) {
+        if (!dimensionalShelfVisible) {
+            emptyList()
+        } else {
+            books.asSequence()
+                .filterNot(uiState::isBookLocked)
+                .toList()
+        }
+    }
+    val dimensionalShelfBooks: ImmutableList<DimensionalShelfBook> =
+        remember(dimensionalShelfItems) {
+            dimensionalShelfItems.map { item ->
+                val book = item.book
+                DimensionalShelfBook(
+                    key = book.bookUrl,
+                    bookUrl = book.bookUrl,
+                    title = book.name,
+                    author = book.author,
+                    cover = book.getDisplayCover(),
+                    origin = book.origin,
+                )
+            }.toImmutableList()
+        }
+    val dimensionalShelfOpenDetail = uiState.settings.bookshelfDimensionalShelfOpenDetail
+    // 斜向封面：与立体书架同一批书，独立滚动，不在编辑/搜索/拖拽时出现。
+    val diagonalHeaderVisible = headerStyle == BookshelfHeaderStyle.Diagonal &&
+        !uiState.isEditMode && !uiState.isSearch && !canReorderBooks
+    val diagonalHeaderBooks: ImmutableList<BookshelfHeaderBook> =
+        remember(books, diagonalHeaderVisible) {
+        if (!diagonalHeaderVisible) {
+            kotlinx.collections.immutable.persistentListOf()
+        } else {
+            books.asSequence()
+                .filterNot(uiState::isBookLocked)
+                .map { item ->
+                    val book = item.book
+                    BookshelfHeaderBook(
+                        bookUrl = book.bookUrl,
+                        title = book.name,
+                        author = book.author,
+                        cover = book.getDisplayCover(),
+                        origin = book.origin,
+                    )
+                }
+                .toList()
+                .toImmutableList()
+        }
+    }
+    val diagonalHeaderHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+        val windowHeight = androidx.compose.ui.platform.LocalWindowInfo.current
+            .containerSize.height.toDp()
+        ((windowHeight - paddingValues.calculateTopPadding()) * 0.85f)
+            .coerceAtLeast(240.dp)
+    }
+    // 沉浸模式：立体书架占满内容区，下方原始书架的网格整块不渲染。
+    val dimensionalShelfImmersive = dimensionalShelfVisible &&
+        uiState.settings.bookshelfDimensionalShelfImmersive &&
+        dimensionalShelfBooks.isNotEmpty()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1760,7 +1858,46 @@ fun BookshelfPage(
                     if (this != null) Modifier.skipToLookaheadSize() else Modifier
                 }
             )
+            // 只在有字母索引时观察手势：手指在书架区域滑动就唤醒索引条并重新计时。
+            .then(
+                if (alphabetIndexAvailable) {
+                    Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent()
+                                indexInteractionTick++
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
+        if (dimensionalShelfImmersive) {
+            DimensionalBookshelf(
+                books = dimensionalShelfBooks,
+                onOpen = { index ->
+                    val item = dimensionalShelfItems.getOrNull(index) ?: return@DimensionalBookshelf
+                    if (dimensionalShelfOpenDetail) {
+                        onBookLongClick(item.book, null)
+                    } else {
+                        onBookClick(item.book, null)
+                    }
+                },
+                onPreview = { index ->
+                    dimensionalShelfItems.getOrNull(index)?.let { onBookLongClick(it.book, null) }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .extendIntoHorizontalPadding(gridContentHorizontalPadding)
+                    .padding(top = paddingValues.calculateTopPadding())
+                    .padding(vertical = BookshelfDimensionalShelfVerticalPadding),
+                preferCache = true,
+                hapticEnabled = uiState.settings.bookshelfDimensionalShelfHaptic,
+            )
+            return@Box
+        }
         FastScrollLazyVerticalGrid(
             columns = gridCells,
             state = gridState,
@@ -1777,7 +1914,10 @@ fun BookshelfPage(
                     }
                 ),
             contentPadding = adaptiveContentPaddingBookshelf(
-                top = paddingValues.calculateTopPadding(),
+                // 沉浸网格下 chip 与新封面之间再留 8dp（约 +30%）：封面顶到 chip 下沿时
+                // 分类栏和第一排封面会糊成一块。
+                top = paddingValues.calculateTopPadding() +
+                        if (immersiveGrid) 8.dp else 0.dp,
                 bottom = (if (uiState.useRaisedBottomInset) 120.dp else 8.dp)
                     .coerceAtLeast(LocalBottomOverlayPadding.current),
                 horizontal = if (immersiveGrid) 0.dp else 8.dp,
@@ -1790,6 +1930,63 @@ fun BookshelfPage(
             horizontalArrangement = Arrangement.spacedBy(gridSpacing),
             showFastScroll = showFastScroll
         ) {
+            if (dimensionalShelfBooks.isNotEmpty()) {
+                item(
+                    key = BookshelfDimensionalShelfItemKey,
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    DimensionalBookshelf(
+                        books = dimensionalShelfBooks,
+                        onOpen = { index ->
+                            val item = dimensionalShelfItems.getOrNull(index) ?: return@DimensionalBookshelf
+                            if (dimensionalShelfOpenDetail) {
+                                onBookLongClick(item.book, null)
+                            } else {
+                                onBookClick(item.book, null)
+                            }
+                        },
+                        onPreview = { index ->
+                            dimensionalShelfItems.getOrNull(index)?.let { onBookLongClick(it.book, null) }
+                        },
+                        modifier = Modifier
+                            .extendIntoHorizontalPadding(gridContentHorizontalPadding)
+                            .padding(vertical = BookshelfDimensionalShelfVerticalPadding),
+                        preferCache = true,
+                        hapticEnabled = uiState.settings.bookshelfDimensionalShelfHaptic,
+                    )
+                }
+            }
+            if (diagonalHeaderBooks.isNotEmpty()) {
+                item(
+                    key = BookshelfDiagonalHeaderItemKey,
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    BookshelfHeader(
+                        style = BookshelfHeaderStyle.Diagonal,
+                        books = diagonalHeaderBooks,
+                        diagonalHeight = diagonalHeaderHeight,
+                        onOpen = { index ->
+                            val headerBook = diagonalHeaderBooks.getOrNull(index)
+                            val item = headerBook?.let { header ->
+                                books.firstOrNull { it.book.bookUrl == header.bookUrl }
+                            }
+                            if (item != null) {
+                                if (dimensionalShelfOpenDetail) {
+                                    onBookLongClick(item.book, null)
+                                } else {
+                                    onBookClick(item.book, null)
+                                }
+                            }
+                        },
+                        onPreview = { index ->
+                            diagonalHeaderBooks.getOrNull(index)?.let { headerBook ->
+                                books.firstOrNull { it.book.bookUrl == headerBook.bookUrl }
+                                    ?.let { onBookLongClick(it.book, null) }
+                            }
+                        },
+                    )
+                }
+            }
             itemsIndexed(
                 items = displayBooks,
                 key = { _, item -> item.book.bookUrl },
@@ -1891,5 +2088,50 @@ fun BookshelfPage(
                 }
             }
         }
+
+        if (alphabetSections.isNotEmpty()) {
+            val alphabetLabels = remember(alphabetSections) {
+                alphabetSections.map { it.first }.toImmutableList()
+            }
+            val shelfHeaderCount =
+                if (diagonalHeaderBooks.isNotEmpty() ||
+                    (dimensionalShelfVisible && dimensionalShelfBooks.isNotEmpty())
+                ) 1 else 0
+            val indexScope = rememberCoroutineScope()
+    // 字母索引闲置 3 秒自动淡出，手指在书架上移动时重新出现并重新计时。
+    var indexBarVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(indexInteractionTick, alphabetIndexAvailable, alphabetLabels) {
+        if (!alphabetIndexAvailable || alphabetLabels.isEmpty()) return@LaunchedEffect
+        indexBarVisible = true
+        if (indexInteractionTick > 0) {
+            kotlinx.coroutines.delay(3000)
+            indexBarVisible = false
+        }
+    }
+            val indexBarAlpha by animateFloatAsState(
+                targetValue = if (indexBarVisible) 1f else 0f,
+                animationSpec = tween(220),
+                label = "alphabetIndexAlpha",
+            )
+            MochiIndexBar(
+                labels = alphabetLabels,
+                onSelect = { index ->
+                    indexInteractionTick++
+                    val target = alphabetSections.getOrNull(index)?.second ?: return@MochiIndexBar
+                    indexScope.launch {
+                        gridState.scrollToItem((target + shelfHeaderCount).coerceAtLeast(0))
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 2.dp)
+                    .graphicsLayer { alpha = indexBarAlpha }
+                    .semantics { contentDescription = alphabetIndexDescription },
+            )
+        }
     }
 }
+
+private const val BookshelfDimensionalShelfItemKey = "bookshelf:dimensional"
+private const val BookshelfDiagonalHeaderItemKey = "bookshelf:diagonal"
+private val BookshelfDimensionalShelfVerticalPadding = 8.dp

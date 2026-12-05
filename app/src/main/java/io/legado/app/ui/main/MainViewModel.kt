@@ -132,6 +132,7 @@ private fun buildMainUiState(
         showBottomView = appShell.showBottomView,
         useFloatingBottomBar = appShell.useFloatingBottomBar,
         mochiNavAccessory = appShell.mochiNavAccessory,
+    mochiNavBarHeight = appShell.mochiNavBarHeight,
         recentBook = recentBooks?.firstOrNull()?.let { recent ->
             recent.bookUrl?.let { url ->
                 MainRecentBookUi(
@@ -140,6 +141,7 @@ private fun buildMainUiState(
                     author = recent.author,
                     origin = recent.origin,
                     coverPath = recent.coverPath,
+                    progress = recent.chapterProgress ?: 0f,
                 )
             }
         },

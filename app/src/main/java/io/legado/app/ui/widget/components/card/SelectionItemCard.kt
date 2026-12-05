@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -55,6 +56,7 @@ import io.legado.app.ui.widget.components.text.AppText
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import kotlin.math.abs
 
 @Composable
 fun SelectionItemCard(
@@ -75,6 +77,8 @@ fun SelectionItemCard(
     dropdownContent: @Composable (ColumnScope.(onDismiss: () -> Unit) -> Unit)? = null,
     containerColor: Color? = null,
     selectedContainerColor: Color? = null,
+    cornerRadius: Dp = 12.dp,
+    contentColor: Color? = null,
     contentDescription: String? = null,
     enableSwitchContentDescription: String? = null,
     editContentDescription: String? = null,
@@ -95,6 +99,17 @@ fun SelectionItemCard(
         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "CardColor"
     )
+    // 现代黑白会把「贴纸」卡片画成纯黑 / 纯白，而主题前景色始终是相反色。
+    // 卡片底色和主题前景对比不足时，按底色亮度强制黑 / 白，避免深色白底白字、浅色黑底黑字。
+    val resolvedContentColor = contentColor ?: run {
+        val preferred = LegadoTheme.colorScheme.onSurface
+        val containerLuminance = animatedContainerColor.luminance()
+        if (abs(preferred.luminance() - containerLuminance) < 0.4f) {
+            if (containerLuminance > 0.5f) Color.Black else Color.White
+        } else {
+            preferred
+        }
+    }
 
     GlassCard(
         onClick = onToggleSelection,
@@ -120,8 +135,9 @@ fun SelectionItemCard(
                     Modifier
                 }
             ),
-        cornerRadius = 12.dp,
+        cornerRadius = cornerRadius,
         containerColor = animatedContainerColor,
+        contentColor = resolvedContentColor,
         elevation = elevation
     ) {
         SelectionItemCardContent(
@@ -132,6 +148,7 @@ fun SelectionItemCard(
             isSelected = isSelected,
             inSelectionMode = inSelectionMode,
             leadingContent = leadingContent,
+            contentColor = resolvedContentColor,
             onEnabledChange = onEnabledChange,
             onClickEdit = onClickEdit,
             trailingAction = trailingAction,
@@ -159,7 +176,8 @@ fun SelectionItemCardContent(
     dropdownContent: @Composable (ColumnScope.(onDismiss: () -> Unit) -> Unit)? = null,
     enableSwitchContentDescription: String? = null,
     editContentDescription: String? = null,
-    moreContentDescription: String? = null
+    moreContentDescription: String? = null,
+    contentColor: Color? = null,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val defaultEditDescription = stringResource(R.string.edit)
@@ -242,7 +260,10 @@ fun SelectionItemCardContent(
                         }
                         else -> null
                     },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    colors = ListItemDefaults.colors(
+                        containerColor = Color.Transparent,
+                        contentColor = contentColor ?: LegadoTheme.colorScheme.onSurface,
+                    )
                 ) {
                     AppText(
                         text = title,
@@ -333,6 +354,8 @@ fun LazyItemScope.ReorderableSelectionItem(
     dropdownContent: @Composable (ColumnScope.(onDismiss: () -> Unit) -> Unit)? = null,
     containerColor: Color? = null,
     selectedContainerColor: Color? = null,
+    cornerRadius: Dp = 12.dp,
+    contentColor: Color? = null,
     contentDescription: String? = null,
     enableSwitchContentDescription: String? = null,
     editContentDescription: String? = null,

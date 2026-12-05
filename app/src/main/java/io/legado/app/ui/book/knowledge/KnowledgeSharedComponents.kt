@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.knowledge
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
@@ -29,6 +32,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.card.GlassCard
+import io.legado.app.ui.widget.components.card.resolveBaseCardShape
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.text.AnimatedTextLine
 import io.legado.app.ui.widget.components.text.AppText
@@ -208,9 +212,17 @@ fun TagChip(
     showCloseIcon: Boolean = false,
     onClick: () -> Unit,
 ) {
-    GlassCard(
-        onClick = onClick,
-        containerColor = LegadoTheme.colorScheme.secondaryContainer,
+    // 标签是「强调容器」：底色必须是 secondaryContainer 原色（现代黑白浅色=纯黑、
+    // 深色=纯白）。走 GlassCard 时容器透明度 / 卡片背景图 / Mochi 浅色默认白底
+    // 都可能把它盖成白色，浅色下就成了白底白字。这里直接画底色。
+    val container = LegadoTheme.colorScheme.secondaryContainer
+    val content = LegadoTheme.colorScheme.onSecondaryContainer
+    val shape = resolveBaseCardShape()
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(container)
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(
@@ -224,7 +236,7 @@ fun TagChip(
             AnimatedTextLine(
                 text = text,
                 style = LegadoTheme.typography.labelSmall,
-                color = LegadoTheme.colorScheme.onSecondaryContainer,
+                color = content,
             )
             if (showCloseIcon) {
                 Spacer(modifier = Modifier.width(2.dp))
@@ -232,7 +244,7 @@ fun TagChip(
                     imageVector = Icons.Default.Close,
                     contentDescription = null,
                     modifier = Modifier.size(12.dp),
-                    tint = LegadoTheme.colorScheme.onSecondaryContainer,
+                    tint = content,
                 )
             }
         }

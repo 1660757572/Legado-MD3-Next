@@ -1,5 +1,8 @@
 package io.legado.app.ui.book.read
 
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -7,18 +10,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ColorMatrix as ComposeColorMatrix
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.time.LocalTime
-import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.random.Random
 
 
 object EyeProtection {
@@ -177,88 +189,181 @@ fun Modifier.eyeProtectionColorFilter(
 }
 
 /**
- * 纸纹叠层。用确定性的短纤维和细颗粒画出纸张手感，不引入位图资源；
- * 只在护眼模式开启且用户打开「模拟纸纹」时参与绘制。
+ * 纸纹叠层。
+ *
+ * HyperOS 的 Paper Mode 是在合成结果上做逐像素的明暗抖动（dynamic grain），
+ * 靠打散 OLED 画面的“过分锐利”来获得纸面观感，不是往屏幕上贴一张纤维图。
+ * 这里按同样思路做，不再画纤维、纸屑和帘纹 —— 那些规则结构会被眼睛读成“贴图”，
+ * 在高 ppi 屏上还会叠出条纹。
+ *
+ * - 颗粒来自一张可平铺的噪声：1px 等向残差叠 8px 等向残差，混出细砂与絮状起伏。
+ * - 浅色背景用 [BlendMode.Multiply] 只压暗、不改色相；深色背景用 [BlendMode.Plus]
+ *   稀疏提亮，对应纸在暗处只靠环境光反射的样子。
+ * - 强度只改混合 alpha，贴图全局只生成一次，不随拖动滑杆重建。
+ * - 颗粒相位取自单调时钟而不是动画：画面静止时不注册任何刷新帧；
+ *   翻页、滚动、弹菜单这些本来就要重绘的时刻，图案会换一个偏移，看起来就是“活的”。
  */
+@Composable
 fun Modifier.eyeProtectionPaperOverlay(
     enabled: Boolean,
     strength: Int,
     isDark: Boolean,
 ): Modifier {
     if (!enabled || strength <= 0) return this
-    return drawWithCache {
-        val amount = (strength / 100f).coerceIn(0f, 1f)
-        val fiberColor = if (isDark) Color.White else Color(0xFF6A4C31)
-        val width = size.width
-        val height = size.height
-        if (width <= 0f || height <= 0f) {
-            return@drawWithCache onDrawWithContent { drawContent() }
+    val alpha = remember(strength, isDark) { PaperGrain.blendAlpha(strength, isDark) }
+    if (alpha <= 0f) return this
+    val brush = remember(isDark) { PaperGrain.brush(isDark) }
+    val blendMode = if (isDark) BlendMode.Plus else BlendMode.Multiply
+    return drawWithContent {
+        drawContent()
+        // 平移不超过一个贴图周期；绘制矩形向左上多铺一格，保证四边不露空。
+        val drift = PaperGrain.driftOffset(
+            (SystemClock.elapsedRealtime() / PaperGrain.PHASE_WINDOW_MS).toInt()
+        )
+        val tile = PaperGrain.TILE_SIZE.toFloat()
+        drawRect(
+            brush = brush,
+            topLeft = Offset(-drift.x, -drift.y),
+            size = Size(size.width + tile, size.height + tile),
+            alpha = alpha,
+            blendMode = blendMode,
+        )
+    }
+}
+
+/**
+ * 文字柔化：模拟纸张漫反射，让字边不再是刀切一样的硬边。
+ *
+ * RenderEffect 的模糊只有 Android 12（API 31）以上支持；更低版本直接不生效，
+ * 不伪装成“已支持”。半径很小，靠边缘羽化而不是整屏糊，避免牺牲可读性。
+ */
+@Composable
+fun Modifier.eyeProtectionTextSoftening(enabled: Boolean): Modifier {
+    if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
+    val radius = with(LocalDensity.current) { TEXT_SOFTENING_RADIUS_DP.dp.toPx() }
+    val effect = remember(radius) { BlurEffect(radius, radius, TileMode.Clamp) }
+    return graphicsLayer {
+        renderEffect = effect
+    }
+}
+
+/** 文字柔化半径，单位 dp；再大就会明显降低小字可读性。 */
+private const val TEXT_SOFTENING_RADIUS_DP = 0.6f
+
+/**
+ * 纸纹噪声本体。只在这里生成一次贴图，之后靠混合 alpha 调强度。
+ *
+ * 说明：噪声中心落在 1.0 以下，因此叠加后画面平均会略暗一点点，
+ * 这是“纸面不是纯白”的固有特征，也让压暗在暗部仍然成立。
+ */
+internal object PaperGrain {
+    const val TILE_SIZE = 512
+
+    /** 贴图内最暗像素的亮度，即 1 - [GRAIN_DEPTH]。 */
+    private const val GRAIN_DEPTH = 0.45f
+    private const val LIGHT_MAX_ALPHA = 0.22f
+    private const val DARK_MAX_ALPHA = 0.08f
+
+    /** 强度曲线指数，让中低档位更快进入可见区间。 */
+    private const val STRENGTH_CURVE = 0.65f
+    private const val DEFAULT_SEED = 0x5EED1979
+
+    /** 颗粒换相的窗口长度；它不是刷新周期，只是“两次重绘之间够不够久”的阈值。 */
+    const val PHASE_WINDOW_MS = 4_000L
+
+    /**
+     * 四个相位偏移，都小于一个贴图周期。偏移只改变图案落点，
+     * 因为贴图本身可平铺，平移后边界依旧无缝。
+     */
+    private val DRIFT = arrayOf(
+        Offset(0f, 0f),
+        Offset(151f, 47f),
+        Offset(89f, 203f),
+        Offset(233f, 121f),
+    )
+
+    fun driftOffset(phase: Int): Offset = DRIFT[phase and 3]
+
+    fun blendAlpha(strength: Int, isDark: Boolean): Float {
+        val normalized = strength.coerceIn(0, 100) / 100f
+        if (normalized <= 0f) return 0f
+        val max = if (isDark) DARK_MAX_ALPHA else LIGHT_MAX_ALPHA
+        return max * normalized.pow(STRENGTH_CURVE)
+    }
+
+    /**
+     * 生成 [size] × [size] 的可平铺颗粒，返回每个像素的亮度乘子。
+     * 取值落在 [1 - [GRAIN_DEPTH], 1]，只压暗不抬亮；同一 seed 结果稳定。
+     */
+    fun grainValues(size: Int = TILE_SIZE, seed: Int = DEFAULT_SEED): FloatArray {
+        require(size > 16) { "size must be greater than 16" }
+        val random = Random(seed)
+        val count = size * size
+        val white = FloatArray(count) { random.nextFloat() }
+        // 1px 等向模糊的残差：细砂；8px 等向模糊的残差：纸面絮状起伏。
+        // 两次模糊都按环面索引取样，贴图左右/上下边界自然衔接，平铺不出接缝。
+        val fineBlur = boxBlur(white, size, radiusX = 1, radiusY = 1)
+        val coarseBlur = boxBlur(white, size, radiusX = 8, radiusY = 8)
+        return FloatArray(count) { index ->
+            val fine = ((white[index] - fineBlur[index]) / 0.27f).coerceIn(-1f, 1f)
+            val coarse = ((coarseBlur[index] - 0.5f) / 0.05f).coerceIn(-1f, 1f)
+            val grain = (fine * 0.62f + coarse * 0.38f).coerceIn(-1f, 1f)
+            1f - GRAIN_DEPTH * (0.5f + 0.5f * grain)
         }
-        // 纸浆纤维：长短、方向、弯曲度三层叠加，避免上一版“横向短线阵”的规则感。
-        val fibers = List(760) { index ->
-            val x = ((index * 0.61803399f) % 1f) * width
-            val y = ((index * 0.75487766f) % 1f) * height
-            val length = 3f + (index % 11) * 1.4f
-            val curl = ((index % 7) - 3) * 0.75f
-            val bend = ((index % 13) - 6) * 0.8f
-            val path = Path().apply {
-                moveTo(x, y)
-                quadraticTo(x + length * 0.5f, y + bend, x + length, y + curl)
-            }
-            Triple(path, 0.45f + (index % 6) * 0.11f, 0.55f + (index % 4) * 0.16f)
+    }
+
+    private val lightValues: FloatArray by lazy { grainValues() }
+    private val lightBrush: Brush by lazy { buildBrush(lightValues) }
+    private val darkBrush: Brush by lazy {
+        val values = lightValues
+        buildBrush(FloatArray(values.size) { 1f - values[it] })
+    }
+
+    fun brush(isDark: Boolean): Brush = if (isDark) darkBrush else lightBrush
+
+    private fun buildBrush(values: FloatArray): Brush {
+        val size = TILE_SIZE
+        val pixels = IntArray(values.size)
+        for (index in values.indices) {
+            val level = (values[index] * 255f).roundToInt().coerceIn(0, 255)
+            pixels[index] = (255 shl 24) or (level shl 16) or (level shl 8) or level
         }
-        // 纸浆絮团：低频大斑块，提供“捣浆不均”的深浅，而不是均匀噪点。
-        val mottles = List(34) { index ->
-            val x = ((index * 0.381966f) % 1f) * width
-            val y = ((index * 0.2360679f) % 1f) * height
-            val radius = (width * 0.018f) + (index % 5) * (width * 0.008f)
-            Triple(Offset(x, y), radius, 0.18f + (index % 4) * 0.12f)
-        }
-        // 细小纸屑/纤维节点。
-        val specks = List(360) { index ->
-            val x = ((index * 0.41421356f) % 1f) * width
-            val y = ((index * 0.73205081f) % 1f) * height
-            val radius = 0.55f + (index % 3) * 0.4f
-            Triple(Offset(x, y), radius, 0.55f + (index % 5) * 0.08f)
-        }
-        onDrawWithContent {
-            drawContent()
-            val fiberAlpha = (0.026f + 0.14f * amount) * if (isDark) 0.75f else 1f
-            mottles.forEach { (center, radius, alpha) ->
-                drawCircle(
-                    color = fiberColor.copy(alpha = fiberAlpha * alpha * 0.55f),
-                    radius = radius,
-                    center = center,
-                )
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        return TileShaderBrush(
+            ImageShader(bitmap.asImageBitmap(), TileMode.Repeated, TileMode.Repeated)
+        )
+    }
+
+    private fun boxBlur(src: FloatArray, size: Int, radiusX: Int, radiusY: Int): FloatArray {
+        val horizontal = if (radiusX > 0) blurAxis(src, size, radiusX, vertical = false) else src
+        return if (radiusY > 0) blurAxis(horizontal, size, radiusY, vertical = true) else horizontal
+    }
+
+    private fun blurAxis(src: FloatArray, size: Int, radius: Int, vertical: Boolean): FloatArray {
+        val out = FloatArray(src.size)
+        val span = radius * 2 + 1
+        val inv = 1f / span
+        for (line in 0 until size) {
+            var acc = 0f
+            for (step in -radius..radius) {
+                acc += src[indexOf(line, step, size, vertical)]
             }
-            fibers.forEach { (path, alpha, strokeWidth) ->
-                drawPath(
-                    path = path,
-                    color = fiberColor.copy(alpha = fiberAlpha * alpha),
-                    style = Stroke(width = strokeWidth),
-                )
-            }
-            specks.forEach { (center, radius, alpha) ->
-                drawCircle(
-                    color = fiberColor.copy(alpha = fiberAlpha * alpha),
-                    radius = radius,
-                    center = center,
-                )
-            }
-            // 极淡的纵向帘纹，模拟抄纸时纤维沿水流方向的轻微取向。
-            val threadAlpha = fiberAlpha * 0.16f
-            var x = 0f
-            val step = max(18f, width / 46f)
-            while (x <= width) {
-                drawLine(
-                    color = fiberColor.copy(alpha = threadAlpha),
-                    start = Offset(x, 0f),
-                    end = Offset(x + height * 0.008f, height),
-                    strokeWidth = 0.8f,
-                )
-                x += step
+            for (position in 0 until size) {
+                out[indexOf(line, position, size, vertical)] = acc * inv
+                acc += src[indexOf(line, position + radius + 1, size, vertical)]
+                acc -= src[indexOf(line, position - radius, size, vertical)]
             }
         }
+        return out
+    }
+
+    private fun indexOf(line: Int, position: Int, size: Int, vertical: Boolean): Int {
+        val wrapped = ((position % size) + size) % size
+        return if (vertical) wrapped * size + line else line * size + wrapped
+    }
+
+    private class TileShaderBrush(private val shader: Shader) : ShaderBrush() {
+        override fun createShader(size: Size): Shader = shader
     }
 }
 

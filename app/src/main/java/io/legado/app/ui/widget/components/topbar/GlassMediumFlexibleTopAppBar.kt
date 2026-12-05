@@ -57,6 +57,8 @@ fun GlassMediumFlexibleTopAppBar(
     isContentScrolled: Boolean? = null,
     compactMiuixActions: Boolean = false,
     titleAlignment: TopBarTitleAlignment = TopBarTitleAlignment.Center,
+    /** 页面自管的滚动进度，用于渐进模糊/玻璃；null 时用顶栏自身的折叠量。 */
+    scrollBlurProgress: (() -> Float)? = null,
     bottomContent: @Composable (ColumnScope.() -> Unit)? = null
 ) {
 
@@ -83,6 +85,7 @@ fun GlassMediumFlexibleTopAppBar(
                 title, subtitle = subtitle, navigationIcon = navigationIcon, actions = actions,
                 scrollBehavior = scrollBehavior, expandable = true,
                 titleAlignment = titleAlignment,
+                scrollBlurProgress = scrollBlurProgress,
             )
             bottomContent?.invoke(this)
         }

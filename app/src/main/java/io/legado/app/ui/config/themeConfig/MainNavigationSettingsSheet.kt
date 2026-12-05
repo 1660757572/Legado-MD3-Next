@@ -26,11 +26,13 @@ import io.legado.app.ui.widget.components.card.ReorderableSelectionItem
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
+import io.legado.app.ui.widget.components.settingItem.SliderSettingItem
 import io.legado.app.utils.move
 import io.legado.app.utils.toastOnUi
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 private const val MAX_PHONE_NAV_ITEMS = 5
+private const val MAX_MOCHI_ICON_ONLY_NAV_ITEMS = 6
 
 @Composable
 fun MainNavigationSettingsSheet(
@@ -43,6 +45,7 @@ fun MainNavigationSettingsSheet(
     onRequestNavigationIcon: (String) -> Unit,
     onClearNavigationIcon: (String) -> Unit,
     onSetLabelVisibilityMode: (String) -> Unit,
+    onSetMochiNavBarHeight: (Int) -> Unit,
 ) {
     var showNavigationIcons by remember(show) { mutableStateOf(false) }
     var navigationItems by remember(show) {
@@ -78,11 +81,19 @@ fun MainNavigationSettingsSheet(
     val isLargeScreen = configuration.screenWidthDp >= 600 ||
         configuration.smallestScreenWidthDp >= 600
     val visibleItems = navigationItems.filter { isRouteVisible(it.route) }
-    val atVisibleLimit = !isLargeScreen && visibleItems.size >= MAX_PHONE_NAV_ITEMS
+    // Mochi 栏在「仅图标」模式下每项更窄，允许放 6 个；带文字时仍按手机的 5 个上限。
+    val mochiIconOnly = settings.composeEngine.equals("mochi", ignoreCase = true) &&
+        settings.labelVisibilityMode == "unlabeled"
+    val maxVisibleItems = when {
+        mochiIconOnly -> MAX_MOCHI_ICON_ONLY_NAV_ITEMS
+        isLargeScreen -> Int.MAX_VALUE
+        else -> MAX_PHONE_NAV_ITEMS
+    }
+    val atVisibleLimit = visibleItems.size >= maxVisibleItems
 
     fun setVisibilityForRoute(route: String, visible: Boolean) {
         if (visible && atVisibleLimit) {
-            context.toastOnUi("手机导航栏最多只能设置 5 个页面")
+            context.toastOnUi("导航栏最多只能设置 $maxVisibleItems 个页面")
             return
         }
         onSetVisible(route, visible)
@@ -123,6 +134,19 @@ fun MainNavigationSettingsSheet(
                 entryValues = stringArrayResource(R.array.label_vis_mode_value),
                 onValueChange = onSetLabelVisibilityMode,
             )
+            if (settings.composeEngine.equals("mochi", ignoreCase = true)) {
+                // 标签栏高度：附件条内容也按同一比例缩放，见 MainScreen 的 mochiNavScale。
+                SliderSettingItem(
+                    title = stringResource(R.string.mochi_nav_bar_height),
+                    description = stringResource(R.string.mochi_nav_bar_height_summary),
+                    value = settings.mochiNavBarHeight.toFloat(),
+                    defaultValue = 64f,
+                    valueRange = 52f..72f,
+                    steps = 19,
+                    valueLabel = { "${it.toInt()} dp" },
+                    onValueChange = { onSetMochiNavBarHeight(it.toInt()) },
+                )
+            }
             val customIconCount = listOf(
                 settings.navIconHome,
                 settings.navIconBookshelf,
@@ -171,7 +195,8 @@ fun MainNavigationSettingsSheet(
                         title = stringResource(destination.labelId),
                         isEnabled = true,
                         containerColor = LegadoTheme.colorScheme.onSheetContent,
-                        // 「我的」固定启用，只允许排序；其余项达到 5 个上限后禁用关闭开关。
+                        // 「我的」固定启用，只允许排序；其余项达到上限（默认 5，
+                        // Mochi 仅图标模式下 6）后禁用关闭开关。
                         onEnabledChange = if (destination == MainDestination.My) null else {
                             { setVisibilityForRoute(destination.route, false) }
                         },

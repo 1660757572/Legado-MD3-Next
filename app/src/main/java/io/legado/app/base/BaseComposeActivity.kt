@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -33,11 +34,15 @@ import io.legado.app.domain.model.settings.diffFrom
 import io.legado.app.help.config.ThemeConfigStore
 import io.legado.app.ui.book.read.eyeProtectionColorFilter
 import io.legado.app.ui.book.read.eyeProtectionPaperOverlay
+import io.legado.app.ui.book.read.eyeProtectionTextSoftening
 import io.legado.app.ui.book.read.rememberEyeProtectionActive
+import io.legado.app.ui.book.read.ReadSessionPresence
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.AppTheme
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalMochiThemeRevealState
+import io.legado.app.ui.theme.MochiToastLayer
+import io.legado.app.ui.theme.MochiToastBridge
 import io.legado.app.utils.LogUtils
 import io.legado.app.utils.disableAutoFill
 import io.legado.app.utils.isNightMode
@@ -66,6 +71,21 @@ abstract class BaseComposeActivity(
     @Composable
     protected abstract fun Content()
 
+    /**
+     * 是否由本 Activity 自己按当前路由维护「书源页退回系统 Toast」的开关。
+     *
+     * 只有主壳会随导航栈实时改写它；其余 Activity 进入时必须清掉，
+     * 否则从书源页跳到别的界面后开关一直为 true，全局 Mochi toast 都退回系统样式。
+     */
+    protected open val ownsToastSuppression: Boolean = false
+
+    override fun onResume() {
+        super.onResume()
+        if (!ownsToastSuppression) {
+            MochiToastBridge.suppress = false
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         window.decorView.disableAutoFill()
         AppContextWrapper.applyFont(this)
@@ -91,7 +111,7 @@ abstract class BaseComposeActivity(
                 SyncWindowBackground()
                 val themeSettings by themeSettingsGateway.settings
                     .collectAsStateWithLifecycle(initialThemeSettings)
-                val eyeProtectionActive = rememberEyeProtectionActive(
+                val rawEyeProtectionActive = rememberEyeProtectionActive(
                     enabled = themeSettings.eyeProtectionEnabled,
                     autoNight = themeSettings.eyeProtectionAutoNight,
                     isDark = uiConfiguration.isDarkTheme,
@@ -99,6 +119,11 @@ abstract class BaseComposeActivity(
                     startTime = themeSettings.eyeProtectionStartTime,
                     endTime = themeSettings.eyeProtectionEndTime,
                 )
+                val readerActive by ReadSessionPresence.active
+                    .collectAsStateWithLifecycle(false)
+                // 「仅在阅读时启用」：Activity 根部不知道当前页，靠阅读路由登记的在场计数判断。
+                val eyeProtectionActive = rawEyeProtectionActive &&
+                    (!themeSettings.eyeProtectionOnlyInReader || readerActive)
                 val themeRevealState = rememberMochiThemeRevealState()
                 CompositionLocalProvider(
                     LocalMochiThemeRevealState provides themeRevealState
@@ -119,7 +144,26 @@ abstract class BaseComposeActivity(
                                     isDark = uiConfiguration.isDarkTheme,
                                 )
                         ) {
-                            Content()
+                            // 柔化必须作用在内容层：颗粒叠在柔化之后，才能保持“细砂 + 软边”的层次。
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .eyeProtectionTextSoftening(
+                                        enabled = eyeProtectionActive &&
+                                            themeSettings.eyeProtectionPaperEnabled &&
+                                            themeSettings.eyeProtectionPaperSoftText,
+                                    )
+                            ) {
+                                Content()
+                            }
+                            // Mochi 引擎自带 toast host；其余引擎补一层 Mochi 风格宿主，
+                            // 让 toastOnUi 不再落到系统 Toast（书源 JS 的 toast 走 toastForJs，不受影响）。
+                            if (LegadoTheme.composeEngine != ComposeEngine.Mochi) {
+                                MochiToastLayer(
+                                    colorScheme = MaterialTheme.colorScheme,
+                                    isDark = uiConfiguration.isDarkTheme,
+                                )
+                            }
                         }
                     }
                 }
@@ -166,6 +210,11 @@ abstract class BaseComposeActivity(
             themeColor(com.google.android.material.R.attr.colorSurface),
             true
         )
+        // 手势小白条的前景（图标/横条）一直没按主题同步：深色页面下仍是浅色条，
+        // 看起来像一条没沉浸的白色浮层。跟状态栏一样按解析后的明暗设置。
+        WindowCompat.getInsetsController(window, window.decorView)
+            .isAppearanceLightNavigationBars =
+            !appUiConfigurationGateway.currentConfiguration.isDarkTheme
 
         val shell = appUiConfigurationGateway.currentConfiguration.appShell
         setSystemBarVisibility(shell.showStatusBar, shell.showNavigationBar)

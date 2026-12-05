@@ -46,10 +46,12 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,6 +62,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -153,6 +156,12 @@ fun BookCoverImage(
     onImageAspectRatio: ((Float) -> Unit)? = null,
     /** 默认不画书脊；只有书架页打开这个开关。 */
     showSpine: Boolean = false,
+    /**
+     * 共享转场期间的裁剪圆角（单位 dp）。调用方把 `.clip(...)` 加在 sharedBounds 外面时，
+     * overlay 里飞的那块封面是不带裁剪的，尺寸变化过程中会露出直角——这里补一份交给
+     * `clipInOverlayDuringTransition`，圆角会随封面收缩进度一起变大。
+     */
+    sharedClipRadius: Dp? = null,
 ) {
     val context = LocalContext.current
     val isNight = LegadoTheme.isDark
@@ -199,14 +208,34 @@ fun BookCoverImage(
             isUsingDefaultCover ||
                 (showLoadingPlaceholder && showLoadingDefault)
         )
+    val coverDensity = LocalDensity.current
+    val screenWidthPx = with(coverDensity) {
+        LocalConfiguration.current.screenWidthDp.dp.toPx()
+    }
     Box(
         modifier = modifier.then(
             with(sharedTransitionScope) {
                 if (this != null && animatedVisibilityScope != null && sharedCoverKey != null) {
+                    val transitionClipShape = sharedClipRadius?.let { radius ->
+                        // 圆角跟着「已经缩了多少」走：起点是整块页面（square），
+                        // 收到附件条那一格时正好是 48dp 圆形封面。
+                        remember(radius, screenWidthPx, coverDensity) {
+                            ShrinkingCoverShape(
+                                fullWidthPx = screenWidthPx,
+                                targetRadiusDp = radius.value,
+                                densityValue = coverDensity.density,
+                            )
+                        }
+                    }
                     Modifier.sharedBounds(
                         sharedContentState = rememberSharedContentState(sharedCoverKey),
                         animatedVisibilityScope = animatedVisibilityScope,
                         renderInOverlayDuringTransition = renderInOverlayDuringTransition,
+                        clipInOverlayDuringTransition = if (transitionClipShape != null) {
+                            OverlayClip(transitionClipShape)
+                        } else {
+                            OverlayClip(RectangleShape)
+                        },
                     )
                 } else {
                     Modifier
@@ -382,6 +411,9 @@ fun CoilBookCover(
     }
 
     val coilDensity = LocalDensity.current
+    val screenWidthPx = with(coilDensity) {
+        LocalConfiguration.current.screenWidthDp.dp.toPx()
+    }
     Box(
         modifier = modifier
             .aspectRatio(5f / 7f)
@@ -562,7 +594,7 @@ private fun BookSpineOverlay(modifier: Modifier = Modifier) {
 internal fun rememberSharedCoverTransitionShape(
     sharedCoverKey: String?,
     radius: Dp,
-    animatedVisibilityScope: AnimatedVisibilityScope?
+    animatedVisibilityScope: AnimatedVisibilityScope?,
 ): Shape {
     if (sharedCoverKey == null || animatedVisibilityScope == null) {
         return remember(radius) { RoundedCornerShape(radius) }
@@ -600,6 +632,38 @@ internal fun rememberSharedCoverTransitionShape(
 
 /** 与 ReaderSharedBounds 同一条临界阻尼弹簧：封面展开/收拢一次到位，不出现回弹。 */
 private val sharedCoverBoundsSpring = spring<Rect>(dampingRatio = 1f, stiffness = 380f)
+
+/**
+ * 共享封面在 overlay 里飞行时的裁剪：圆角按「当前宽度相对整屏收了多少」插值。
+ *
+ * 附件条那种「把整页缩成一枚圆形封面」的转场，两端圆角差很大（页面≈方角、封面=24dp 圆形）；
+ * 固定圆角会让封面在退回附件条的路上一直保持直角，最后一下才跳成圆。这里用宽度比例做进度，
+ * 圆角随收缩连续变大，收尾正好等于目标圆角。
+ */
+private class ShrinkingCoverShape(
+    private val fullWidthPx: Float,
+    private val targetRadiusDp: Float,
+    private val densityValue: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val progress = if (fullWidthPx <= 0f) {
+            1f
+        } else {
+            (1f - size.width / fullWidthPx).coerceIn(0f, 1f)
+        }
+        // 起步是一块方角页面，收满时是目标圆角（附件条为 48dp 圆形封面）。
+        val radiusPx = targetRadiusDp * densityValue * progress
+        val maxRadiusPx = minOf(size.width, size.height) / 2f
+        val clamped = radiusPx.coerceIn(0f, maxRadiusPx)
+        return Outline.Rounded(
+            RoundRect(0f, 0f, size.width, size.height, clamped, clamped)
+        )
+    }
+}
 
 /** 圆角半径延迟到绘制期才读的 [Shape]，避免动画值进组合导致每帧重组。 */
 private class SharedCoverTransitionShape(

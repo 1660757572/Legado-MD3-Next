@@ -145,6 +145,8 @@ fun AppModalBottomSheet(
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     contentPaddingEnabled: Boolean = true,
     sheetGesturesEnabled: Boolean = true,
+    /** Mochi 下是否允许上拉到全屏；false 时最高停在半屏附近（Medium）。 */
+    mochiLargeAllowed: Boolean = true,
     mochiLayout: MochiSheetLayout = MochiSheetLayout.HalfScreen,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -179,7 +181,12 @@ fun AppModalBottomSheet(
         // 与 M3 / Miuix 一致：先按内容高度停靠，内容超过可用高度时停在全屏并让正文滚动。
         // Large 只作为可上拉的上限，初始停靠点始终是 FitContent。
         val state = rememberMochiSheetState(
-            detents = listOf(MochiSheetDetent.FitContent, MochiSheetDetent.Large),
+            detents = if (mochiLargeAllowed) {
+                listOf(MochiSheetDetent.FitContent, MochiSheetDetent.Large)
+            } else {
+                // 只允许停在内容高度与半屏：上拉也到不了全屏。
+                listOf(MochiSheetDetent.FitContent, MochiSheetDetent.Medium)
+            },
         )
         LaunchedEffect(state, show) {
             if (show) state.show() else state.hide()
@@ -189,7 +196,9 @@ fun AppModalBottomSheet(
                 state = state,
                 onDismiss = { if (show) onDismissRequest() },
                 color = sheetContainerColor,
-                hideNavigationBar = false,
+                // Mochi 规范：悬浮档（半屏/内容高度）默认藏起系统导航栏（手势小白条），
+                // 面板贴边那条更干净；全屏态仍显示导航图标，由 MochiSheet 内部按档位自动处理。
+                hideNavigationBar = true,
                 widthFraction = sheetWidthFraction,
                 alignEnd = narrowSheet,
             ) {

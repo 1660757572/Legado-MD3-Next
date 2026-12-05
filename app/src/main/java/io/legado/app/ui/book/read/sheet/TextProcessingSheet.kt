@@ -569,19 +569,28 @@ private fun CompactTextProcessTool(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
+    val container = if (selected) {
+        LegadoTheme.colorScheme.secondaryContainer
+    } else {
+        LegadoTheme.colorScheme.surfaceContainerLow
+    }
+    // 选中态底色是强调容器（现代黑白浅色=纯黑、深色=纯白），图标必须用容器前景色。
+    // 沿用 AppIcon 默认色会取到 onSurface，浅色下就成了黑底黑图标。
+    val content = if (selected) {
+        LegadoTheme.colorScheme.onSecondaryContainer
+    } else {
+        LegadoTheme.colorScheme.onSurface
+    }
     Box(
         modifier = modifier
             .size(32.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(
-                if (selected) LegadoTheme.colorScheme.secondaryContainer
-                else LegadoTheme.colorScheme.surfaceContainerLow
-            )
+            .background(container)
             // 省略 onClick 时为纯展示 trigger，由统一菜单入口包装唯一可点控件。
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        AppIcon(icon, contentDescription, modifier = Modifier.size(16.dp))
+        AppIcon(icon, contentDescription, modifier = Modifier.size(16.dp), tint = content)
     }
 }
 

@@ -46,6 +46,13 @@ fun ReaderMenuActionSquare(
     onMoreClick: (() -> Unit)? = null,
     enabled: Boolean = true,
 ) {
+    // 「已启用」用 secondaryContainer 铺底时必须显式换成 onSecondaryContainer 前景：
+    // 现代黑白主题里 secondaryContainer 与 onSurface 同为白色，靠默认 tint 会白底白图标。
+    val contentColor = if (selected) {
+        LegadoTheme.colorScheme.onSecondaryContainer
+    } else {
+        LegadoTheme.colorScheme.onSurface
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -72,14 +79,21 @@ fun ReaderMenuActionSquare(
                     size = 20.dp,
                     style = MochiIconStyle.Filled,
                     optical = false,
+                    tint = contentColor,
                 )
             } else {
-                AppIcon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                AppIcon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = contentColor,
+                )
             }
             Spacer(Modifier.height(if (hasMore) 6.dp else 8.dp))
             AppText(
                 text = text,
                 style = LegadoTheme.typography.labelSmall,
+                color = contentColor,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -87,7 +101,13 @@ fun ReaderMenuActionSquare(
             )
         }
         if (hasMore && onMoreClick != null) {
-            HorizontalDivider(color = LegadoTheme.colorScheme.surfaceContainer)
+            HorizontalDivider(
+                color = if (selected) {
+                    contentColor.copy(alpha = 0.12f)
+                } else {
+                    LegadoTheme.colorScheme.surfaceContainer
+                }
+            )
             Box(
                 modifier = Modifier.fillMaxWidth().height(16.dp).clickable(enabled = enabled, role = Role.Button, onClick = onMoreClick),
                 contentAlignment = Alignment.Center,
@@ -96,6 +116,7 @@ fun ReaderMenuActionSquare(
                     imageVector = Icons.Default.ExpandMore,
                     contentDescription = stringResource(R.string.more_actions),
                     modifier = Modifier.size(12.dp),
+                    tint = contentColor,
                 )
             }
         }

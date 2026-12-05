@@ -27,6 +27,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.entities.RegexCastRule
@@ -178,10 +179,17 @@ fun RegexCastRuleScreen(
             )
         },
     ) { paddingValues ->
+        val layoutDirection = LocalLayoutDirection.current
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
+                // 手势小白条沉浸：底部 inset 不在外层裁掉，列表自身的 96dp 底部内边距
+                // 已经足够把最后一项顶出小白条，正文可以滚到小白条下面。
+                .padding(
+                    start = paddingValues.calculateLeftPadding(layoutDirection),
+                    end = paddingValues.calculateRightPadding(layoutDirection),
+                    top = paddingValues.calculateTopPadding(),
+                ),
         ) {
             AppText(
                 text = stringResource(R.string.regex_cast_rule_summary),

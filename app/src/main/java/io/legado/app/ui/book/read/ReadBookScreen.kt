@@ -594,6 +594,7 @@ private fun ReadBookSheetContent(
             softTint = state.eyeProtection.softTint,
             paperEnabled = state.eyeProtection.paperEnabled,
             paperStrength = state.eyeProtection.paperStrength,
+            paperSoftText = state.eyeProtection.paperSoftText,
             transparencyEnabled = state.eyeProtection.transparencyEnabled,
             transparency = state.eyeProtection.transparency,
             autoNight = state.eyeProtection.autoNight,
@@ -611,6 +612,9 @@ private fun ReadBookSheetContent(
                 onIntent(ReadBookIntent.EyeProtectionPaperEnabledChanged(it))
             },
             onPaperStrengthChange = { onIntent(ReadBookIntent.EyeProtectionPaperStrengthChanged(it)) },
+            onPaperSoftTextChange = {
+                onIntent(ReadBookIntent.EyeProtectionPaperSoftTextChanged(it))
+            },
             onTransparencyEnabledChange = {
                 onIntent(ReadBookIntent.EyeProtectionTransparencyEnabledChanged(it))
             },

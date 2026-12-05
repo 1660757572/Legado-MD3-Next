@@ -41,6 +41,7 @@ import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import kotlinx.collections.immutable.toImmutableList
+import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDropdownDefaults
 import ui.feice.mochi.basic.MochiDropdownMenu
@@ -59,16 +60,21 @@ fun AiReasoningModeButton(
 ) {
     var showSheet by rememberSaveable { mutableStateOf(false) }
     var showModelMenu by rememberSaveable { mutableStateOf(false) }
-    val onIconTint = if (level == AiReasoningLevel.OFF) {
-        LegadoTheme.colorScheme.onSurfaceVariant
+    // 图标颜色跟着按钮自己的底色走：现代黑白下 Tonal 底是纯黑/纯白，
+    // 写死 onSurfaceVariant 会出现深灰压在纯黑上、几乎看不见。
+    val buttonStyle = if (level == AiReasoningLevel.OFF) {
+        MochiButtonStyle.Tonal
     } else {
-        LegadoTheme.colorScheme.onPrimary
+        MochiButtonStyle.Filled
     }
+    val buttonColors = MochiButtonDefaults.colors(buttonStyle)
+    val onIconTint = if (enabled) buttonColors.content else buttonColors.disabledContent
     if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
         MochiIconButton(
             onClick = { showSheet = true },
             enabled = enabled,
-            style = if (level == AiReasoningLevel.OFF) MochiButtonStyle.Tonal else MochiButtonStyle.Filled,
+            style = buttonStyle,
+            colors = buttonColors,
         ) {
             AppIcon(
                 imageVector = Icons.Default.Lightbulb,

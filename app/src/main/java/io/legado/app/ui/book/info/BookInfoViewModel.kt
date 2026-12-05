@@ -59,7 +59,10 @@ import io.legado.app.help.book.getCustomTagList
 import io.legado.app.help.book.getDisplayTagList
 import io.legado.app.help.book.getExportFileName
 import io.legado.app.help.book.isLocal
+import io.legado.app.help.book.isDropped
 import io.legado.app.help.book.isNotShelf
+import io.legado.app.help.config.MemoryNoteExclusions
+import io.legado.app.help.config.ToReadList
 import io.legado.app.help.book.isSameNameAuthor
 import io.legado.app.help.book.isWebFile
 import io.legado.app.help.book.parseHighlightedTags
@@ -824,6 +827,31 @@ class BookInfoViewModel(
                 saveBook(book)
             }
             syncUiState()
+        }
+    }
+
+    /**
+     * 标记/取消「弃读」。只改 type 里的这一位：仍在书架，阅读进度不动；
+     * 书架分组是 SQL 派生出来的，标记后这本书自动从「在读」挪到「已读」。
+     */
+    private fun toggleDropped() {
+        val book = currentBook?.takeIf { inBookshelf } ?: return
+        val dropped = !book.isDropped
+        execute {
+            bookRepository.setDropped(book.bookUrl, dropped)
+        }.onSuccess { updated ->
+            currentBook?.takeIf { it.bookUrl == book.bookUrl }?.let {
+                if (dropped) it.addType(BookType.drop) else it.removeType(BookType.drop)
+                syncUiState()
+            }
+            if (updated == null) return@onSuccess
+            showMessage(
+                context.getString(
+                    if (dropped) R.string.book_marked_dropped else R.string.book_unmarked_dropped
+                )
+            )
+        }.onError {
+            showMessage(context.getString(R.string.save_failed))
         }
     }
 
@@ -1826,6 +1854,23 @@ class BookInfoViewModel(
 
             BookInfoMenuAction.ShowLog -> showAppLog()
             BookInfoMenuAction.TogglePrivate -> toggleBookPrivate()
+            BookInfoMenuAction.ToggleDropped -> toggleDropped()
+            BookInfoMenuAction.ToggleMemoryExclusion -> {
+                val url = book.bookUrl
+                val excluded = MemoryNoteExclusions.isExcluded(url, book.name, book.author)
+                MemoryNoteExclusions.setExcluded(
+                    url,
+                    book.name,
+                    book.author,
+                    !excluded,
+                )
+            }
+            BookInfoMenuAction.ToggleToReadList -> {
+                val added = ToReadList.toggle(book)
+                showMessage(
+                    if (added) "已加入待读清单" else "已移出待读清单"
+                )
+            }
             BookInfoMenuAction.ToggleShowGroupTag -> viewModelScope.launch {
                 themeSettingsGateway.update { it.copy(bookInfoShowGroupTag = !it.bookInfoShowGroupTag) }
             }

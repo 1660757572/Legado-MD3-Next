@@ -2,6 +2,8 @@ package io.legado.app.ui.book.read
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,14 +18,13 @@ import androidx.compose.ui.graphics.TransformOrigin
  * 后换成标记卡片），两边必须共用同一套时长和缩放比例，否则切换时会出现两套节奏叠加的割裂感。
  * 各菜单只传自己的缩放原点：居中的小菜单用 [TransformOrigin.Center]，贴着选区展开的标记卡片
  * 用朝向选区的那条边。
+ *
+ * 出场带一点回弹（spring, 低阻尼）模拟液态弹出：先轻微放大过冲再落回 1f。
  */
 internal object SelectionMenuMotion {
 
     /** 淡入时长。 */
-    private const val FADE_IN_DURATION_MILLIS = 360
-
-    /** 缩放入场时长。 */
-    private const val SCALE_IN_DURATION_MILLIS = 400
+    private const val FADE_IN_DURATION_MILLIS = 220
 
     /**
      * 出场总时长，取淡出与缩放中较长的一个。
@@ -33,22 +34,29 @@ internal object SelectionMenuMotion {
      */
     const val EXIT_DURATION_MILLIS = 320
 
-    private const val SCALE_OUT_DURATION_MILLIS = 280
-    private const val ENTER_SCALE = 0.94f
-    private const val EXIT_SCALE = 0.96f
+    private const val FADE_OUT_DURATION_MILLIS = 200
+    private const val ENTER_SCALE = 0.86f
+    private const val EXIT_SCALE = 0.90f
 
     fun enter(transformOrigin: TransformOrigin = TransformOrigin.Center): EnterTransition =
         fadeIn(animationSpec = tween(FADE_IN_DURATION_MILLIS)) +
                 scaleIn(
-                    animationSpec = tween(SCALE_IN_DURATION_MILLIS),
+                    animationSpec = spring(
+                        dampingRatio = 0.58f,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
                     initialScale = ENTER_SCALE,
                     transformOrigin = transformOrigin,
                 )
 
     fun exit(transformOrigin: TransformOrigin = TransformOrigin.Center): ExitTransition =
-        fadeOut(animationSpec = tween(EXIT_DURATION_MILLIS)) +
+        fadeOut(animationSpec = tween(FADE_OUT_DURATION_MILLIS)) +
                 scaleOut(
-                    animationSpec = tween(SCALE_OUT_DURATION_MILLIS),
+                    // 液态收缩：低阻尼 spring 让面板先轻微回弹再缩没。
+                    animationSpec = spring(
+                        dampingRatio = 0.72f,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
                     targetScale = EXIT_SCALE,
                     transformOrigin = transformOrigin,
                 )

@@ -28,9 +28,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.kyant.backdrop.Backdrop
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.reader.readerMenuLiquidGlassAvailable
+import io.legado.app.ui.widget.components.text.AppText
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 
 @Composable
 internal fun FloatingIconRow(
@@ -88,6 +92,10 @@ internal fun FloatingIconRow(
                 val glassEnabled = !isCustom && state.menuConfig.readMenuFloatingIconLiquidGlass &&
                         readerMenuLiquidGlassAvailable(backdrop)
                 var expandedMenu by remember { mutableStateOf(false) }
+                val onLongClick = when {
+                    iconDef.longPressMenu != null -> ({ expandedMenu = true })
+                    else -> iconDef.onLongClick
+                }
                 Box {
                     ReadMenuGlassButtonSurface(
                         onClick = iconDef.onClick,
@@ -98,10 +106,7 @@ internal fun FloatingIconRow(
                         iconStyle = 1,
                         selected = iconDef.isActive,
                         modifier = Modifier.padding(horizontal = 4.dp),
-                        onLongClick = when {
-                            iconDef.longPressMenu != null -> ({ expandedMenu = true })
-                            else -> iconDef.onLongClick
-                        },
+                        onLongClick = onLongClick,
                         contentDescription = iconDef.label,
                     ) {
                         if (isCustom) {
@@ -114,16 +119,31 @@ internal fun FloatingIconRow(
                                     .clip(CircleShape),
                             )
                         } else {
-                            AppIcon(
-                                imageVector = iconDef.icon,
-                                contentDescription = null,
-                                tint = if (iconDef.isActive) {
-                                    LegadoTheme.colorScheme.primary
-                                } else {
-                                    colors.content
-                                },
-                                modifier = Modifier.size(20.dp),
-                            )
+                            val mochiName = iconDef.mochiIconName
+                            if (mochiName != null && LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                                // 和顶栏、底栏共用同一套 Mochi 图标映射（朗读 = headset）。
+                                MochiIonicon(
+                                    name = mochiName,
+                                    style = MochiIconStyle.Filled,
+                                    size = 20.dp,
+                                    tint = if (iconDef.isActive) {
+                                        LegadoTheme.colorScheme.primary
+                                    } else {
+                                        colors.content
+                                    },
+                                )
+                            } else {
+                                AppIcon(
+                                    imageVector = iconDef.icon,
+                                    contentDescription = null,
+                                    tint = if (iconDef.isActive) {
+                                        LegadoTheme.colorScheme.primary
+                                    } else {
+                                        colors.content
+                                    },
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                     ReadMenuLongPressDropdown(
@@ -150,6 +170,8 @@ private data class FloatingIconDef(
     val onLongClick: (() -> Unit)? = null,
     /** 与顶栏同一按钮保持一致的长按二级菜单。 */
     val longPressMenu: ReadMenuLongPressMenu? = null,
+    /** Mochi 引擎下优先使用的图标名（如朗读的 headset）。 */
+    val mochiIconName: String? = null,
 )
 
 private fun loadFloatingIcons(
@@ -178,6 +200,7 @@ private fun loadFloatingIcons(
                 onClick = def.onClick,
                 onLongClick = def.onLongClick,
                 longPressMenu = def.longPressMenu,
+                mochiIconName = def.mochiIconName,
             )
         }
         .toList()

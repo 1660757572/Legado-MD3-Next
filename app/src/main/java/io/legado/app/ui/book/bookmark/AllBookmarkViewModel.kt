@@ -10,6 +10,7 @@ import io.legado.app.data.entities.Bookmark
 import io.legado.app.data.repository.BookRepository
 import io.legado.app.data.repository.BookmarkRepository
 import io.legado.app.domain.gateway.BookMarkingGateway
+import io.legado.app.domain.gateway.PrivateContentGateway
 import io.legado.app.domain.model.TextProcessAnchor
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.GSON
@@ -110,6 +111,7 @@ class AllBookmarkViewModel(
     private val bookmarkRepository: BookmarkRepository,
     private val markingGateway: BookMarkingGateway,
     private val bookRepository: BookRepository,
+    private val privateContentGateway: PrivateContentGateway,
 ) : AndroidViewModel(application) {
 
     private val searchQuery = MutableStateFlow("")
@@ -182,7 +184,10 @@ class AllBookmarkViewModel(
                 markingCount = bookMarkings.size,
                 matchedMarkingId = matchedMarking?.id,
             )
-        }.filter { raw.selectedBook != null || raw.query.isBlank() || it.matchedMarkingId != null }
+        }.filter { ui ->
+            (raw.selectedBook != null || raw.query.isBlank() || ui.matchedMarkingId != null) &&
+                !ui.isPrivateBook()
+        }
             .sortedBy { it.key.name }
 
         val selected = raw.selectedBook?.let { key ->
@@ -222,6 +227,12 @@ class AllBookmarkViewModel(
             searchQuery = raw.query,
             targetMarkingId = raw.targetMarkingId,
         )
+    }
+
+    /** 私密书籍（单本标记 ∪ 所属私密分组）的笔记不进「笔记」列表。 */
+    private suspend fun BookmarkBookUi.isPrivateBook(): Boolean {
+        val url = bookUrl ?: return false
+        return runCatching { privateContentGateway.isBookPrivate(url) }.getOrDefault(false)
     }
 
     private fun exportBook(treeUri: Uri, markdown: Boolean, key: BookmarkBookKey) {

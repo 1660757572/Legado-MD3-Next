@@ -26,6 +26,20 @@ interface BookMarkingDao {
     )
     fun flowAll(): Flow<List<BookMarking>>
 
+    /**
+     * 首页「回忆」：随机取若干条写了备注的笔记。
+     *
+     * 本应用的"笔记"就是划线：正文存在 `anchorJson` 的 `selectedText` 里，
+     * `note` 只是可选的补充备注。所以不能只筛 `note`，否则用户明明划了很多书
+     * 回忆也永远为空。这里取启用的标记，调用方解析 anchorJson 取 selectedText。
+     */
+    @Query(
+        """select * from book_marks
+        where enabled = 1
+        order by random() limit :limit"""
+    )
+    suspend fun randomNotes(limit: Int): List<BookMarking>
+
     /** 恢复备份用：按主键整批写入（同 id 覆盖，重复导入幂等）。 */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(vararg bookMarkings: BookMarking)

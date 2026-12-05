@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -72,6 +73,8 @@ import io.legado.app.ui.widget.components.privacy.PrivateLockedCoverBlurRadius
 import io.legado.app.ui.widget.components.privacy.PrivateLockedCoverOverlay
 import io.legado.app.ui.widget.components.privacy.RuntimeBlurSupported
 import io.legado.app.ui.widget.components.text.AppText
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 import io.legado.app.utils.HtmlFormatter
 import io.legado.app.utils.toTimeAgo
 import kotlinx.collections.immutable.ImmutableList
@@ -171,6 +174,20 @@ fun BookshelfGridItem(
                 )
             }
         }
+        // 沉浸网格没有间距和圆角，选中底色几乎看不见：中心再压一个对勾。
+        if (isSelected && immersive) {
+            MochiIonicon(
+                name = "checkmark-circle",
+                contentDescription = null,
+                tint = LegadoTheme.colorScheme.primary,
+                size = 28.dp,
+                style = MochiIconStyle.Filled,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .background(Color.White.copy(alpha = 0.85f), CircleShape)
+                    .padding(2.dp),
+            )
+        }
     }
 }
 
@@ -228,6 +245,8 @@ fun BookshelfListItem(
             containerColor = if (isSelected) LegadoTheme.colorScheme.secondaryContainer else if (cardColor != 0) Color(
                 cardColor
             ) else LegadoTheme.colorScheme.cardContainer,
+            // 选中态在现代黑白下是纯黑/纯白，前景必须跟着反色走，否则深色下白底白字。
+            contentColor = if (isSelected) LegadoTheme.colorScheme.onSecondaryContainer else null,
             onClick = onClick,
             onLongClick = onLongClick
         ) {
@@ -322,15 +341,12 @@ private fun BookshelfItemCover(
     val shape = if (immersive) RoundedCornerShape(0.dp) else cornerShape ?: RoundedCornerShape(4.dp)
     val strength = coverShadowStrength.coerceIn(0, 100)
     // 阴影高度随强度线性放大：elevation 越大，系统投影的扩散半径越大、边缘越柔；
-    // 同时把 ambient/spot 换成半透明黑，避免深色主题下 4dp 硬边黑块。
-    // 书架常铺封面图，浅色投影很容易被画面吃掉，最大档提高扩散与不透明度才看得出来。
-    // 但每张封面一个 RenderNode 投影，列数一多（同屏几十本）会明显拖慢滑动，所以上限压到
-    // 8dp：视觉上仍是柔和投影，密集网格下不再为每本封面叠一层大半径模糊。
-    // 阴影高度随强度线性放大：elevation 越大，系统投影的扩散半径越大、边缘越柔；
-    // 同时把 ambient/spot 换成半透明黑，避免深色主题下 4dp 硬边黑块。
-    // 上限压到 8dp：视觉上仍是柔和投影，密集网格下不再为每本封面叠一层大半径模糊。
-    val shadowElevation = if (coverShadow) (2f + strength / 100f * 16f).dp.coerceAtMost(8.dp) else 0.dp
-    val shadowColor = Color.Black.copy(alpha = 0.24f + 0.44f * (strength / 100f))
+    // 同时把 ambient/spot 换成半透明黑，避免深色主题下硬边黑块。
+    // 书架常铺封面图，浅色投影很容易被画面吃掉，所以上限给到 14dp、不透明度给到 0.6+
+    // （原来是 8dp / 0.68 上限，最大档几乎看不出投影，形同虚设）。
+    // 每张封面一个 RenderNode 投影，列数一多会拖慢滑动，所以上限仍不放到 20dp+ 那种夸张值。
+    val shadowElevation = if (coverShadow) (2f + strength / 100f * 20f).dp.coerceAtMost(14.dp) else 0.dp
+    val shadowColor = Color.Black.copy(alpha = 0.28f + 0.5f * (strength / 100f))
     Box(
         modifier = Modifier
             .padding(if (immersive) 0.dp else 6.dp)
@@ -851,6 +867,12 @@ fun BookItem(
     val unreadCount = book.getUnreadChapterNum()
     val unreadText = if (settings.showUnread && unreadCount > 0) unreadCount.toString() else null
     val showUpdateBadge = settings.showUnread && settings.showUnreadNew && book.isNew
+    // 弃读角标与新章节更新标志共用右上角那格：弃读优先（这本书已经不再追更了）。
+    val dropBadgeText = if (settings.showDropBadge && book.isDropped) {
+        stringResource(R.string.book_dropped_badge)
+    } else {
+        null
+    }
     val bookTypeLabel = if (settings.showTip) {
         when {
             book.isVideo -> stringResource(R.string.video)
@@ -892,8 +914,13 @@ fun BookItem(
                 // 不解析书源规则、不弹登录提示、不重新下载
                 bookUrl = book.bookUrl,
                 // 锁定态不露未读角标与来源标签：它们都是真实信息
-                badgeText = if (locked) null else if (layoutMode != 0) unreadText else null,
-                showBadgeDot = !locked && showUpdateBadge,
+                badgeText = if (locked) {
+                    null
+                } else {
+                    dropBadgeText ?: if (layoutMode != 0) unreadText else null
+                },
+                showBadgeDot = !locked && showUpdateBadge && dropBadgeText == null,
+                showDropBadge = !locked && dropBadgeText != null,
                 leftBottomText = if (locked) null else matchedSourceLabel ?: bookTypeLabel,
                 badgeAlignment = bookshelfBadgeAlignment(settings.bookshelfBadgePosition),
                 typeAlignment = bookshelfBadgeAlignment(settings.bookshelfTypeBadgePosition),

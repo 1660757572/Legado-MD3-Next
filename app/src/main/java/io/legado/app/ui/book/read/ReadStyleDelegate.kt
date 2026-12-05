@@ -450,15 +450,27 @@ class ReadStyleDelegate(
 
     // --- 日夜 ---
 
-    fun toggleDayNight() {
+    /** @return 切换后的主题模式值（"1" 浅色 / "2" 深色 / "0" 跟随系统），供上层提示用。 */
+    fun toggleDayNight(): String {
         lastSwitchDayNightReminderTime = System.currentTimeMillis()
         resetDayNightReminderDismissal()
         // ThemeSettings reaches AppUiConfiguration through DataStore asynchronously. The
         // legacy View changed this mode synchronously before calling upBg()/upStyle(). Do
         // the same for the reader resolver, otherwise the immediately-started pagination
         // captures the old text color while Compose has already switched its background.
-        val nextIsNight = !(ReadSessionState.isDarkThemeOverride ?: host.isNightTheme)
-        val nextMode = if (nextIsNight) "2" else "1"
+        // 三态循环：浅色 → 深色 → 跟随系统 → 浅色。跟随系统时清掉 override，
+        // 让解析器直接读系统夜间状态（旧的两态只用 "1"/"2"，现在仍走同一个 gateway 字段）。
+        val currentMode = appShellSettingsGateway.currentSettings.themeMode
+        val nextMode = when (currentMode) {
+            "1" -> "2"
+            "2" -> "0"
+            else -> "1"
+        }
+        val nextIsNight: Boolean? = when (nextMode) {
+            "1" -> false
+            "2" -> true
+            else -> null
+        }
         ReadSessionState.isDarkThemeOverride = nextIsNight
         scope.launch {
             appShellSettingsGateway.update { it.copy(themeMode = nextMode) }
@@ -483,6 +495,7 @@ class ReadStyleDelegate(
             ConfigUpdateAction.SubmitRenderTask,
             ConfigUpdateAction.UpdateSystemUi,
         )
+        return nextMode
     }
 
     fun resetDayNightReminderDismissal() {
@@ -606,6 +619,7 @@ class ReadStyleDelegate(
                             softTint = settings.eyeProtectionSoftTint,
                             paperEnabled = settings.eyeProtectionPaperEnabled,
                             paperStrength = settings.eyeProtectionPaperStrength,
+                            paperSoftText = settings.eyeProtectionPaperSoftText,
                             transparencyEnabled = settings.eyeProtectionTransparencyEnabled,
                             transparency = settings.eyeProtectionTransparency,
                             autoNight = settings.eyeProtectionAutoNight,
@@ -619,12 +633,17 @@ class ReadStyleDelegate(
         }
     }
 
-    fun toggleEyeProtection() = updateEyeProtection {
-        if (it.isEyeProtectionConfigured) {
-            it.copy(eyeProtectionEnabled = false, eyeProtectionAutoNight = false)
-        } else {
-            it.copy(eyeProtectionEnabled = true)
+    /** @return 切换后的护眼开关状态，供 toast 显示「护眼模式开 / 关」。 */
+    fun toggleEyeProtection(): Boolean {
+        val enabled = !themeSettingsGateway.currentSettings.isEyeProtectionConfigured
+        updateEyeProtection {
+            if (it.isEyeProtectionConfigured) {
+                it.copy(eyeProtectionEnabled = false, eyeProtectionAutoNight = false)
+            } else {
+                it.copy(eyeProtectionEnabled = true)
+            }
         }
+        return enabled
     }
 
     fun updateEyeProtection(transform: (ThemeSettings) -> ThemeSettings) {

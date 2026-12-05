@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,9 +21,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.core.ui.morph.BookCoverMorphAnchors
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.card.TextCard
+import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.progressIndicator.AppLinearProgressIndicator
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -39,6 +45,8 @@ fun BookshelfCover(
     isUpdating: Boolean = false,
     badgeText: String? = null,
     showBadgeDot: Boolean = false,
+    /** 右上角角标前面画「弃读」图标（Mochi 引擎用 MochiIonicon("close")）。 */
+    showDropBadge: Boolean = false,
     leftBottomText: String? = null,
     badgeAlignment: Alignment = Alignment.TopEnd,
     typeAlignment: Alignment = Alignment.BottomStart,
@@ -97,6 +105,27 @@ fun BookshelfCover(
             TextCard(
                 text = badgeText,
                 icon = if (showBadgeDot) Icons.Default.Update else null,
+                // 弃读角标用图标集里的 close（Mochi 引擎优先），和新章节更新角标同一种小卡片。
+                iconSlot = if (showDropBadge) {
+                    { tint ->
+                        if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                            MochiIonicon(
+                                name = "close",
+                                tint = tint,
+                                size = 12.dp,
+                                style = MochiIconStyle.Filled,
+                                optical = false,
+                            )
+                        } else {
+                            AppIcon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                    }
+                } else null,
                 iconSize = 12.dp,
                 modifier = Modifier
                     .align(badgeAlignment)

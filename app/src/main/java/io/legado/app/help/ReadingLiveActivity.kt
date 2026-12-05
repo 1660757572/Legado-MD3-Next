@@ -46,14 +46,18 @@ object ReadingLiveActivity {
                 R.string.reading_live_activity_progress,
                 progress.toInt(),
             )
-            val roundCover = cover?.let { bitmap ->
-                runCatching { circularBitmap(bitmap) }.getOrNull()
+            val coverIcon = cover?.let { bitmap ->
+                runCatching { roundedCoverBitmap(bitmap) }.getOrNull()
+            }
+            // ColorOS 收缩态左边画的是 smallIcon：这里固定放封面，右侧保留书名。
+            // 进度仍由 ProgressStyle 的进度条表达，不再占用左侧图标位。
+            val smallCoverIcon = cover?.let { bitmap ->
+                runCatching { roundedCoverBitmap(bitmap, circle = true) }.getOrNull()
             }
             val builder = Notification.Builder(context, CHANNEL_ID)
-                // 收起态左侧显示的是 smallIcon：有封面时换成圆形封面，没有封面再回退应用图标。
                 .setSmallIcon(
-                    roundCover?.let { Icon.createWithBitmap(it) }
-                        ?: Icon.createWithResource(context, R.drawable.ic_web_service_noti)
+                    smallCoverIcon?.let { Icon.createWithBitmap(it) }
+                        ?: Icon.createWithResource(context, R.drawable.ic_book_has)
                 )
                 .setContentTitle(book.name)
                 .setContentText(if (compactProgress) progressLabel else "")
@@ -70,7 +74,7 @@ object ReadingLiveActivity {
                 .addAction(action(context, R.drawable.ic_read_aloud,
                     context.getString(R.string.reading_live_activity_read_aloud),
                     openBook(context, book, readAloud = true)))
-            roundCover?.let { builder.setLargeIcon(it) }
+            coverIcon?.let { builder.setLargeIcon(it) }
             val promoted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                 runCatching {
                     builder.setStyle(
@@ -105,8 +109,13 @@ object ReadingLiveActivity {
         }
     }
 
-    /** 居中裁成正方形后绘制成圆形，作为通知小图标/大图标。 */
-    private fun circularBitmap(source: Bitmap): Bitmap {
+    /**
+     * 居中裁成正方形后画成书架同款圆角封面（而不是正圆）。
+     *
+     * 实时活动卡片左边的封面原来裁成圆形，和书架网格里的圆角矩形封面明显不是一套视觉；
+     * 这里按宽度比例取圆角（书架默认 4dp / 封面宽约 90dp ≈ 4%），小图上也仍然读得出圆角。
+     */
+    private fun roundedCoverBitmap(source: Bitmap, circle: Boolean = false): Bitmap {
         val side = minOf(source.width, source.height).coerceAtLeast(1)
         val cropped = Bitmap.createBitmap(
             source,
@@ -120,8 +129,8 @@ object ReadingLiveActivity {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = BitmapShader(cropped, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         }
-        val radius = side / 2f
-        canvas.drawCircle(radius, radius, radius, paint)
+        val radius = if (circle) side / 2f else side * 0.06f
+        canvas.drawRoundRect(0f, 0f, side.toFloat(), side.toFloat(), radius, radius, paint)
         if (cropped !== source) cropped.recycle()
         return output
     }

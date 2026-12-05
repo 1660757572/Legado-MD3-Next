@@ -31,6 +31,10 @@ class BookMarkingRepository(
         dao.getById(id)
     }
 
+    override suspend fun randomNotes(limit: Int): List<BookMarking> = withContext(Dispatchers.IO) {
+        dao.randomNotes(limit)
+    }
+
     override suspend fun upsert(bookMarking: BookMarking) = withContext(Dispatchers.IO) {
         dao.upsert(bookMarking)
     }

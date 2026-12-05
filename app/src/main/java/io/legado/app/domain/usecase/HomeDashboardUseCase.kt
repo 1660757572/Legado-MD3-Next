@@ -81,6 +81,9 @@ class HomeDashboardUseCase(
     fun observeLongPressEditEnabled(): Flow<Boolean> =
         gateway.observeLongPressEditEnabled()
 
+    fun observeHomeHeaderVisible(): Flow<Boolean> =
+        gateway.observeHomeHeaderVisible()
+
     suspend fun updateSelectedSourceSetUrl(sourceUrl: String) {
         gateway.updateSelectedSourceSetUrl(sourceUrl)
     }
@@ -107,6 +110,10 @@ class HomeDashboardUseCase(
 
     suspend fun updateLongPressEditEnabled(enabled: Boolean) {
         gateway.updateLongPressEditEnabled(enabled)
+    }
+
+    suspend fun updateHomeHeaderVisible(visible: Boolean) {
+        gateway.updateHomeHeaderVisible(visible)
     }
 
     private fun currentDate(): Flow<String> = flow {

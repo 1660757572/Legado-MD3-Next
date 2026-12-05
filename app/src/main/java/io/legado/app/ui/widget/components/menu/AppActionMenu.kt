@@ -3,11 +3,14 @@ package io.legado.app.ui.widget.components.menu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.currentCompositionLocalContext
 import androidx.compose.runtime.getValue
@@ -17,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
@@ -25,6 +29,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
@@ -127,14 +132,33 @@ fun AppActionMenu(
     embeddedExpanded: Boolean? = null,
     /** 受控模式下弹层请求关闭（含选中某项）时回调。 */
     onDismissRequest: () -> Unit = {},
+    /**
+     * Mochi 下是否强制走项目自有弹层（[LegacyActions]）。
+     *
+     * 只给「锚点会随滚动折叠变化」的宿主用（书籍详情页顶栏）：库原生下拉按窗口坐标计算，
+     * 在那种宿主里会点开即收。其余页面保持 Mochi 原生菜单。
+     */
+    preferProjectPopover: Boolean = false,
+    /** 项目自有弹层的最大宽度；`Dp.Unspecified` 保持内容自适应。 */
+    menuMaxWidth: Dp = Dp.Unspecified,
     trigger: @Composable AppMenuTriggerScope.() -> Unit,
 ) {
     val flat = remember(groups) { groups.flatMap { it.actions } }
     when (LegadoTheme.composeEngine) {
-        ComposeEngine.Mochi -> MochiActions(
-            groups, flat, onAction, modifier, enabled, anchor, triggerShape,
-            embeddedExpanded, onDismissRequest, trigger,
-        )
+        ComposeEngine.Mochi -> if (preferProjectPopover) {
+            // 书籍详情页顶栏叠在可折叠的大头上，Mochi 原生下拉按窗口坐标定位会算不出
+            // 可视位置（点开即收/点了没反应）。只有这类宿主改用项目自己的弹层
+            //（AppMochiPopover 按父容器定位），其余 Mochi 菜单保持原生效果。
+            LegacyActions(
+                groups, onAction, modifier, enabled, anchor, title, triggerShape,
+                embeddedExpanded, onDismissRequest, menuMaxWidth, trigger,
+            )
+        } else {
+            MochiActions(
+                groups, flat, onAction, modifier, enabled, anchor, triggerShape,
+                embeddedExpanded, onDismissRequest, trigger,
+            )
+        }
 
         ComposeEngine.Coui -> if (canUseCouiSettingMenu()) {
             CouiActions(
@@ -144,7 +168,7 @@ fun AppActionMenu(
         } else {
             LegacyActions(
                 groups, onAction, modifier, enabled, anchor, title, triggerShape,
-                embeddedExpanded, onDismissRequest, trigger,
+                embeddedExpanded, onDismissRequest, Dp.Unspecified, trigger,
             )
         }
 
@@ -161,7 +185,7 @@ fun AppActionMenu(
 
         ComposeEngine.Material -> LegacyActions(
             groups, onAction, modifier, enabled, anchor, title, triggerShape,
-            embeddedExpanded, onDismissRequest, trigger,
+            embeddedExpanded, onDismissRequest, Dp.Unspecified, trigger,
         )
     }
 }
@@ -226,6 +250,16 @@ private fun MochiActions(
         onAction(flat[parent].children[child].id)
     }
     var anchorBounds by remember { mutableStateOf(IntRect.Zero) }
+    // 菜单展开后顶栏会跟着滚动/重组，锚点若继续刷新，Mochi 浮层会被判定"锚点跑了"而立刻收起；
+    // 所以打开期间冻结锚点，收起后再恢复跟随。
+    var anchorFrozen by remember { mutableStateOf(false) }
+    LaunchedEffect(isOpen) { anchorFrozen = isOpen }
+    val updateAnchor: (LayoutCoordinates) -> Unit = { coordinates ->
+        if (!anchorFrozen) {
+            val bounds = coordinates.boundsInWindow().roundToIntRect()
+            if (bounds.width > 0 && bounds.height > 0) anchorBounds = bounds
+        }
+    }
     // 入口包唯一可点节点 + 锚点上报，Mochi 只出菜单浮层，开合是「点击松手后」。
     // Icon 锚点（顶栏）穿项目的 Mochi 顶栏图标按钮那层壳——也就是 `TopBarActionButton`
     // 在 Mochi 下的实现，否则 ⋯ 是一颗没有底色的裸图标，和同排搜索按钮不一致。
@@ -234,9 +268,7 @@ private fun MochiActions(
     Box(
         modifier.then(
             if (embeddedExpanded != null) {
-                Modifier.onGloballyPositioned {
-                    anchorBounds = it.boundsInWindow().roundToIntRect()
-                }
+                Modifier.onGloballyPositioned(updateAnchor)
             } else {
                 Modifier
             }
@@ -246,16 +278,14 @@ private fun MochiActions(
             if (anchor == AppMenuAnchor.Icon) {
                 TopBarActionSurface(
                     onClick = scope::open,
-                    modifier = Modifier.onGloballyPositioned {
-                        anchorBounds = it.boundsInWindow().roundToIntRect()
-                    },
+                    modifier = Modifier.onGloballyPositioned(updateAnchor),
                     enabled = enabled,
                     contentKey = "app-menu",
                 ) { scope.trigger() }
             } else {
                 Box(
                     scope.modifier
-                        .onGloballyPositioned { anchorBounds = it.boundsInWindow().roundToIntRect() }
+                        .onGloballyPositioned(updateAnchor)
                         .clipTriggerShape(triggerShape)
                         .clickable(enabled = enabled) { scope.open() },
                 ) { scope.trigger() }
@@ -658,6 +688,7 @@ private fun LegacyActions(
     triggerShape: Shape,
     embeddedExpanded: Boolean?,
     onDismissRequest: () -> Unit,
+    menuMaxWidth: Dp,
     trigger: @Composable AppMenuTriggerScope.() -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -690,6 +721,14 @@ private fun LegacyActions(
             expanded = isOpen && enabled,
             onDismissRequest = dismissMenu,
         ) { dismiss ->
+            // 详情页菜单行偏宽：用宽度上限收紧弹层，其它页面保持 Dp.Unspecified 自适应。
+            Column(
+                modifier = if (menuMaxWidth == Dp.Unspecified) {
+                    Modifier
+                } else {
+                    Modifier.widthIn(max = menuMaxWidth)
+                },
+            ) {
             groups.forEachIndexed { groupIndex, group ->
                 group.actions.forEachIndexed { actionIndex, action ->
                     if (group.dividerBeforeAt(actionIndex, groupIndex)) PillDivider()
@@ -729,6 +768,7 @@ private fun LegacyActions(
                         )
                     }
                 }
+            }
             }
         }
     }

@@ -314,6 +314,13 @@ class ReadConfigUpdateDelegate(
                 }
                 host.updateMenuConfig { it.copy(readMenuBottomBarButtonScale = value) }
             }
+            is ConfigUpdate.MenuTopBarButtonScale -> {
+                val value = update.value.coerceIn(80, 140)
+                scope.launch {
+                    readSettingsRepository.setReadMenuTopBarButtonScale(value)
+                }
+                host.updateMenuConfig { it.copy(readMenuTopBarButtonScale = value) }
+            }
             is ConfigUpdate.MenuBottomBarCapsule -> {
                 scope.launch {
                     readSettingsRepository.setReadMenuBottomBarCapsule(update.value)

@@ -24,6 +24,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
@@ -37,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +62,8 @@ fun AiGeneratedMessageContent(
     modifier: Modifier = Modifier,
     assistantLabel: String = "",
     showHeader: Boolean = true,
+    /** 用户气泡的确定前景色；由气泡宿主直接给定，不受卡片/引擎内容色推导影响。 */
+    userContentColor: Color = Color.Unspecified,
     reasoningAutoExpandWhileStreaming: Boolean = true,
     onOpenBookInfo: (AiChatBookResultUi) -> Unit = {},
     onCopy: (() -> Unit)? = null,
@@ -74,6 +80,24 @@ fun AiGeneratedMessageContent(
         .filterIsInstance<AiMessagePartBlock.ThinkingBlock>()
         .flatMap { block -> block.steps.filterIsInstance<AiThinkingStep.ToolStep>() }
     val contentBlocks = groupedParts.filterIsInstance<AiMessagePartBlock.ContentBlock>()
+    val openableBooks = remember(message.parts, message.bookResults) {
+        (message.bookResults + message.parts
+            .filterIsInstance<AiMessagePart.BookResult>()
+            .map { part ->
+                AiChatBookResultUi(
+                    bookUrl = part.bookUrl,
+                    name = part.name,
+                    author = part.author,
+                    origin = part.origin,
+                    coverPath = part.coverPath,
+                    latestChapterTitle = part.latestChapterTitle,
+                    currentChapterTitle = part.currentChapterTitle,
+                    intro = part.intro,
+                )
+            })
+            .filter { it.bookUrl.isNotBlank() || it.name.isNotBlank() }
+            .distinctBy { it.bookUrl.ifBlank { it.name } }
+    }
 
     Column(
         modifier = modifier.animateContentSize()
@@ -86,7 +110,15 @@ fun AiGeneratedMessageContent(
                     assistantLabel.ifBlank { stringResource(R.string.ai_assistant) }
                 },
                 style = LegadoTheme.typography.labelMedium,
-                color = LegadoTheme.colorScheme.outline
+                // 用户气泡在现代黑白下是纯黑/纯白底，outline 压在上面几乎看不见，
+                // 这里跟随气泡自己的内容色再降一点权重。
+                color = if (isUser) {
+                    userContentColor.takeOrElse {
+                        androidx.compose.material3.LocalContentColor.current
+                    }.copy(alpha = 0.6f)
+                } else {
+                    LegadoTheme.colorScheme.outline
+                }
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -116,6 +148,7 @@ fun AiGeneratedMessageContent(
                         text = part.text,
                         isUser = isUser,
                         isStreaming = isStreaming,
+                        userContentColor = userContentColor,
                     )
                 }
 
@@ -171,6 +204,53 @@ fun AiGeneratedMessageContent(
             }
         }
 
+        if (isAssistant && !isStreaming && openableBooks.isNotEmpty()) {
+            // 每次回答正文后面给一条「打开这本书」入口：AI 推荐的书不该只存在于正文文字里，
+            // 用户要能一键进详情页。最多三条，避免一本书被反复推荐时把回答撑长。
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                openableBooks.take(3).forEach { book ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(LegadoTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f))
+                            .clickable { onOpenBookInfo(book) }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIcon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = LegadoTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        AppText(
+                            text = stringResource(
+                                R.string.ai_open_book,
+                                book.name.ifBlank { book.bookUrl },
+                            ),
+                            style = LegadoTheme.typography.labelMedium,
+                            color = LegadoTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppIcon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = LegadoTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                        )
+                    }
+                }
+            }
+        }
+
         if (isAssistant && !isStreaming && (onCopy != null || onRegenerate != null)) {
             Spacer(modifier = Modifier.height(4.dp))
             Row(
@@ -223,11 +303,15 @@ private fun MessageTextContent(
     text: String,
     isUser: Boolean,
     isStreaming: Boolean,
+    userContentColor: Color = Color.Unspecified,
 ) {
     SelectionContainer {
         if (isUser) {
             AppText(
                 text = text,
+                // 气泡底色由宿主直接绘制，前景也必须由宿主给定，避免默认色推导
+                // 在浅色现代黑白下落到与底色同色的白。
+                color = userContentColor,
                 style = LegadoTheme.typography.bodyLarge
             )
         } else if (text.isNotBlank()) {

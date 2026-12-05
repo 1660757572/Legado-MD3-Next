@@ -50,11 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.Backdrop
 import io.legado.app.R
+import io.legado.app.ui.animation.mochiFollowPress
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppVerticalSlider
 import kotlinx.coroutines.flow.StateFlow
-import ui.feice.mochi.effect.elastic.mochiPressDeform
 import ui.feice.mochi.effect.glow.mochiPressGlow
 import ui.feice.mochi.effect.glow.rememberMochiGlowState
 import kotlin.math.ceil
@@ -140,6 +140,8 @@ internal fun MenuBottomBar(
         }
     }
 
+    val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -176,7 +178,11 @@ internal fun MenuBottomBar(
             // 模式 2：保留进度条，但隐藏左右翻章按钮，滑块向两侧延伸到页边距
             val showChapterButtons = state.menuConfig.readSliderMode != "2"
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // 隐藏翻章按钮后这行只剩一条细滑块，和上方亮度行之间显得空；
+                    // 整行下移约 12dp（≈40dp 行高再多 15%），把间隙收紧到视觉合适。
+                    .offset(y = if (showChapterButtons) 0.dp else 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
@@ -278,7 +284,7 @@ internal fun MenuBottomBar(
         val pageSize = (itemsPerRow * rowCount).coerceAtLeast(1)
         val pageCount = ceil(toolButtons.size / pageSize.toFloat()).roundToInt().coerceAtLeast(1)
         val pagerState = rememberPagerState(pageCount = { pageCount })
-        val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+
         val mochiCapsuleGlow = rememberMochiGlowState()
 
         // 按钮会随书变化（换源/下载等只对在线书显示），页数可能变少，把停留页收进合法范围
@@ -359,10 +365,12 @@ internal fun MenuBottomBar(
                                 }
                             )
                             .then(
-                                // 玻璃胶囊复用顶栏的 InteractiveHighlight：整条胶囊一起缩放/跟手。
-                                // 这条 modifier 必须放在玻璃外层，放在里面只会带动图标，胶囊背景不动。
-                                if (capsule && isMochi && !buttonGlassEnabled) {
-                                    Modifier.mochiPressDeform(scale = 0.98f, follow = 1.dp)
+                                // 整条胶囊一起缩小 + 跟手：按胶囊里任意一颗，只有胶囊动，
+                                // 左右独立圆钮、进度条各自按自己的形变走。
+                                // 必须无条件挂（不能只在无玻璃时挂）：玻璃胶囊之前走
+                                // readerMenuLiquidGlass 的 interactive，而那条路径已经明确不做形变。
+                                if (capsule && isMochi) {
+                                    Modifier.mochiFollowPress(scale = 0.96f, follow = 4.dp)
                                 } else {
                                     Modifier
                                 }
@@ -397,7 +405,9 @@ internal fun MenuBottomBar(
                                     Modifier
                                 }
                             )
-                            .then(if (capsule) Modifier else Modifier),
+                            // 胶囊左右两端留出和上下一致的内边距：
+                            // 之前首尾图标贴着胶囊圆头，左侧看起来比上下更挤。
+                            .padding(horizontal = if (capsule && centered) 6.dp else 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = when {
                             centered && capsule -> Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally)

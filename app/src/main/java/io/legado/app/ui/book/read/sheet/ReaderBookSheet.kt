@@ -123,6 +123,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import io.legado.app.model.ReadBook
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -424,8 +427,6 @@ internal fun ReaderBookHeader(
     sourceActions: ReaderBookSourceActions? = null,
     chapterPayable: Boolean = false,
 ) {
-    val current = ((book?.durChapterIndex ?: -1) + 1).coerceAtLeast(0)
-    val total = book?.totalChapterNum?.coerceAtLeast(0) ?: 0
     val isLocal = book?.isLocal == true
     val themeSettings = LocalAppUiConfiguration.current.theme
     val coverShape = remember(
@@ -457,7 +458,8 @@ internal fun ReaderBookHeader(
             bookUrl = book?.bookUrl,
             preferCache = true,
             customShape = coverShape,
-            modifier = Modifier.width(50.dp),
+            // 信息 / 更多菜单抽屉共用的书籍头部：封面按用户要求放大 25%（50 → 62.5）。
+            modifier = Modifier.width(62.5.dp),
         )
         Column(
             modifier = Modifier.weight(1f),
@@ -508,11 +510,34 @@ internal fun ReaderBookHeader(
                 )
                 TextCard(
                     backgroundColor = LegadoTheme.colorScheme.onSheetContent,
-                    text = if (total > 0) "$current / $total" else "--",
+                    text = fullBookProgressLabel(book),
                 )
             }
         }
     }
+}
+
+/**
+ * 信息 sheet / 更多菜单 sheet 头部的进度标签：原来显示「当前章 / 总章数」，现在改成全文进度百分比。
+ * 章内位置优先取阅读会话的排版快照（`contentEnd`），拿不到时退化成按章粒度计；最多一位小数，
+ * 没真正读到最后一页时不允许提前显示 100%。
+ */
+private fun fullBookProgressLabel(book: Book?): String {
+    if (book == null) return "--"
+    val live = ReadBook.book?.takeIf { it.bookUrl == book.bookUrl }
+    val total = (if (live != null) ReadBook.chapterSize else 0).takeIf { it > 0 }
+        ?: book.totalChapterNum
+    if (total <= 0) return "--"
+    val index = (if (live != null) ReadBook.durChapterIndex else book.durChapterIndex)
+        .coerceIn(0, total - 1)
+    val pos = if (live != null) ReadBook.durChapterPos else 0
+    val chapterEnd = ReadBook.readerPagination(index)?.contentEnd ?: 0
+    val intra = if (chapterEnd > 0) (pos.toDouble() / chapterEnd).coerceIn(0.0, 1.0) else 0.0
+    var percent = (index + intra) * 100.0 / total
+    val finished = index >= total - 1 && (chapterEnd <= 0 || pos >= chapterEnd - 1)
+    if (percent > 99.95 && !finished) percent = 99.9
+    val formatter = DecimalFormat("0.#", DecimalFormatSymbols.getInstance(Locale.ROOT))
+    return "${formatter.format(percent.coerceIn(0.0, 100.0))}%"
 }
 
 @Stable
@@ -560,8 +585,10 @@ private fun ReaderBookInformation(
     // 注意：LazyColumn 的 content lambda 不是 composable 作用域，remember 必须
     // 提在本函数体开头调用。
     val rawIntro = book?.getDisplayIntro()?.takeIf { it.isNotBlank() }
+    // 与书籍详情页同一套解析（formatDetailIntroText）与段落规则：
+    // 详情页按行拆段、段间 10dp，这里照搬，避免信息 sheet 里挤成一坨。
     val formattedIntro = remember(rawIntro) {
-        rawIntro?.let { HtmlFormatter.formatReadableText(it) }
+        rawIntro?.let { HtmlFormatter.formatDetailIntroText(it) }
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -587,11 +614,57 @@ private fun ReaderBookInformation(
         }
         if (!formattedIntro.isNullOrBlank()) {
             item {
-                InformationRow(
+                InformationIntroCard(
                     label = stringResource(R.string.book_info_tab_intro),
                     value = formattedIntro,
-                    icon = Icons.Default.Description,
                 )
+            }
+        }
+    }
+}
+
+/** 简介卡：与详情页简介一致，按行拆段、段间 10dp。 */
+@Composable
+private fun InformationIntroCard(
+    label: String,
+    value: String,
+) {
+    val paragraphs = remember(value) {
+        value.split('\n').filter { it.isNotBlank() }
+    }
+    NormalCard(
+        cornerRadius = 14.dp,
+        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                AppIcon(
+                    imageVector = Icons.Default.Description,
+                    contentDescription = null,
+                    tint = LegadoTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                AppText(
+                    text = label,
+                    style = LegadoTheme.typography.labelMediumEmphasized,
+                    color = LegadoTheme.colorScheme.primary,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                paragraphs.forEach { paragraph ->
+                    AppText(
+                        text = paragraph,
+                        style = LegadoTheme.typography.bodyMedium,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

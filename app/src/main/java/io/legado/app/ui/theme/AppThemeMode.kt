@@ -14,6 +14,8 @@ enum class AppThemeMode {
     Phoebe,
     Mujika,
     Custom,
-    Transparent
+    Transparent,
+    /** 现代黑白：强调色固定纯黑（浅色）/ 纯白（深色），界面层次走灰阶。 */
+    Monochrome,
 }
 

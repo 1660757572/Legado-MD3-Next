@@ -33,11 +33,30 @@ private const val PUBLIC_GROUP_MASK =
 private const val PUBLIC_BOOK_FILTER =
     "(`group` = 0 OR (`group` & $PRIVATE_GROUP_MASK) = 0)"
 
+// ── 「在读 / 已读」分组的派生条件 ──
+// 弃读（BookType.drop）不进入「未读」「在读」，而是并入「已读」：
+// 它仍是书架成员，只是阅读状态被用户手动结束了。
+private const val NOT_DROPPED = "type & ${BookType.drop} = 0"
+
+private const val MARKED_DROPPED = "type & ${BookType.drop} > 0"
+
+private const val READ_FINISHED_COND =
+    "(totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1)"
+
+private const val READ_FINISHED_OR_DROPPED = "($READ_FINISHED_COND OR $MARKED_DROPPED)"
+
 @Dao
 interface BookDao {
 
     @Query("UPDATE books SET disableReadRecord = :disabled WHERE bookUrl = :bookUrl")
     fun setReadRecordDisabled(bookUrl: String, disabled: Boolean)
+
+    /** 只改「弃读」这一位，不动阅读进度和其他类型位。 */
+    @Query(
+        "UPDATE books SET type = (type & ~${BookType.drop}) | " +
+            "(CASE WHEN :dropped THEN ${BookType.drop} ELSE 0 END) WHERE bookUrl = :bookUrl"
+    )
+    fun setDropped(bookUrl: String, dropped: Boolean)
 
     fun flowByGroup(groupId: Long): Flow<List<Book>> {
         return when (groupId) {
@@ -472,7 +491,7 @@ interface BookDao {
     )
     fun flowBookShelfUpdateError(): Flow<List<BookShelfItem>>
 
-    @Query("""SELECT * FROM books WHERE durChapterIndex = 0 AND durChapterPos = 0""")
+    @Query("""SELECT * FROM books WHERE durChapterIndex = 0 AND durChapterPos = 0 AND $NOT_DROPPED""")
     fun flowUnread(): Flow<List<Book>>
 
     @Query(
@@ -502,13 +521,13 @@ interface BookDao {
             customTag,
             wordCount
         FROM books 
-        WHERE durChapterIndex = 0 AND durChapterPos = 0
+        WHERE durChapterIndex = 0 AND durChapterPos = 0 AND $NOT_DROPPED
         AND $PUBLIC_BOOK_FILTER
         """
     )
     fun flowBookShelfUnread(): Flow<List<BookShelfItem>>
 
-    @Query("""SELECT * FROM books WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1""")
+    @Query("""SELECT * FROM books WHERE $READ_FINISHED_OR_DROPPED""")
     fun flowReadFinished(): Flow<List<Book>>
 
     @Query(
@@ -538,14 +557,14 @@ interface BookDao {
             customTag,
             wordCount
         FROM books 
-        WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1
+        WHERE $READ_FINISHED_OR_DROPPED
         AND $PUBLIC_BOOK_FILTER
         """
     )
     fun flowBookShelfReadFinished(): Flow<List<BookShelfItem>>
 
     @Query(
-        """SELECT * FROM books WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1 AND canUpdate = 1"""
+        """SELECT * FROM books WHERE (($READ_FINISHED_COND) OR $MARKED_DROPPED) AND canUpdate = 1"""
     )
     fun flowReadFinishedUpdate(): Flow<List<Book>>
 
@@ -576,14 +595,14 @@ interface BookDao {
             customTag,
             wordCount
         FROM books 
-        WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1 AND canUpdate = 1
+        WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 1
         AND $PUBLIC_BOOK_FILTER
         """
     )
     fun flowBookShelfReadFinishedUpdate(): Flow<List<BookShelfItem>>
 
     @Query(
-        """SELECT * FROM books WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1 AND canUpdate = 0"""
+        """SELECT * FROM books WHERE (($READ_FINISHED_COND) OR $MARKED_DROPPED) AND canUpdate = 0"""
     )
     fun flowReadFinishedComplete(): Flow<List<Book>>
 
@@ -614,13 +633,13 @@ interface BookDao {
             customTag,
             wordCount
         FROM books 
-        WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1 AND canUpdate = 0
+        WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 0
         AND $PUBLIC_BOOK_FILTER
         """
     )
     fun flowBookShelfReadFinishedComplete(): Flow<List<BookShelfItem>>
 
-    @Query("""SELECT * FROM books WHERE totalChapterNum > 0 AND durChapterIndex > 0 AND durChapterIndex < totalChapterNum - 1""")
+    @Query("""SELECT * FROM books WHERE totalChapterNum > 0 AND durChapterIndex > 0 AND durChapterIndex < totalChapterNum - 1 AND $NOT_DROPPED""")
     fun flowReading(): Flow<List<Book>>
 
     @Query(
@@ -651,6 +670,7 @@ interface BookDao {
             wordCount
         FROM books 
         WHERE totalChapterNum > 0 AND durChapterIndex > 0 AND durChapterIndex < totalChapterNum - 1
+            AND $NOT_DROPPED
         AND $PUBLIC_BOOK_FILTER
         """
     )
@@ -1001,11 +1021,11 @@ interface BookDao {
         UNION ALL SELECT ${BookGroup.IdManga}, COUNT(*) FROM books WHERE type & ${BookType.image} > 0 AND $PUBLIC_BOOK_FILTER
         UNION ALL SELECT ${BookGroup.IdText}, COUNT(*) FROM books WHERE type & ${BookType.text} > 0 AND $PUBLIC_BOOK_FILTER
         UNION ALL SELECT ${BookGroup.IdError}, COUNT(*) FROM books WHERE type & ${BookType.updateError} > 0 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdUnread}, COUNT(*) FROM books WHERE durChapterIndex = 0 AND durChapterPos = 0 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdReading}, COUNT(*) FROM books WHERE totalChapterNum > 0 AND durChapterIndex > 0 AND durChapterIndex < totalChapterNum - 1 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdReadFinished}, COUNT(*) FROM books WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdReadFinishedUpdate}, COUNT(*) FROM books WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1 AND canUpdate = 1 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdReadFinishedComplete}, COUNT(*) FROM books WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1 AND canUpdate = 0 AND $PUBLIC_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdUnread}, COUNT(*) FROM books WHERE durChapterIndex = 0 AND durChapterPos = 0 AND $NOT_DROPPED AND $PUBLIC_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdReading}, COUNT(*) FROM books WHERE totalChapterNum > 0 AND durChapterIndex > 0 AND durChapterIndex < totalChapterNum - 1 AND $NOT_DROPPED AND $PUBLIC_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdReadFinished}, COUNT(*) FROM books WHERE $READ_FINISHED_OR_DROPPED AND $PUBLIC_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdReadFinishedUpdate}, COUNT(*) FROM books WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 1 AND $PUBLIC_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdReadFinishedComplete}, COUNT(*) FROM books WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 0 AND $PUBLIC_BOOK_FILTER
         """
     )
     fun flowSystemGroupCounts(): Flow<List<GroupBookCount>>
@@ -1242,6 +1262,7 @@ interface BookDao {
             ifnull(customIntro, ifnull(listIntro, intro)) as intro, kind, customTag, wordCount
         FROM books
         WHERE totalChapterNum > 0 AND durChapterIndex > 0 AND durChapterIndex < totalChapterNum - 1
+            AND $NOT_DROPPED
             AND $PUBLIC_BOOK_FILTER
         ORDER BY durChapterTime DESC
         LIMIT 10
@@ -1258,7 +1279,7 @@ interface BookDao {
             type, `group`, `order`, canUpdate,
             ifnull(customIntro, ifnull(listIntro, intro)) as intro, kind, customTag, wordCount
         FROM books
-        WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1
+        WHERE $READ_FINISHED_OR_DROPPED
             AND $PUBLIC_BOOK_FILTER
         ORDER BY durChapterTime DESC
         LIMIT 10
@@ -1275,7 +1296,7 @@ interface BookDao {
             type, `group`, `order`, canUpdate,
             ifnull(customIntro, ifnull(listIntro, intro)) as intro, kind, customTag, wordCount
         FROM books
-        WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1 AND canUpdate = 1
+        WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 1
             AND $PUBLIC_BOOK_FILTER
         ORDER BY durChapterTime DESC
         LIMIT 10
@@ -1292,7 +1313,7 @@ interface BookDao {
             type, `group`, `order`, canUpdate,
             ifnull(customIntro, ifnull(listIntro, intro)) as intro, kind, customTag, wordCount
         FROM books
-        WHERE totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1 AND canUpdate = 0
+        WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 0
             AND $PUBLIC_BOOK_FILTER
         ORDER BY durChapterTime DESC
         LIMIT 10

@@ -164,6 +164,7 @@ import io.legado.app.ui.config.coverConfig.CoverConfigRouteScreen
 import io.legado.app.ui.config.bubble.BubbleConfigRouteScreen
 import io.legado.app.ui.config.customTheme.CustomThemeRouteScreen
 import io.legado.app.ui.config.downloadCacheConfig.DownloadCacheConfigRouteScreen
+import io.legado.app.ui.config.eyeProtection.EyeProtectionRouteScreen
 import io.legado.app.ui.config.labConfig.LabConfigRouteScreen
 import io.legado.app.ui.config.otherConfig.OtherConfigRouteScreen
 import io.legado.app.ui.config.privateConfig.PrivateConfigRouteScreen
@@ -175,6 +176,7 @@ import io.legado.app.ui.config.translation.TranslationConfigRouteScreen
 import io.legado.app.ui.dict.rule.DictRuleRouteScreen
 import io.legado.app.ui.highlightTagRule.HighlightTagRuleRouteScreen
 import io.legado.app.ui.main.achievement.AchievementRouteScreen
+import io.legado.app.ui.main.rss.RssRouteScreen
 import io.legado.app.ui.main.my.TagLibraryScreen
 import io.legado.app.ui.login.SourceLoginIntent
 import io.legado.app.ui.login.SourceLoginRoute
@@ -533,9 +535,10 @@ fun MainActivity.mainEntryProvider(
         val mainViewModel = koinViewModel<MainViewModel>()
         val mainUiState by mainViewModel.uiState.collectAsStateWithLifecycle()
         val openBook: (Book, String?) -> Unit = { book, sharedCoverKey ->
+            // type 是位标志（本地/弃读等位会与媒体位共存），只能按位判断，不能整体相等。
             when {
-                book.type == BookType.video -> onNavigateToRoute(MainRouteVideoPlay(bookUrl = book.bookUrl))
-                book.type == BookType.audio -> onNavigateToRoute(
+                book.type and BookType.video > 0 -> onNavigateToRoute(MainRouteVideoPlay(bookUrl = book.bookUrl))
+                book.type and BookType.audio > 0 -> onNavigateToRoute(
                     MainRouteAudioPlay(bookUrl = book.bookUrl, sharedCoverKey = sharedCoverKey)
                 )
                 book.shouldOpenMangaReader(showMangaUi) -> onNavigateToRoute(
@@ -690,6 +693,9 @@ fun MainActivity.mainEntryProvider(
             onNavigateToAchievement = {
                 onNavigateToRoute(MainRouteAchievement)
             },
+            onNavigateToRss = {
+                onNavigateToRoute(MainRouteRss)
+            },
             onNavigateToAbout = {
                 onNavigateToRoute(MainRouteAbout)
             },
@@ -708,6 +714,7 @@ fun MainActivity.mainEntryProvider(
             onNavigateToReadAloud = { pushRoute(MainRouteMultiRoleRule) },
             onNavigateToCover = { pushRoute(MainRouteSettingsCover) },
             onNavigateToTheme = { pushRoute(MainRouteSettingsTheme) },
+            onNavigateToEyeProtection = { pushRoute(MainRouteSettingsEyeProtection) },
             onNavigateToBackup = { pushRoute(MainRouteSettingsBackup) },
             onNavigateToAi = { pushRoute(MainRouteSettingsAi) },
             onNavigateToDownloadCache = { pushRoute(MainRouteSettingsDownloadCache) },
@@ -775,6 +782,10 @@ fun MainActivity.mainEntryProvider(
 
     entry<MainRouteSettingsTheme> {
         SettingsDestinationContent(SettingsSearchPage.Theme, onNavigateBack)
+    }
+
+    entry<MainRouteSettingsEyeProtection> {
+        EyeProtectionRouteScreen(onBackClick = { onNavigateBack() })
     }
 
     entry<MainRouteSettingsBackup> {
@@ -1100,13 +1111,46 @@ fun MainActivity.mainEntryProvider(
                 onOpenBubbleManage = {
                     onNavigateToRoute(MainRouteSettingsBubble)
                 },
+                // 栈里还有别的目的地时，退出阅读页交给 NavDisplay 的预测性返回（跟手），
+                // 下面这层兜底只用于「栈里只剩阅读页」的情况。
+                allowPredictiveExit = backStack.size > 1,
                 onNavigateBack = {
-                    MainNavigator.navigateBack(
+                    // 阅读页退出偶发「按了没反应」：栈顶不是阅读页时 navigateBack(fromRoute=reader)
+                    // 直接返回 false，而 BackHandler 又因为 isTopRoute=false 被禁用。
+                    // 这里先把积压在阅读页之上的残留路由清掉，保证阅读页成为栈顶后再退出。
+                    val readerIndex = backStack.indexOf(route)
+                    if (readerIndex >= 0 && readerIndex < backStack.lastIndex) {
+                        while (backStack.size > readerIndex + 1) {
+                            backStack.removeLastOrNull()
+                        }
+                    }
+                    val popped = MainNavigator.navigateBack(
                         this@mainEntryProvider,
                         backStack,
                         navRouteTracker,
                         fromRoute = route,
                     )
+                    when {
+                        popped -> true
+                        // 兜底一：阅读页仍是栈顶但对比失败（route 实例被重建过），直接退栈。
+                        readerIndex >= 0 && backStack.lastOrNull() == route -> {
+                            backStack.removeLastOrNull()
+                            navRouteTracker?.onBackStackChanged(backStack)
+                            true
+                        }
+                        // 兜底二：阅读页已不在这个栈里（栈被重建、或阅读页只是并列的一层），
+                        // 此时按返回必须仍然有反馈，否则标题栏关闭和返回手势都会「按了没反应」。
+                        backStack.isEmpty() -> false
+                        backStack.size <= 1 -> {
+                            this@mainEntryProvider.finish()
+                            true
+                        }
+                        else -> {
+                            backStack.removeLastOrNull()
+                            navRouteTracker?.onBackStackChanged(backStack)
+                            true
+                        }
+                    }
                 },
             )
 
@@ -1941,6 +1985,34 @@ fun MainActivity.mainEntryProvider(
 
     entry<MainRouteAchievement> {
         AchievementRouteScreen(onBackClick = { onNavigateBack() })
+    }
+
+    entry<MainRouteRss> {
+        // 订阅的二级页版本：带返回键，其他跳转仍走各自二级路由。
+        RssRouteScreen(
+            onOpenSort = { sourceUrl, sortUrl, key ->
+                pushRoute(MainRouteRssSort(sourceUrl = sourceUrl, sortUrl = sortUrl, key = key))
+            },
+            onOpenRead = { title, origin, link, openUrl, startPage ->
+                pushRoute(
+                    MainRouteRssRead(
+                        title = title,
+                        origin = origin,
+                        link = link,
+                        openUrl = openUrl,
+                        startPage = startPage,
+                    )
+                )
+            },
+            onOpenFavorites = { pushRoute(MainRouteRssFavorites) },
+            onOpenRuleSub = { pushRoute(MainRouteRuleSub) },
+            onOpenLogin = { sourceUrl ->
+                pushRoute(MainRouteSourceLogin(io.legado.app.ui.login.SourceLoginType.RssSource, sourceUrl))
+            },
+            onOpenSourceEdit = { sourceUrl -> pushRoute(MainRouteRssSourceEdit(sourceUrl)) },
+            onOpenSourceManage = { pushRoute(MainRouteRssSourceManage) },
+            onBackClick = { onNavigateBack() },
+        )
     }
 
     entry<MainRouteMultiRoleRule> {

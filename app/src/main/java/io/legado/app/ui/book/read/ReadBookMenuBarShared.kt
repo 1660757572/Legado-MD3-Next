@@ -27,6 +27,16 @@ internal data class ReadMenuColors(
     val content: Color,
 )
 
+/**
+ * 阅读菜单里未选中图标的颜色：浅色主题纯黑、深色主题纯白。
+ *
+ * 原来用 `onSurface` / `onSurfaceVariant`，跟用户自定义的种子色跑出来是深灰偏蓝，
+ * 压在奶油色书页上会显得发灰、像没选中。这里不受主题色影响。
+ */
+@Composable
+internal fun readMenuIconColor(): Color =
+    if (LegadoTheme.isDark) Color.White else Color.Black
+
 internal fun Int.toReaderMenuTintStyle(): ReaderMenuTintStyle {
     return if (this == ReadMenuBlurStyle.Progressive) {
         ReaderMenuTintStyle.Gradient

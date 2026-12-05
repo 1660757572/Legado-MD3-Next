@@ -22,7 +22,13 @@ data class HomeReadingBook(
  * 首页卡片组件。[storageValue] 是偏好里的持久化标识；偏好串的先后顺序就是首页渲染顺序。
  */
 enum class HomeDashboardSection(val storageValue: String) {
+    /** 立体书架：横向可滑动的 3D 书脊陈列。 */
+    DimensionalBookshelf("dimensional_bookshelf"),
+    /** 斜向封面：整面倾斜、可独立滑动的封面墙。 */
+    DiagonalCovers("diagonal_covers"),
     RecentBook("recent_book"),
+    /** 待读清单：用户自己排的下一本想读的书。 */
+    ToReadList("to_read_list"),
     BookCarousel("book_carousel"),
     TotalReadBooks("total_read_books"),
     TotalReadTime("total_read_time"),
@@ -32,7 +38,11 @@ enum class HomeDashboardSection(val storageValue: String) {
     ReadingTimeOfDay("reading_time_of_day"),
     ReadingHeatmap("reading_heatmap"),
     RecentBooks("recent_books"),
+    /** 书架完成进度：已读 / 在读 / 未读 占比。 */
+    ShelfProgress("shelf_progress"),
     DailyGoal("daily_goal"),
+    /** 回忆：每次启动从笔记里随机取一条。 */
+    Memory("memory"),
     WebDavBackup("webdav_backup");
 
     companion object {
@@ -51,7 +61,40 @@ enum class HomeDashboardSection(val storageValue: String) {
             ) {
                 return DEFAULT_HOME_DASHBOARD_SECTION_ORDER
             }
-            return sections
+            return mergeIntroducedSections(sections)
+        }
+
+        /**
+         * 新版本引入的组件：老用户存的是自己排过的顺序，里面没有它们。
+         * 直接追加到末尾会让「书架完成进度」排到备份卡后面，所以按默认顺序插到
+         * 它前面最近的那个已存在组件之后。
+         */
+        private val SECTIONS_INTRODUCED_AFTER_ORDER = setOf(
+            HomeDashboardSection.DiagonalCovers,
+            HomeDashboardSection.ShelfProgress,
+            HomeDashboardSection.Memory,
+            HomeDashboardSection.ToReadList,
+        )
+
+        private fun mergeIntroducedSections(
+            sections: List<HomeDashboardSection>,
+        ): List<HomeDashboardSection> {
+            val missing = SECTIONS_INTRODUCED_AFTER_ORDER.filterNot { it in sections }
+            if (missing.isEmpty()) return sections
+            val result = sections.toMutableList()
+            missing.forEach { section ->
+                val defaultIndex = DEFAULT_HOME_DASHBOARD_SECTION_ORDER.indexOf(section)
+                val anchor = if (defaultIndex > 0) {
+                    DEFAULT_HOME_DASHBOARD_SECTION_ORDER
+                        .subList(0, defaultIndex)
+                        .lastOrNull { it in result }
+                } else {
+                    null
+                }
+                val insertAt = anchor?.let { result.indexOf(it) + 1 } ?: result.size
+                result.add(insertAt, section)
+            }
+            return result
         }
 
         /**

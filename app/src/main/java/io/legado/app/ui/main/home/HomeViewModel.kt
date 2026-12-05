@@ -5,15 +5,19 @@ import androidx.lifecycle.viewModelScope
 import io.legado.app.R
 import io.legado.app.data.entities.Book
 import io.legado.app.data.repository.BookGroupRepository
+import io.legado.app.data.repository.BookmarkRepository
 import io.legado.app.data.repository.BookRepository
 import io.legado.app.data.repository.ReadRecordRepository
 import io.legado.app.domain.gateway.BackupSettingsGateway
+import io.legado.app.domain.gateway.BookMarkingGateway
 import io.legado.app.domain.gateway.PrivateContentGateway
 import io.legado.app.domain.model.DEFAULT_DAILY_READING_GOAL_MINUTES
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomeReadingBook
 import io.legado.app.domain.model.WebDavBackup
 import io.legado.app.domain.model.isPrivateBook
+import io.legado.app.help.config.MemoryNoteExclusions
+import io.legado.app.help.config.ToReadList
 import io.legado.app.domain.usecase.BackupRestoreUseCase
 import io.legado.app.domain.usecase.HomeDashboardUseCase
 import io.legado.app.domain.usecase.WebDavBackupUseCase
@@ -21,6 +25,8 @@ import io.legado.app.domain.usecase.readRecord.GetReadRecordOverviewUseCase
 import io.legado.app.domain.usecase.readRecord.ReadGoalStats
 import io.legado.app.ui.book.readRecord.ReadPeriod
 import io.legado.app.ui.book.readRecord.ReadingDayPart
+import io.legado.app.ui.book.readRecord.component.ShelfProgressStat
+import io.legado.app.ui.book.readRecord.component.toShelfProgressStat
 import io.legado.app.utils.isContentScheme
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.toImmutableMap
@@ -36,6 +42,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -53,6 +60,8 @@ class HomeViewModel(
     private val backupSettingsGateway: BackupSettingsGateway,
     private val readRecordRepository: ReadRecordRepository,
     private val getReadRecordOverviewUseCase: GetReadRecordOverviewUseCase,
+    private val markingGateway: BookMarkingGateway,
+    private val bookmarkRepository: BookmarkRepository,
 ) : ViewModel() {
 
     private val _backupState = MutableStateFlow(HomeBackupState())
@@ -74,6 +83,7 @@ class HomeViewModel(
         val goalDays: Int,
         val goalStreak: Int,
         val finishedBooks: Int,
+        val shelfProgress: ShelfProgressStat,
     )
 
     /**
@@ -108,6 +118,7 @@ class HomeViewModel(
             goalDays = ReadGoalStats.countGoalDays(overview.allReadTimes, goalMillis),
             goalStreak = ReadGoalStats.longestStreak(overview.allReadTimes, goalMillis),
             finishedBooks = books.count { it.isFinished() },
+            shelfProgress = books.toShelfProgressStat(),
         )
     }
 
@@ -132,6 +143,134 @@ class HomeViewModel(
         )
     }
 
+    /**
+     * 首页「回忆」：每次进程启动（= ViewModel 首次创建）从笔记里随机取一条。
+     *
+     * 用 `random()` 在 SQL 里抽，不把整本笔记读进内存；抽不到（用户还没做过笔记）时
+     * 组件整块不显示，不留一张空卡。
+     * 私密书籍（单本标记 ∪ 所属私密分组）的笔记不参与回忆：一次多抽几条，
+     * 从前往后取第一条非私密的即可。
+     */
+    private val memoryNote = MutableStateFlow<HomeMemoryUi?>(null)
+
+    /** 回忆候选：标记笔记与书签笔记统一成一种形状，取到第一条非私密的就够了。 */
+    private data class MemoryCandidate(
+        val content: String,
+        val bookName: String,
+        val bookAuthor: String,
+        val bookUrl: String,
+    )
+
+    init {
+        // 回忆每 15 秒换一句：先抽一句，再进入轮换；相邻两句尽量不来自同一本书。
+        viewModelScope.launch {
+            while (true) {
+                loadMemoryNote()
+                kotlinx.coroutines.delay(MEMORY_REFRESH_INTERVAL_MS)
+            }
+        }
+        // 冷启动时数据库/私有分组的 flow 可能还没吐出第一批值，第一条回忆会抽空。
+        // 书架数据就绪后再补一次。
+        viewModelScope.launch {
+            dashboardData.first()
+            if (memoryNote.value == null) loadMemoryNote()
+        }
+    }
+
+    /** 上一句回忆来自哪本书；轮换时优先避开，避免连着两句同一本书。 */
+    private var lastMemoryBookUrl: String? = null
+
+    private suspend fun loadMemoryNote() {
+        runCatching {
+            val candidates = buildList {
+                runCatching { markingGateway.randomNotes(MEMORY_NOTE_SAMPLE_SIZE) }
+                    .getOrNull().orEmpty()
+                    .mapNotNullTo(this) { marking ->
+                        // 本应用的"笔记"是划线本身：正文在 anchorJson 的 selectedText 里，
+                        // note 只是可选备注。优先显示备注，没有备注就显示划线原文。
+                        val text = marking.note.trim()
+                            .ifBlank { marking.selectedTextOrEmpty() }
+                            .trim()
+                        text.takeIf { it.isNotEmpty() }?.let { noteText ->
+                            MemoryCandidate(
+                                content = noteText,
+                                bookName = marking.bookName,
+                                bookAuthor = marking.bookAuthor,
+                                bookUrl = marking.bookUrl,
+                            )
+                        }
+                    }
+                runCatching { bookmarkRepository.randomNotes(MEMORY_NOTE_SAMPLE_SIZE) }
+                    .getOrNull().orEmpty()
+                    .mapNotNullTo(this) { bookmark ->
+                        // 回忆只取用户自己写的笔记（批注），不再回落到划线原文——
+                        // 只有划线内容的书签不算笔记，展示出来会和「书签」重复。
+                        bookmark.content.trim().takeIf { it.isNotEmpty() }?.let {
+                            MemoryCandidate(
+                                content = it,
+                                bookName = bookmark.bookName,
+                                bookAuthor = bookmark.bookAuthor,
+                                bookUrl = bookmark.bookUrl,
+                            )
+                        }
+                    }
+            }
+            val visible = candidates.filterNot {
+                isPrivateBook(it.bookUrl, it.bookName, it.bookAuthor) ||
+                    MemoryNoteExclusions.isExcluded(it.bookUrl, it.bookName, it.bookAuthor)
+            }
+            if (visible.isEmpty()) {
+                // 全被排除/没有可展示的笔记时要把旧句子清掉，否则被排除书的笔记会一直留在组件上。
+                memoryNote.value = null
+                return
+            }
+            // 只有 3 本以内的书有笔记时，无法避免重复；书多时避开上一句的书。
+            val bookCount = visible.mapTo(mutableSetOf()) { it.bookUrl }.size
+            val note = if (bookCount > MEMORY_MIN_DISTINCT_BOOKS) {
+                visible.firstOrNull { it.bookUrl != lastMemoryBookUrl } ?: visible.first()
+            } else {
+                visible.first()
+            }
+            lastMemoryBookUrl = note.bookUrl
+            val book = runCatching { bookRepository.getBook(note.bookUrl) }.getOrNull()
+            memoryNote.value = HomeMemoryUi(
+                content = note.content,
+                bookName = note.bookName,
+                bookAuthor = note.bookAuthor,
+                bookUrl = note.bookUrl,
+                origin = book?.origin,
+                coverPath = book?.getDisplayCover(),
+            )
+        }
+    }
+
+    /** 划线原文存在 anchorJson 里；解析失败就当作没有内容。 */
+    private fun io.legado.app.data.entities.BookMarking.selectedTextOrEmpty(): String =
+        runCatching {
+            io.legado.app.utils.GSON
+                .fromJson(
+                    anchorJson,
+                    io.legado.app.domain.model.TextProcessAnchor::class.java,
+                )
+                ?.selectedText
+                .orEmpty()
+        }.getOrDefault("")
+
+    /** 私密书籍（单本标记 ∪ 所属私密分组）的笔记不参与回忆。 */
+    private suspend fun isPrivateBook(
+        bookUrl: String,
+        bookName: String,
+        bookAuthor: String,
+    ): Boolean {
+        if (bookUrl.isNotBlank()) {
+            return runCatching { privateContentGateway.isBookPrivate(bookUrl) }
+                .getOrDefault(false)
+        }
+        return runCatching {
+            privateContentGateway.factsOfByName(bookName, bookAuthor)?.isPrivate ?: false
+        }.getOrDefault(false)
+    }
+
     private data class HomeDashboardData(
         val dashboard: io.legado.app.domain.model.HomeDashboard,
         val selectedSourceUrl: String?,
@@ -152,6 +291,84 @@ class HomeViewModel(
                 if (group.groupId > 0 && group.isPrivate) acc or group.groupId else acc
             }
         }
+
+    /** 首页「立体书架」：书架里的非私密书，按最近阅读时间排。 */
+    private val dimensionalShelfBooks = combine(
+        bookRepository.getAllBooks(),
+        privateContentGateway.flowPrivateBookUrls(),
+        privateGroupMaskFlow,
+    ) { books, privateBookUrls, privateGroupMask ->
+        books.asSequence()
+            .filter { book ->
+                !isPrivateBook(
+                    bookUrl = book.bookUrl,
+                    group = book.group,
+                    privateBookUrls = privateBookUrls,
+                    privateGroupMask = privateGroupMask,
+                )
+            }
+            .sortedByDescending { it.durChapterTime }
+            .take(DIMENSIONAL_SHELF_BOOK_LIMIT)
+            .map { it.toCarouselUi() }
+            .toList()
+            .toImmutableList()
+    }.distinctUntilChanged()
+
+    /** 首页「待读清单」：按用户加入顺序展示，只保留还没开始读的书。 */
+    private val toReadBooks = combine(
+        bookRepository.getAllBooks(),
+        privateContentGateway.flowPrivateBookUrls(),
+        privateGroupMaskFlow,
+        ToReadList.changes,
+    ) { books, privateBookUrls, privateGroupMask, _ ->
+        val byUrl = books.associateBy { it.bookUrl }
+        ToReadList.entries().asSequence()
+            .mapNotNull { entry ->
+                byUrl[entry.bookUrl]
+                    ?: books.firstOrNull { it.name == entry.name && it.author == entry.author }
+            }
+            .filter { book ->
+                book.durChapterIndex == 0 && book.durChapterPos == 0 &&
+                    !isPrivateBook(
+                        bookUrl = book.bookUrl,
+                        group = book.group,
+                        privateBookUrls = privateBookUrls,
+                        privateGroupMask = privateGroupMask,
+                    )
+            }
+            .distinctBy { it.bookUrl }
+            .take(TO_READ_LIST_LIMIT)
+            .map { it.toToReadUi() }
+            .toList()
+            .toImmutableList()
+    }.distinctUntilChanged()
+
+    private fun Book.toToReadUi(): HomeToReadBookUi {
+        val words = wordCount?.toIntOrNull() ?: 0
+        val wordText = when {
+            words >= 10000 -> String.format(
+                java.util.Locale.US, "%.1f万字", words / 10000f,
+            )
+            words > 0 -> "${words}字"
+            else -> null
+        }
+        return HomeToReadBookUi(
+            bookUrl = bookUrl,
+            name = name,
+            author = author,
+            origin = origin,
+            coverPath = getDisplayCover(),
+            wordCount = wordText,
+        )
+    }
+
+    private val dashboardWithMemory = combine(
+        dashboardData,
+        memoryNote,
+        dimensionalShelfBooks,
+    ) { data, memory, shelfBooks ->
+        Triple(data, memory, shelfBooks)
+    }
 
     /**
      * 轮播推荐：从书架里随机抽几本。书架数据变化（新增/删除/换封面）才重新抽，
@@ -205,6 +422,10 @@ class HomeViewModel(
         homeDashboardUseCase.observeRecentProgressStyle(),
     ) { books, modulesEnabled, autoPlay, style, recentProgressStyle ->
         CarouselConfig(books, modulesEnabled, autoPlay, style, recentProgressStyle)
+    }.combine(homeDashboardUseCase.observeHomeHeaderVisible()) { config, headerVisible ->
+        config.copy(headerVisible = headerVisible)
+    }.combine(toReadBooks) { config, list ->
+        config.copy(toReadBooks = list)
     }
 
     private data class CarouselConfig(
@@ -213,15 +434,19 @@ class HomeViewModel(
         val autoPlay: Boolean,
         val style: Int,
         val recentProgressStyle: Int,
+        val headerVisible: Boolean = true,
+        val toReadBooks: kotlinx.collections.immutable.ImmutableList<HomeToReadBookUi> =
+            kotlinx.collections.immutable.persistentListOf(),
     )
 
     val uiState = combine(
-        dashboardData,
         _backupState,
+        dashboardWithMemory,
         _activeDialog,
         _activeSheet,
         carouselData,
-    ) { dashboardData, backup, dialog, sheet, carousel ->
+    ) { backup, dashboardWithMemory, dialog, sheet, carousel ->
+        val (dashboardData, memory, shelfBooks) = dashboardWithMemory
         val (
             dashboard,
             selectedSourceUrl,
@@ -245,6 +470,8 @@ class HomeViewModel(
             goalDays = reading.goalDays,
             goalStreak = reading.goalStreak,
             finishedBooks = reading.finishedBooks,
+            shelfProgress = reading.shelfProgress,
+            memory = memory,
             recentBook = dashboard.recentBooks.firstOrNull()?.toUi(),
             recentBooks = dashboard.recentBooks
                 .drop(1)
@@ -252,6 +479,8 @@ class HomeViewModel(
                 .map { it.toUi() }
                 .toImmutableList(),
             carouselBooks = carouselBooks,
+            toReadBooks = carousel.toReadBooks,
+            dimensionalShelfBooks = shelfBooks,
             carouselAutoPlay = carousel.autoPlay,
             carouselStyle = carousel.style,
             recentProgressStyle = carousel.recentProgressStyle,
@@ -259,6 +488,7 @@ class HomeViewModel(
             visibleSections = visibleSections.toImmutableList(),
             homepageModulesEnabled = carousel.modulesEnabled,
             dashboardLongPressEditEnabled = longPressEditEnabled,
+            homeHeaderVisible = carousel.headerVisible,
             latestBackup = backup.latest?.toUi(),
             isBackupLoading = backup.isLoading,
             isBackupLoadError = backup.isLoadError,
@@ -291,6 +521,7 @@ class HomeViewModel(
     fun onIntent(intent: HomeIntent) {
         when (intent) {
             HomeIntent.RecentBookClick -> openRecentBook()
+            HomeIntent.ContinueReadingClick -> openRecentBook(fromContinueButton = true)
             is HomeIntent.RecentHistoryBookClick -> openBook(intent.bookUrl)
             is HomeIntent.SelectSourceSet -> selectSourceSet(intent.sourceUrl)
             HomeIntent.DashboardSettingsClick -> {
@@ -324,6 +555,11 @@ class HomeViewModel(
             is HomeIntent.SetDashboardLongPressEditEnabled -> {
                 viewModelScope.launch {
                     homeDashboardUseCase.updateLongPressEditEnabled(intent.enabled)
+                }
+            }
+            is HomeIntent.SetHomeHeaderVisible -> {
+                viewModelScope.launch {
+                    homeDashboardUseCase.updateHomeHeaderVisible(intent.visible)
                 }
             }
             HomeIntent.ReadingGoalClick -> {
@@ -369,15 +605,15 @@ class HomeViewModel(
         }
     }
 
-    private fun openRecentBook() {
+    private fun openRecentBook(fromContinueButton: Boolean = false) {
         val bookUrl = uiState.value.recentBook?.bookUrl ?: return
-        openBook(bookUrl)
+        openBook(bookUrl, fromContinueButton)
     }
 
-    private fun openBook(bookUrl: String) {
+    private fun openBook(bookUrl: String, fromContinueButton: Boolean = false) {
         viewModelScope.launch {
             bookRepository.getBook(bookUrl)?.let {
-                _effects.emit(HomeEffect.OpenBook(it))
+                _effects.emit(HomeEffect.OpenBook(it, fromContinueButton))
             }
         }
     }
@@ -636,5 +872,25 @@ class HomeViewModel(
 
     private companion object {
         const val CAROUSEL_BOOK_LIMIT = 8
+
+        /** 首页「待读清单」最多列出多少本，只作为卡片高度保护。 */
+        const val TO_READ_LIST_LIMIT = 8
+
+        /** 首页立体书架最多陈列多少本：够滑一阵，又不至于把整库封面都拉进内存。 */
+        /**
+     * 首页/斜向封面共用的书目上限：全部非私密书籍，按最近阅读倒序取前 N 本。
+     * 之前只有 30 本，书多的用户会觉得"不是全部"；这里放宽到 120，
+     * 真正的滚动与回收由 Lazy 列表承担。
+     */
+    const val DIMENSIONAL_SHELF_BOOK_LIMIT = 120
+
+        /** 回忆一次抽多少条候选笔记：够跳过几条私密书笔记，又不至于把整库拉进内存。 */
+        const val MEMORY_NOTE_SAMPLE_SIZE = 64
+
+        /** 回忆轮换间隔：15 秒换一句。 */
+        const val MEMORY_REFRESH_INTERVAL_MS = 15_000L
+
+        /** 有笔记的书超过这个数量时，才强制相邻两句不来自同一本书。 */
+        const val MEMORY_MIN_DISTINCT_BOOKS = 3
     }
 }

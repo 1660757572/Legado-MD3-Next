@@ -56,9 +56,14 @@ internal fun AppMochiTitleBar(
     scrollBehavior: GlassTopAppBarScrollBehavior? = null,
     expandable: Boolean = false,
     titleAlignment: TopBarTitleAlignment = TopBarTitleAlignment.Center,
+    /**
+     * 页面自带的滚动进度（0 = 未滚动，1 = 顶栏完全折叠）。
+     * 首页这类自管滚动状态的页面传它，避免标题栏玻璃只能等 M3 折叠量而一直是 0。
+     */
+    scrollBlurProgress: (() -> Float)? = null,
 ) {
     val flexible = expandable && LocalAppUiConfiguration.current.theme.useFlexibleTopAppBar
-    val backgroundProgress = {
+    val backgroundProgress = scrollBlurProgress ?: {
         if (flexible) scrollBehavior?.collapsedFraction ?: 0f else 1f
     }
     ProvideMochiScrollBlurProgress(backgroundProgress)

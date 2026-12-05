@@ -6,6 +6,10 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
+import android.graphics.RenderEffect
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.unit.dp
+import io.legado.app.help.config.LocalConfig
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
@@ -87,6 +91,7 @@ import io.legado.app.feature.reader.platform.ReaderPerfTrace
 import io.legado.app.domain.gateway.LabSettingsGateway
 import io.legado.app.help.IntentHelp
 import io.legado.app.help.ReadingLiveActivity
+import io.legado.app.help.coil.CoverFileCache
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.model.ReadBook
 import io.legado.app.model.SourceCallBack
@@ -111,6 +116,7 @@ import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.utils.takePersistablePermissionSafely
 import io.legado.app.utils.toastOnUi
+import io.legado.app.ui.theme.MochiToastBridge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -186,6 +192,8 @@ fun ReadBookRouteScreen(
     onOpenTtsCache: () -> Unit = {},
     onOpenSourceEdit: (sourceUrl: String) -> Unit,
     onNavigateBack: () -> Boolean = { true },
+    /** 导航栈里阅读页下面还有别的目的地：只有这时才可能让 NavDisplay 自己演预测性返回。 */
+    allowPredictiveExit: Boolean = false,
     /** 打开气泡管理页：由导航宿主 push，返回时回到阅读界面。 */
     onOpenBubbleManage: () -> Unit = {},
 ) {
@@ -226,9 +234,16 @@ fun ReadBookRouteScreen(
     }
     LaunchedEffect(liveBook?.bookUrl, liveBook?.getDisplayCover()) {
         val path = liveBook?.getDisplayCover()
-        liveActivityCover = if (path == null) null else withContext(Dispatchers.IO) {
+        liveActivityCover = if (liveBook == null) null else withContext(Dispatchers.IO) {
             runCatching {
-                ImageLoader.loadBitmap(context, path).submit(192, 256).get()
+                // 与桌面组件一致：先命中按 bookUrl 落盘的封面缓存，避免网络封面缺请求头取不到。
+                val cached = CoverFileCache.readByBookUrl(liveBook.bookUrl)?.absolutePath
+                val model = cached ?: path
+                if (model == null) return@runCatching null
+                ImageLoader.loadBitmap(context, model)
+                    .centerCrop()
+                    .submit(192, 256)
+                    .get(5, java.util.concurrent.TimeUnit.SECONDS)
             }.getOrNull()
         }
     }
@@ -286,6 +301,23 @@ fun ReadBookRouteScreen(
                     )
     val canHandleBack = isTopRoute
 
+    // 「返回」在这里有两种归属：
+    // 1. 需要先关一层（弹窗 / sheet / 搜索结果 / 自动翻页 / 菜单内层）、朗读中、或这本书还没进书架
+    //    —— 自己吃掉，行为与以前完全一致；
+    // 2. 纯粹的「退出阅读页」—— 不吃，交给 NavDisplay 的 NavigationBackHandler，
+    //    它会用可寻址转场逐帧 seek，整页 ↔ 书架封面那块共享元素就跟着手指进度缩回去，
+    //    而不是等手指松开才开始播。栈里只剩阅读页时没有可返回的场景，仍然自己处理。
+    val canPredictiveExit = canHandleBack &&
+            allowPredictiveExit &&
+            state.inBookshelf &&
+            state.activeDialog == null &&
+            state.activeSheet == null &&
+            !state.isShowingSearchResult &&
+            !state.isAutoPage &&
+            !state.menuState.canNavigateBack &&
+            !state.menuVisible &&
+            !state.isReadAloudRunning
+
     var isDismissed by remember { mutableStateOf(false) }
 
     val performExit: () -> Boolean = {
@@ -304,7 +336,7 @@ fun ReadBookRouteScreen(
         }
     }
 
-    BackHandler(enabled = canHandleBack) {
+    BackHandler(enabled = canHandleBack && !canPredictiveExit) {
         when {
             state.activeDialog != null -> viewModel.onIntent(ReadBookIntent.DismissDialog)
             state.activeSheet != null -> viewModel.onIntent(ReadBookIntent.DismissSheet)
@@ -317,7 +349,9 @@ fun ReadBookRouteScreen(
 
     DisposableEffect(controller) {
         controller.onComposeRendererAttached()
+        ReadSessionPresence.enter()
         onDispose {
+            ReadSessionPresence.exit()
             controller.onComposeRendererDetached()
             controller.clearAppThemeOverride()
         }
@@ -547,6 +581,15 @@ fun ReadBookRouteScreen(
                             is ReadBookEffect.TtsCacheCleared -> {
                                 context.toastOnUi(effect.message)
                             }
+                            is ReadBookEffect.ShowMochiToast -> {
+                                val shown = MochiToastBridge.showAchievement(
+                                    title = effect.title,
+                                    subtitle = null,
+                                    iconName = effect.iconName,
+                                    durationMillis = 1_800L,
+                                )
+                                if (!shown) context.toastOnUi(effect.title)
+                            }
                             is ReadBookEffect.OpenHighlightRuleImportPicker -> {
                                 importHighlightRulePicker.launch(
                                     arrayOf(
@@ -762,6 +805,20 @@ fun ReadBookRouteScreen(
         Box(
             Modifier
                 .fillMaxSize()
+                // 弹层打开时给正文做真实高斯模糊（弹层在独立窗口里，仍是清晰的）：
+                // 开关与半径在阅读设置「系统」页，API 31 以下自动不模糊。
+                .then(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        LocalConfig.readSheetBlur &&
+                        state.activeSheet != null
+                    ) {
+                        Modifier.blur(
+                            radius = LocalConfig.readSheetBlurRadius.coerceIn(1, 40).dp,
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
                 .onSizeChanged { size ->
                     controller.onComposeReaderViewportChanged(
                         widthPx = size.width,

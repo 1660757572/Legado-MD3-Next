@@ -20,6 +20,11 @@ class BookmarkRepository(
         dao.all
     }
 
+    /** 首页「回忆」：随机取若干条有备注的书签，调用方再筛掉私密书籍。 */
+    suspend fun randomNotes(limit: Int): List<Bookmark> = withContext(Dispatchers.IO) {
+        dao.randomNotes(limit)
+    }
+
     suspend fun getByBook(bookName: String, bookAuthor: String): List<Bookmark> =
         withContext(Dispatchers.IO) {
             dao.getByBook(bookName, bookAuthor)

@@ -6,6 +6,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.domain.model.DEFAULT_DAILY_READING_GOAL_MINUTES
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.ui.book.readRecord.ReadingDayPart
+import io.legado.app.ui.book.readRecord.component.ShelfProgressStat
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
@@ -34,9 +35,17 @@ data class HomeUiState(
     val goalStreak: Int = 0,
     /** 书架中已读完的书籍数。 */
     val finishedBooks: Int = 0,
+    /** 书架完成进度：已读 / 在读 / 未读 三档。 */
+    val shelfProgress: ShelfProgressStat = ShelfProgressStat(),
+    /** 首页「回忆」组件当前那句笔记；没有笔记时为 null（整块不显示）。 */
+    val memory: HomeMemoryUi? = null,
     val recentBook: HomeRecentBookUi? = null,
     val recentBooks: ImmutableList<HomeRecentBookUi> = persistentListOf(),
     val carouselBooks: ImmutableList<HomeCarouselBookUi> = persistentListOf(),
+    /** 首页「待读清单」组件。 */
+    val toReadBooks: ImmutableList<HomeToReadBookUi> = persistentListOf(),
+    /** 首页「立体书架」组件：书架里最近阅读过的书。 */
+    val dimensionalShelfBooks: ImmutableList<HomeCarouselBookUi> = persistentListOf(),
     /** 「随机推荐」是否自动轮播；关闭后只保留手动横滑。 */
     val carouselAutoPlay: Boolean = true,
     /** 「随机推荐」样式：0 = 经典横排，1 = Mochi 轮播，2 = 卡片堆叠。 */
@@ -55,6 +64,8 @@ data class HomeUiState(
     val homepageModulesEnabled: Boolean = true,
     /** 横屏首页是否允许长按组件进入拖拽编辑模式。 */
     val dashboardLongPressEditEnabled: Boolean = true,
+    /** 首页顶栏大标题是否显示；关闭后顶部只剩操作按钮（仅首页）。 */
+    val homeHeaderVisible: Boolean = true,
     val latestBackup: HomeBackupUi? = null,
     val isBackupLoading: Boolean = true,
     val isBackupLoadError: Boolean = false,
@@ -75,6 +86,26 @@ data class HomeRecentBookUi(
 )
 
 @Stable
+data class HomeMemoryUi(
+    /** 笔记正文（书签里划出的那句）。 */
+    val content: String,
+    val bookName: String,
+    val bookAuthor: String,
+    val bookUrl: String,
+    /** 详情页需要源与封面，取到书时一并带上；书已不在书架时为空。 */
+    val origin: String? = null,
+    val coverPath: String? = null,
+) {
+    fun toCarouselUi(): HomeCarouselBookUi = HomeCarouselBookUi(
+        bookUrl = bookUrl,
+        name = bookName,
+        author = bookAuthor,
+        origin = origin,
+        coverPath = coverPath,
+    )
+}
+
+@Stable
 data class HomeCarouselBookUi(
     val bookUrl: String,
     val name: String,
@@ -82,6 +113,24 @@ data class HomeCarouselBookUi(
     val origin: String?,
     val coverPath: String?,
 )
+
+@Stable
+data class HomeToReadBookUi(
+    val bookUrl: String,
+    val name: String,
+    val author: String,
+    val origin: String?,
+    val coverPath: String?,
+    val wordCount: String?,
+) {
+    fun toCarouselUi(): HomeCarouselBookUi = HomeCarouselBookUi(
+        bookUrl = bookUrl,
+        name = name,
+        author = author,
+        origin = origin,
+        coverPath = coverPath,
+    )
+}
 
 @Stable
 data class HomeBackupUi(
@@ -110,7 +159,11 @@ sealed interface HomeIntent {
     data class SetCarouselStyle(val style: Int) : HomeIntent
     data class SetRecentProgressStyle(val style: Int) : HomeIntent
     data class SetDashboardLongPressEditEnabled(val enabled: Boolean) : HomeIntent
+    data class SetHomeHeaderVisible(val visible: Boolean) : HomeIntent
     data object ReadingGoalClick : HomeIntent
+
+    /** 「阅读目标」卡片里的继续阅读按钮：从按钮本身展开进入阅读页。 */
+    data object ContinueReadingClick : HomeIntent
     data class UpdateReadingGoal(val minutes: Int) : HomeIntent
     data object BackupClick : HomeIntent
     data class BackupDestinationSelected(val destination: HomeBackupDestination) : HomeIntent
@@ -131,7 +184,11 @@ sealed interface HomeIntent {
 }
 
 sealed interface HomeEffect {
-    data class OpenBook(val book: Book) : HomeEffect
+    data class OpenBook(
+        val book: Book,
+        /** true = 从「阅读目标」卡片里的继续阅读按钮展开，共享元素锚点是那颗按钮。 */
+        val fromContinueButton: Boolean = false,
+    ) : HomeEffect
     data object OpenBackupSettings : HomeEffect
     data class SelectBackupDirectory(
         val destination: HomeBackupDestination,

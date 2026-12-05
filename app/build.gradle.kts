@@ -38,6 +38,13 @@ val projectVersionName = "$versionMajor.$versionMinor.$versionPatch"
 val enableAbiSplits = providers.gradleProperty("enableAbiSplits")
     .map(String::toBoolean)
     .getOrElse(true)
+// 只出单架构包：-PabiSplitOnly=arm64-v8a 时只保留该 ABI 且不再生成 universal，
+// 少一次全架构合并打包（universal 要把两份 .so 再压一遍）。
+val abiSplitOnly = providers.gradleProperty("abiSplitOnly").orNull
+val abiSplitInclude = abiSplitOnly?.split(",") ?: listOf("armeabi-v7a", "arm64-v8a")
+val universalApkEnabled = providers.gradleProperty("universalApk")
+    .map(String::toBoolean)
+    .getOrElse(abiSplitOnly == null)
 
 android {
     // Compose 1.13.0-beta01 的 AAR 元数据要求 compileSdk >= 37.1（android-37.0 会被 checkAarMetadata 拒绝）。
@@ -64,7 +71,8 @@ android {
         applicationId = "io.legado.kumaki"
         minSdk = 26
         targetSdk = 37
-        versionCode = System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it } ?: 32700
+        versionCode = System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it }
+            ?: (versionMajor * 10000 + versionMinor * 100 + versionPatch)
         versionName = System.getenv("APP_VERSION_NAME") ?: projectVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -110,7 +118,7 @@ android {
             manifestPlaceholders["app_name"] = "@string/app_name"
             isDebuggable = true
             applicationIdSuffix = ".beta"
-            versionNameSuffix = "-beta.23"
+            versionNameSuffix = "-beta.24"
             isMinifyEnabled = false
             isShrinkResources = false
             matchingFallbacks += listOf("release")
@@ -147,8 +155,8 @@ android {
         abi {
             isEnable = enableAbiSplits
             reset()
-            include("armeabi-v7a", "arm64-v8a")
-            isUniversalApk = true
+            include(*abiSplitInclude.toTypedArray())
+            isUniversalApk = universalApkEnabled
         }
     }
 

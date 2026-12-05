@@ -197,6 +197,15 @@ class BookRepository(
             }
         }
 
+    /** 只改本书的「弃读」标志，保留阅读器并发保存的进度和其他字段。 */
+    suspend fun setDropped(bookUrl: String, dropped: Boolean): Book? =
+        withContext(Dispatchers.IO) {
+            appDb.withTransaction {
+                bookDao.setDropped(bookUrl, dropped)
+                bookDao.getBook(bookUrl)
+            }
+        }
+
     suspend fun getMinOrder(): Int {
         return withContext(Dispatchers.IO) {
             bookDao.minOrder

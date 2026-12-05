@@ -12,6 +12,8 @@ import io.legado.app.data.repository.ReadRecordRepository
 import io.legado.app.domain.gateway.HomeDashboardGateway
 import io.legado.app.domain.model.DEFAULT_DAILY_READING_GOAL_MINUTES
 import io.legado.app.domain.usecase.readRecord.GetReadRecordOverviewUseCase
+import io.legado.app.ui.book.readRecord.component.ShelfProgressStat
+import io.legado.app.ui.book.readRecord.component.toShelfProgressStat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +30,8 @@ data class ReadRecordOverviewUiState(
     val totalBooks: Int = 0,
     val finishedBooks: Int = 0,
     val readingBooks: Int = 0,
+    /** 书架整体完成度（已读/在读/未读），只在总视图作为一张卡展示。 */
+    val shelfProgress: ShelfProgressStat = ShelfProgressStat(),
     val dailyTimeData: List<Pair<LocalDate, Long>> = emptyList(),
     val topBooks: List<ReadBookRanking> = emptyList(),
     val dailyTopBook: Map<LocalDate, Pair<String, String>> = emptyMap(),
@@ -121,7 +125,7 @@ class ReadRecordOverviewViewModel(
             allBooks = data.allBooks,
             sessions = data.sessions,
             dailyGoalMinutes = data.dailyGoalMinutes,
-        )
+        ).copy(shelfProgress = data.allBooks.toShelfProgressStat())
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),

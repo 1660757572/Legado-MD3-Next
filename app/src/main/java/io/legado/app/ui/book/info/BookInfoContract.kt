@@ -2,6 +2,7 @@ package io.legado.app.ui.book.info
 
 import android.net.Uri
 import androidx.compose.runtime.Stable
+import io.legado.app.constant.BookType
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
@@ -146,6 +147,9 @@ data class BookInfoBookUi(
     val remark: String?,
     val intro: String?,
 ) {
+    /** 用户已标记「弃读」：菜单显示「取消弃读」，书架归到「已读」分组。 */
+    val isDropped: Boolean get() = (type and BookType.drop) > 0
+
     fun toConflictSummary(): ConflictBookSummary = ConflictBookSummary(
         bookUrl = bookUrl,
         name = name,
@@ -457,4 +461,7 @@ enum class BookInfoMenuAction {
     ClearCache,
     ShowLog,
     TogglePrivate,
+    ToggleDropped,
+    ToggleMemoryExclusion,
+    ToggleToReadList,
 }

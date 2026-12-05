@@ -32,6 +32,8 @@ internal fun AppMochiNavigationBar(
     accessory: (@Composable (inline: Boolean) -> Unit)? = null,
     /** 内容向下滚动时收起成只显示当前图标的小胶囊；为 null 时不收起。 */
     scrollBehavior: MochiTabBarScrollBehavior? = null,
+    /** 胶囊高度（Mochi 默认 64dp）。仅图标模式沿用同一个值。 */
+    height: androidx.compose.ui.unit.Dp = 64.dp,
 ) {
     MochiTabBar(
         items = items,
@@ -53,11 +55,21 @@ internal fun AppMochiNavigationBar(
                 true
             }
             .focusable(),
-        behavior = MochiTabBarDefaults.behavior(
-            itemWidth = if (floating) 76.dp else 92.dp,
-            showLabels = showLabel,
-            selectedLabelOnly = showLabel && !alwaysShowLabel,
-        ),
+        // 只有图标时走库里的 iconOnlyBehavior：项宽收窄、选中块接近圆形，
+        // 不再走「behavior(showLabels=false)」那种「高度不变、只藏字」的假仅图标。
+        behavior = if (!showLabel) {
+            MochiTabBarDefaults.iconOnlyBehavior(
+                height = height,
+                itemWidth = if (floating) 56.dp else 60.dp,
+            )
+        } else {
+            MochiTabBarDefaults.behavior(
+                height = height,
+                itemWidth = if (floating) 76.dp else 92.dp,
+                showLabels = true,
+                selectedLabelOnly = !alwaysShowLabel,
+            )
+        },
         windowInsets = WindowInsets(0),
         material = if (glass) MochiTheme.materials.bar else null,
         accessory = accessory,

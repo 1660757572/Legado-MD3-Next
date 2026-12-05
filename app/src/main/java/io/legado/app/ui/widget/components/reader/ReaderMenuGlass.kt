@@ -7,6 +7,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -16,11 +18,6 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import io.legado.app.ui.animation.InteractiveHighlight
-import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.tanh
 
 fun readerMenuLiquidGlassAvailable(backdrop: Backdrop?): Boolean {
     return backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -39,11 +36,25 @@ fun Modifier.readerMenuLiquidGlass(
     if (!readerMenuLiquidGlassAvailable(backdrop)) return this
 
     val animationScope = rememberCoroutineScope()
+    // 玻璃按钮的形变很小，加一声短促的 TICK 让「按下」这件事立刻被感知到；
+    // 走 LocalHapticFeedback 也就同时受全局震动开关约束。
+    val haptics = LocalHapticFeedback.current
     val interactiveHighlight = if (interactive) {
-        remember(animationScope) { InteractiveHighlight(animationScope) }
+        remember(animationScope, haptics) {
+            InteractiveHighlight(animationScope) { pressed ->
+                if (pressed) {
+                    // SegmentTick 是最短的一档「嗒」，比 SegmentFrequentTick 更干脆，
+                    // 像实体键被按到底的那一下。
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                }
+            }
+        }
     } else {
         null
     }
+
+    // 按钮不再做任何尺寸形变：按压反馈只靠玻璃高光（InteractiveHighlight）+ 触感 TICK。
+    // 形变无论内缩还是外扩都要么被节点边界裁成直边，要么让相邻按钮互相顶到，收益不值得。
 
     return drawBackdrop(
         backdrop = backdrop!!,
@@ -57,34 +68,6 @@ fun Modifier.readerMenuLiquidGlass(
         },
         highlight = { Highlight.Default },
         shadow = null,
-        layerBlock = if (interactiveHighlight != null) {
-            {
-                val width = size.width
-                val height = size.height
-                if (width > 0f && height > 0f) {
-                    val progress = interactiveHighlight.pressProgress
-                    val scale = 1f + 4.dp.toPx() / height * progress
-                    val maxOffset = size.minDimension
-                    val initialDerivative = 0.05f
-                    val dragOffset = interactiveHighlight.dragOffset
-                    translationX = maxOffset *
-                            tanh(initialDerivative * dragOffset.x / maxOffset) * progress
-                    translationY = maxOffset *
-                            tanh(initialDerivative * dragOffset.y / maxOffset) * progress
-
-                    val maxDragScale = 4.dp.toPx() / height
-                    val offsetAngle = atan2(dragOffset.y, dragOffset.x)
-                    scaleX = scale + maxDragScale *
-                            abs(cos(offsetAngle) * dragOffset.x / size.maxDimension) *
-                            (width / height).coerceAtMost(1f) * progress
-                    scaleY = scale + maxDragScale *
-                            abs(sin(offsetAngle) * dragOffset.y / size.maxDimension) *
-                            (height / width).coerceAtMost(1f) * progress
-                }
-            }
-        } else {
-            null
-        },
         onDrawSurface = { drawRect(surfaceBrush) },
     )
         .then(interactiveHighlight?.modifier ?: Modifier)

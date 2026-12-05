@@ -3,12 +3,15 @@ package io.legado.app.ui.widget.components.tabRow
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -40,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.LayoutDirection
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
@@ -54,6 +59,7 @@ import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.effect.elastic.mochiPressDeform
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CardTabRow(
     tabTitles: List<String>,
@@ -90,6 +96,61 @@ fun CardTabRow(
     }
 
     val useMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+    // 带长按（如阅读信息 sheet 的四个分段）时不能走 MochiSegmentedControl（它没有长按），
+    // 这里按 Mochi 芯片的视觉规格自绘一排：半透明灰底、选中主色实底、胶囊、按压形变。
+    if (useMochi && !simpleTabs && !scrollable && tabTitles.isNotEmpty()) {
+        val cs = LegadoTheme.colorScheme
+        val chipContainer = cs.onSurfaceVariant.copy(alpha = if (LegadoTheme.isDark) 0.18f else 0.10f)
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            tabTitles.forEachIndexed { index, title ->
+                val selected = selectedTabIndex == index
+                val chip by animateColorAsState(
+                    targetValue = if (selected) cs.primary else chipContainer,
+                    animationSpec = tween<Color>(durationMillis = 200),
+                    label = "chipContainer",
+                )
+                val chipContent by animateColorAsState(
+                    targetValue = if (selected) cs.onPrimary else cs.onSurface,
+                    animationSpec = tween<Color>(durationMillis = 200),
+                    label = "chipContent",
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(chip)
+                        .mochiPressDeform(scale = 1.04f, follow = 0.dp)
+                        .combinedClickable(
+                            onClick = { onTabSelected(index) },
+                            onLongClick = onTabLongClick?.let { callback -> { callback(index) } },
+                        )
+                        .semantics {
+                            role = Role.Tab
+                            this.selected = selected
+                        },
+                ) {
+                    AppText(
+                        text = title,
+                        style = LegadoTheme.typography.labelMediumEmphasized,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = chipContent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        return
+    }
+
     if (useMochi && simpleTabs) {
         if (tabTitles.isEmpty()) return
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl

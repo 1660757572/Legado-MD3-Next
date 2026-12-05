@@ -40,7 +40,9 @@ fun AppText(
 ) {
     val baseStyle = style ?: LegadoTheme.typography.bodyMedium
 
-    val defaultTextColor = LegadoTheme.colorScheme.onSurface
+    // 跟随宿主的内容色：黑色容器（现代黑白的 tonal 按钮、气泡）会自己提供反色前景，
+    // 写死 onSurface 就会出现黑底黑字；Mochi 容器只写自己的内容色，取法见 appContentColor。
+    val defaultTextColor = io.legado.app.ui.theme.appContentColor()
 
     val finalTextColor = color.takeOrElse {
         baseStyle.color.takeOrElse { defaultTextColor }
@@ -93,7 +95,9 @@ fun AppText(
     val baseStyle = style ?: LegadoTheme.typography.bodyMedium
 
     // 2. 获取默认文本色：直接拿你自己封装的 LegadoTheme.colorScheme.onSurface
-    val defaultTextColor = LegadoTheme.colorScheme.onSurface
+    // 跟随宿主的内容色：黑色容器（现代黑白的 tonal 按钮、气泡）会自己提供反色前景，
+    // 写死 onSurface 就会出现黑底黑字；Mochi 容器只写自己的内容色，取法见 appContentColor。
+    val defaultTextColor = io.legado.app.ui.theme.appContentColor()
 
     // 3. 颜色降级逻辑：传入的 color -> style 中的 color -> 主题默认色
     val finalTextColor = color.takeOrElse {

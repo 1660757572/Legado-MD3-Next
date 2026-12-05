@@ -74,6 +74,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -973,6 +974,8 @@ fun HeatmapCalendarSection(
     config: HeatmapConfig = HeatmapConfig(),
     /** 首页卡片压缩上下留白，让下面的 WebDAV 卡片能和左侧最近阅读对齐。 */
     compact: Boolean = false,
+    /** 底部留白覆盖（首页卡片用更小的值，避免日历下面空出一大块）。 */
+    contentBottomPadding: Dp? = null,
 ) {
     val (startDate, endDate) = rememberDateRange(dailyReadCounts, dailyReadTimes)
     val days = rememberDaysInRange(startDate, endDate)
@@ -991,7 +994,7 @@ fun HeatmapCalendarSection(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 8.dp)
-            .padding(bottom = if (compact) 24.dp else 32.dp)
+            .padding(bottom = contentBottomPadding ?: if (compact) 24.dp else 32.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
             WeekdayLabelsColumn(

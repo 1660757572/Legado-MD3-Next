@@ -38,6 +38,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.res.stringResource
+import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -109,6 +111,7 @@ import io.legado.app.ui.book.readaloud.player.ReadAloudPlayerViewModel
 import io.legado.app.ui.main.bookshelf.BookshelfCoverPreloader
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.MochiToastBridge
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.widget.BookWidgets
 import io.legado.app.ui.welcome.WelcomeActivity
@@ -544,6 +547,11 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         )
     }
 
+    override val ownsToastSuppression: Boolean = true
+
+    /** 备份同步提示：待恢复的 WebDav 备份文件名（Compose 弹窗，跟随 Mochi/液态玻璃）。 */
+    private val backupRestorePrompt = mutableStateOf<String?>(null)
+
     @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
     override fun Content() {
@@ -652,6 +660,12 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                 .consumeWindowInsets(mainAdaptiveInsets)
         } ?: Modifier.fillMaxSize()
         SideEffect { navRouteTracker.onBackStackChanged(backStack) }
+        // 书源相关页面（书源/RSS 源管理、编辑、调试等）继续使用系统 Toast：
+        // 书源调试输出和书源 JS 的提示都依赖旧样式，不能被 Mochi Toast 接管。
+        SideEffect {
+            MochiToastBridge.suppress = activeRoute != null &&
+                activeRoute.javaClass.simpleName?.contains("Source", ignoreCase = true) == true
+        }
         // Nav3 的默认 contentKey 还带路由类型，所以按同一规则重建一个 NavEntry 来比对栈顶。
         // 覆盖层场景用它决定「是不是最上面那层」，双栏场景用它决定左栏是展开还是收拢。
         val isTopEntry: (Any) -> Boolean = { contentKey ->
@@ -851,165 +865,178 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             .fillMaxSize()
                             .playerUnderlaySemantics(playerVisible || morphPresent)
                     ) {
-                        NavDisplay(
-                            modifier = adaptiveDisplayModifier.onGloballyPositioned {
-                                navigationDisplayLeft.floatValue = it.positionInRoot().x
-                            },
+                        val mainProvider = mainEntryProvider(
                             backStack = backStack,
-                            // 交给 nav3 装上 SharedEntryInSceneNavEntryDecorator：这是跨 scene 保持
-                            // 共享元素登记的官方机制。少了它，书架 scene 一被销毁封面的登记就没了——
-                            // 打开书后「马上返回」还有封面转场、'待一会儿再返回'会退化成
-                            // 普通淡入淡出。
+                            configuration = configuration,
+                            showMangaUi = mangaSettings.showMangaUi,
+                            useRail = useRail,
                             sharedTransitionScope = this@SharedTransitionLayout,
-                            entryDecorators = listOf(
-                                rememberSaveableStateHolderNavEntryDecorator(),
-                                rememberViewModelStoreNavEntryDecorator(),
-                            ),
-                            sceneStrategies = listOf(
-                                remember {
-                                    ModalOverlaySceneStrategy(
-                                        isTopEntry = isTopEntry,
-                                        predictiveBackEnabled = { predictiveBackEnabled },
-                                    )
-                                },
-                                // 必须在 SinglePane 之前：宽窗口下把「列表/首页 → 详情」
-                                // 合成一个双栏场景，窄窗口自己 return null 退回单栏。
-                                remember(listDetailEnabled) {
-                                    ListDetailSceneStrategy(
-                                        isEnabled = { listDetailEnabled },
-                                        isEntryRetained = { contentKey ->
-                                            backStack.any { NavEntry(it) {}.contentKey == contentKey }
-                                        },
-                                        stackSize = { backStack.size },
-                                        environment = { currentAdaptiveEnvironment },
-                                        canCollapse = { !currentHasAdaptivePair },
-                                    )
-                                },
-                                SinglePaneSceneStrategy(),
-                            ),
-                            sceneDecoratorStrategies = navigationSceneDecorators,
-                            transitionSpec = {
-                                navigationPreset(
-                                    navigationAnimationStyle, true, navigationLayoutDirection
-                                ) ?: if (targetState is ListDetailScene) {
-                                    // 双栏自己演形变：左栏从占满窗口收到窗格宽度、右栏从右侧滑进来。
-                                    // 场景级再滑一次会让左栏里的首页跟着从头滑入，看起来像换了页面。
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else {
-                                    (slideIntoContainer(
-                                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                        animationSpec = tween(
-                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                            easing = FastOutSlowInEasing
-                                        ),
-                                        initialOffset = { fullWidth -> fullWidth }
-                                    ) + fadeIn(
-                                        animationSpec = tween(
-                                            durationMillis = NAV_FADE_DURATION_MILLIS,
-                                            easing = LinearOutSlowInEasing
-                                        )
-                                    )) togetherWith (slideOutOfContainer(
-                                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                        animationSpec = tween(
-                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                            easing = FastOutSlowInEasing
-                                        ),
-                                        targetOffset = { fullWidth -> fullWidth / 4 }
-                                    ) + fadeOut(
-                                        animationSpec = tween(
-                                            durationMillis = NAV_FADE_DURATION_MILLIS,
-                                            easing = LinearOutSlowInEasing
-                                        )
-                                    ))
-                                }
-                            },
-                            popTransitionSpec = {
-                                navigationPreset(
-                                    navigationAnimationStyle, false, navigationLayoutDirection
-                                ) ?: if (initialState is ListDetailScene) {
-                                    // 返回时双栏要做「右栏滑出、左栏回满」的收拢动画，所以离场场景
-                                    // 必须活到动画结束；淡出叠加在收拢之上，下方已经恢复成单栏的同一页面。
-                                    EnterTransition.None togetherWith
-                                            fadeOut(
-                                                animationSpec = tween(
-                                                    durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                                    easing = LinearOutSlowInEasing
-                                                )
+                            panesEnabled = listDetailEnabled,
+                            onNavigationRailWidthChanged = { navigationRailWidth = it },
+                            navigateToRoute = { route ->
+                                if (route is MainRouteAudioPlay) {
+                                    pageShellCapsuleScope.launch {
+                                        openPlayer(
+                                            PlaybackCapsuleState(
+                                                source = PlaybackCapsuleSource.AudioBook,
+                                                bookUrl = route.bookUrl.orEmpty(),
+                                                inBookshelf = route.inBookshelf,
                                             )
-                                } else {
-                                    (slideIntoContainer(
-                                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                        animationSpec = tween(
-                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                            easing = FastOutSlowInEasing
-                                        ),
-                                        initialOffset = { fullWidth -> -fullWidth / 4 }
-                                    ) + fadeIn(
-                                        animationSpec = tween(
-                                            durationMillis = NAV_FADE_DURATION_MILLIS,
-                                            easing = LinearOutSlowInEasing
-                                        )
-                                    )) togetherWith (scaleOut(
-                                        targetScale = 0.8f,
-                                        animationSpec = tween(
-                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                            easing = FastOutSlowInEasing
-                                        )
-                                    ) + fadeOut(animationSpec = tween(durationMillis = NAV_FADE_DURATION_MILLIS)))
-                                }
-                            },
-                            predictivePopTransitionSpec = { swipeEdge ->
-                                navigationPreset(
-                                    navigationAnimationStyle, false, navigationLayoutDirection, swipeEdge
-                                ) ?: ((slideIntoContainer(
-                                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = tween(easing = FastOutSlowInEasing),
-                                    initialOffset = { fullWidth -> -fullWidth / 4 }
-                                ) + fadeIn(animationSpec = tween(easing = LinearOutSlowInEasing))) togetherWith (scaleOut(
-                                    targetScale = 0.8f,
-                                    animationSpec = tween(easing = FastOutSlowInEasing)
-                                ) + fadeOut(animationSpec = tween())))
-                            },
-                            onBack = { MainNavigator.navigateBack(this@MainActivity, backStack) },
-                            entryProvider = mainEntryProvider(
-                                backStack = backStack,
-                                configuration = configuration,
-                                showMangaUi = mangaSettings.showMangaUi,
-                                useRail = useRail,
-                                sharedTransitionScope = this@SharedTransitionLayout,
-                                panesEnabled = listDetailEnabled,
-                                onNavigationRailWidthChanged = { navigationRailWidth = it },
-                                navigateToRoute = { route ->
-                                    if (route is MainRouteAudioPlay) {
-                                        pageShellCapsuleScope.launch {
-                                            openPlayer(
-                                                PlaybackCapsuleState(
-                                                    source = PlaybackCapsuleSource.AudioBook,
-                                                    bookUrl = route.bookUrl.orEmpty(),
-                                                    inBookshelf = route.inBookshelf,
-                                                )
-                                            )
-                                        }
-                                    } else {
-                                        MainNavigator.navigateToRoute(
-                                            backStack,
-                                            route,
-                                            navRouteTracker
                                         )
                                     }
-                                },
-                                onNavigateBack = {
-                                    MainNavigator.navigateBack(
-                                        this@MainActivity,
+                                } else {
+                                    MainNavigator.navigateToRoute(
                                         backStack,
+                                        route,
                                         navRouteTracker
                                     )
-                                },
-                                readAloudMorph = readAloudMorph.takeIf { useHomeCapsule },
-                                homePlaybackCapsuleEnabled = useHomeCapsule,
-                                capsuleAnchorPreview = capsuleAnchorPreview,
-                            )
+                                }
+                            },
+                            onNavigateBack = {
+                                MainNavigator.navigateBack(
+                                    this@MainActivity,
+                                    backStack,
+                                    navRouteTracker
+                                )
+                            },
+                            readAloudMorph = readAloudMorph.takeIf { useHomeCapsule },
+                            homePlaybackCapsuleEnabled = useHomeCapsule,
+                            capsuleAnchorPreview = capsuleAnchorPreview,
                         )
+                    NavDisplay(
+                        modifier = adaptiveDisplayModifier.onGloballyPositioned {
+                            navigationDisplayLeft.floatValue = it.positionInRoot().x
+                        },
+                        backStack = backStack,
+                        // 交给 nav3 装上 SharedEntryInSceneNavEntryDecorator：这是跨 scene 保持
+                        // 共享元素登记的官方机制。少了它，书架 scene 一被销毁封面的登记就没了——
+                        // 打开书后「马上返回」还有封面转场、'待一会儿再返回'会退化成
+                        // 普通淡入淡出。
+                        sharedTransitionScope = this@SharedTransitionLayout,
+                        entryDecorators = listOf(
+                            rememberSaveableStateHolderNavEntryDecorator(),
+                            rememberViewModelStoreNavEntryDecorator(),
+                        ),
+                        sceneStrategies = listOf(
+                            remember {
+                                ModalOverlaySceneStrategy(
+                                    isTopEntry = isTopEntry,
+                                    predictiveBackEnabled = { predictiveBackEnabled },
+                                )
+                            },
+                            // 必须在 SinglePane 之前：宽窗口下把「列表/首页 → 详情」
+                            // 合成一个双栏场景，窄窗口自己 return null 退回单栏。
+                            remember(listDetailEnabled) {
+                                ListDetailSceneStrategy(
+                                    isEnabled = { listDetailEnabled },
+                                    isEntryRetained = { contentKey ->
+                                        backStack.any { NavEntry(it) {}.contentKey == contentKey }
+                                    },
+                                    stackSize = { backStack.size },
+                                    environment = { currentAdaptiveEnvironment },
+                                    canCollapse = { !currentHasAdaptivePair },
+                                )
+                            },
+                            SinglePaneSceneStrategy(),
+                        ),
+                        sceneDecoratorStrategies = navigationSceneDecorators,
+                        // 用目标/来源在返回栈里的真实深度决定方向：快速切换、连续 pop 时
+                        // nav3 可能把新场景按相反角色交给 transitionSpec，导致整段动画左右翻转。
+                        // 深度更高 = 前进，深度更低 = 返回，与用哪个 spec 无关。
+                        transitionSpec = {
+                            // backStack 此时已经应用了本次变更：离场场景查不到（depth 0）
+                            // 就说明这是 pop，不能按「目标更深 = 前进」算，否则返回会播前进动画。
+                            val keys = backStack.toList()
+                            val initialDepth = sceneDepth(initialState, keys)
+                            val targetDepth = sceneDepth(targetState, keys)
+                            val forward = when {
+                                initialDepth == 0 && targetDepth > 0 -> false
+                                else -> targetDepth >= initialDepth
+                            }
+                            navigationPreset(
+                                navigationAnimationStyle, forward, navigationLayoutDirection
+                            ) ?: if (targetState is ListDetailScene) {
+                                // 双栏自己演形变：左栏从占满窗口收到窗格宽度、右栏从右侧滑进来。
+                                // 场景级再滑一次会让左栏里的首页跟着从头滑入，看起来像换了页面。
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                (slideIntoContainer(
+                                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                    animationSpec = tween(
+                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                        easing = FastOutSlowInEasing
+                                    ),
+                                    initialOffset = { fullWidth -> fullWidth }
+                                ) + fadeIn(
+                                    animationSpec = tween(
+                                        durationMillis = NAV_FADE_DURATION_MILLIS,
+                                        easing = LinearOutSlowInEasing
+                                    )
+                                )) togetherWith (slideOutOfContainer(
+                                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                    animationSpec = tween(
+                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                        easing = FastOutSlowInEasing
+                                    ),
+                                    targetOffset = { fullWidth -> fullWidth / 4 }
+                                ) + fadeOut(
+                                    animationSpec = tween(
+                                        durationMillis = NAV_FADE_DURATION_MILLIS,
+                                        easing = LinearOutSlowInEasing
+                                    )
+                                ))
+                            }
+                        },
+                        popTransitionSpec = {
+                            navigationPreset(
+                                navigationAnimationStyle, false, navigationLayoutDirection
+                            ) ?: if (initialState is ListDetailScene) {
+                                // 返回时双栏要做「右栏滑出、左栏回满」的收拢动画，所以离场场景
+                                // 必须活到动画结束；淡出叠加在收拢之上，下方已经恢复成单栏的同一页面。
+                                EnterTransition.None togetherWith
+                                        fadeOut(
+                                            animationSpec = tween(
+                                                durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                                easing = LinearOutSlowInEasing
+                                            )
+                                        )
+                            } else {
+                                (slideIntoContainer(
+                                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                    animationSpec = tween(
+                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                        easing = FastOutSlowInEasing
+                                    ),
+                                    initialOffset = { fullWidth -> -fullWidth / 4 }
+                                ) + fadeIn(
+                                    animationSpec = tween(
+                                        durationMillis = NAV_FADE_DURATION_MILLIS,
+                                        easing = LinearOutSlowInEasing
+                                    )
+                                )) togetherWith (scaleOut(
+                                    targetScale = 0.8f,
+                                    animationSpec = tween(
+                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                        easing = FastOutSlowInEasing
+                                    )
+                                ) + fadeOut(animationSpec = tween(durationMillis = NAV_FADE_DURATION_MILLIS)))
+                            }
+                        },
+                        predictivePopTransitionSpec = { swipeEdge ->
+                            navigationPreset(
+                                navigationAnimationStyle, false, navigationLayoutDirection, swipeEdge
+                            ) ?: ((slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                animationSpec = tween(easing = FastOutSlowInEasing),
+                                initialOffset = { fullWidth -> -fullWidth / 4 }
+                            ) + fadeIn(animationSpec = tween(easing = LinearOutSlowInEasing))) togetherWith (scaleOut(
+                                targetScale = 0.8f,
+                                animationSpec = tween(easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween())))
+                        },
+                        onBack = { MainNavigator.navigateBack(this@MainActivity, backStack) },
+                        entryProvider = mainProvider,
+                    )
                     }
                     // 全局胶囊与导航容器并列，始终画在阅读等 Nav3 叠层之上。
                     // 主页开启悬浮底栏时仍使用主页自己的圆形胶囊。
@@ -1115,6 +1142,19 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                 }
             }
         }
+        backupRestorePrompt.value?.let { backupName ->
+            AppAlertDialog(
+                show = true,
+                title = stringResource(R.string.restore),
+                text = stringResource(R.string.webdav_after_local_restore_confirm),
+                onDismissRequest = { backupRestorePrompt.value = null },
+                onDismiss = { backupRestorePrompt.value = null },
+                onConfirm = {
+                    backupRestorePrompt.value = null
+                    viewModel.restoreWebDav(backupName)
+                },
+            )
+        }
         TextSheetHost()
     }
 
@@ -1215,12 +1255,9 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
             } ?: return@launch
             if (lastBackupFile.lastModify - LocalConfig.lastBackup > DateUtils.MINUTE_IN_MILLIS) {
                 LocalConfig.lastBackup = lastBackupFile.lastModify
-                alert(R.string.restore, R.string.webdav_after_local_restore_confirm) {
-                    cancelButton()
-                    okButton {
-                        viewModel.restoreWebDav(lastBackupFile.name)
-                    }
-                }
+                // 走 Compose 的 AppAlertDialog：Mochi 下是圆角卡片 + 液态玻璃，
+                // 旧 alert() 是 View 版 Material 对话框，会和主题割裂。
+                backupRestorePrompt.value = lastBackupFile.name
             }
         }
     }

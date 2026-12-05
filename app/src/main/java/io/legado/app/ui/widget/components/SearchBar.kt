@@ -11,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,8 @@ import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.coroutines.CoroutineScope
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import ui.feice.mochi.basic.MochiSearchBar
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,12 +104,36 @@ fun SearchBar(
     }
 
     val isMiuix = LegadoTheme.composeEngine == ComposeEngine.Miuix
-    val resolvedBackgroundColor = if (backgroundColor != Color.Unspecified) {
-        backgroundColor
-    } else {
-        if (isMiuix) MiuixTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow
+    val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+    // 背景统一降 20% 不透明度：Mochi 主题下输入框不再像一块实心灰砖，
+    // 其他引擎也保持同一观感。
+    val resolvedBackgroundColor = when {
+        backgroundColor != Color.Unspecified -> backgroundColor.copy(alpha = backgroundColor.alpha * 0.8f)
+        isMiuix -> MiuixTheme.colorScheme.surfaceContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.8f)
     }
     val resolvedPlaceholder = placeholder ?: stringResource(R.string.search_placeholder)
+
+    if (isMochi) {
+        // 搜索栏在书架等页面挂在顶栏的 bottomContent 里，那里能拿到页面背景来源，
+        // MochiSearchBar 会把自己画成玻璃并带一层外阴影：出现瞬间先看到一块灰影再淡出。
+        // 列表里的搜索框不需要玻璃，这里屏蔽背景来源，让它保持纯色胶囊。
+        CompositionLocalProvider(LocalMochiBackdrop provides null) {
+            MochiSearchBar(
+                query = query,
+                onQueryChange = onQueryChange,
+                onSearch = submitSearch,
+                modifier = modifier
+                    .fillMaxWidth()
+                    // 上下各留一点间距，不再贴着标题/分类条；
+                    // 下边比上边多留些，和下方的分组 chip 拉开距离。
+                    .padding(top = 8.dp, bottom = 14.dp),
+                placeholder = resolvedPlaceholder,
+                cancelText = stringResource(R.string.clear),
+            )
+        }
+        return
+    }
 
     when (LegadoTheme.composeEngine) {
         ComposeEngine.Miuix -> {
@@ -134,7 +161,7 @@ fun SearchBar(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 4.dp),
+                    .padding(vertical = 8.dp),
                 shape = RoundedCornerShape(32.dp),
                 color = resolvedBackgroundColor
             ) {

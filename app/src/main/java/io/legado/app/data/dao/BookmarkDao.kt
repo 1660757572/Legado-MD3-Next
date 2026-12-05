@@ -74,6 +74,19 @@ interface BookmarkDao {
         endPos: Int,
     ): List<Bookmark>
 
+    /**
+     * 首页「回忆」：随机取若干条写了批注的书签。
+     *
+     * 只认 `content`（用户自己写的笔记/批注），不认 `bookText`（划出来的原文）：
+     * 只有划线的书签属于「书签」，出现在回忆里会被当成书签内容重复展示。
+     */
+    @Query(
+        """select * from bookmarks
+        where trim(ifnull(content, '')) != ''
+        order by random() limit :limit"""
+    )
+    suspend fun randomNotes(limit: Int): List<Bookmark>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg bookmark: Bookmark)
 

@@ -83,12 +83,9 @@ object SettingsSearchCatalog {
         SettingsSearchItem("theme.book_info_hide_cover", SettingsSearchPage.Theme, R.string.book_info_hide_cover, groupIndex = 0, groupTitleRes = R.string.book_info_page, descriptionRes = R.string.book_info_hide_cover_summary),
         SettingsSearchItem("theme.book_info_backdrop_overlay", SettingsSearchPage.Theme, R.string.book_info_backdrop_overlay, groupIndex = 0, groupTitleRes = R.string.book_info_page, descriptionRes = R.string.book_info_backdrop_overlay_summary),
         SettingsSearchItem("theme.book_info_cover_corner", SettingsSearchPage.Theme, R.string.cover_corner_page_title, groupIndex = 0, groupTitleRes = R.string.book_info_page, descriptionRes = R.string.cover_corner_page_summary),
-        SettingsSearchItem("theme.eye_protection_enabled", SettingsSearchPage.Theme, R.string.eye_protection_enabled, groupIndex = 0, groupTitleRes = R.string.eye_protection, descriptionRes = R.string.eye_protection_enabled_summary),
-        SettingsSearchItem("theme.eye_protection_auto_night", SettingsSearchPage.Theme, R.string.eye_protection_auto_night, groupIndex = 0, groupTitleRes = R.string.eye_protection, descriptionRes = R.string.eye_protection_auto_night_summary),
-        SettingsSearchItem("theme.color_temperature", SettingsSearchPage.Theme, R.string.color_temperature, groupIndex = 0, groupTitleRes = R.string.eye_protection, parentId = "theme.eye_protection_enabled"),
-        SettingsSearchItem("theme.eye_protection_schedule", SettingsSearchPage.Theme, R.string.eye_protection_schedule, groupIndex = 0, groupTitleRes = R.string.eye_protection, descriptionRes = R.string.eye_protection_schedule_summary, parentId = "theme.eye_protection_enabled"),
-        SettingsSearchItem("theme.eye_protection_start_time", SettingsSearchPage.Theme, R.string.eye_protection_start_time, groupIndex = 0, groupTitleRes = R.string.eye_protection, parentId = "theme.eye_protection_schedule"),
-        SettingsSearchItem("theme.eye_protection_end_time", SettingsSearchPage.Theme, R.string.eye_protection_end_time, groupIndex = 0, groupTitleRes = R.string.eye_protection, parentId = "theme.eye_protection_schedule"),
+        // 护眼模式已从外观页独立到「设置 → 护眼模式」二级页，这里不再有可定位的锚点，
+        // 只保留外观页现存的「全局震动反馈」。
+        SettingsSearchItem("theme.haptic_feedback_enabled", SettingsSearchPage.Theme, R.string.haptic_feedback_enabled, groupIndex = 0, groupTitleRes = R.string.haptic_feedback, descriptionRes = R.string.haptic_feedback_enabled_summary),
         SettingsSearchItem("theme.is_blur_enable", SettingsSearchPage.Theme, R.string.is_blur_enable, groupIndex = 0, groupTitleRes = R.string.blur_effects),
         SettingsSearchItem("theme.is_blur_progressive_enable", SettingsSearchPage.Theme, R.string.is_blur_progressive_enable, groupIndex = 0, groupTitleRes = R.string.blur_effects, parentId = "theme.is_blur_enable"),
         SettingsSearchItem("theme.settings_search_container_background", SettingsSearchPage.Theme, R.string.settings_search_container_background, groupIndex = 1, groupTitleRes = R.string.theme_manage_section_container),

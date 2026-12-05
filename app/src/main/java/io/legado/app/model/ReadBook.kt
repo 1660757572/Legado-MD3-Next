@@ -44,6 +44,7 @@ import io.legado.app.help.book.readSimulating
 import io.legado.app.help.book.simulatedTotalChapterNum
 import io.legado.app.help.book.update
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ToReadList
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.globalExecutor
 import io.legado.app.model.ReadBook.callBack
@@ -1965,6 +1966,10 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
                         SourceCallBack.callBackBook(SourceCallBack.SAVE_READ, source, book, it)
                     }
                     book.update()
+                    if (chapterChanged) {
+                        // 完成一章（跨到下一章）后，这本书自动离开待读清单。
+                        ToReadList.remove(book)
+                    }
                     lastProgressSaveAt = book.durChapterTime
                     lastProgressSaveBookUrl = book.bookUrl
                 } else {

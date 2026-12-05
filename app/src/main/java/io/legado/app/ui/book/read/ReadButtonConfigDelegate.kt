@@ -92,6 +92,9 @@ class ReadButtonConfigDelegate(
      */
     fun saveMoreActions(items: List<ReadBookButtonConfigItem>) {
         val normalized = normalizeMoreActions(items)
+        // 先同步内存里的菜单配置：更多菜单本身直读 menuConfig，
+        // 只落盘不更新的话本轮展开仍是旧顺序/旧开关，要等配置快照重建才生效。
+        host.updateMenuConfig { it.copy(moreActionItems = normalized.toImmutableList()) }
         scope.launch {
             readSettingsRepository.update { settings ->
                 settings.copy(
@@ -106,7 +109,7 @@ class ReadButtonConfigDelegate(
         val seen = mutableSetOf<String>()
         val items = raw.split(";").mapNotNull { token ->
             val parts = token.split(",")
-            val id = parts.getOrNull(0)?.takeIf { it in MoreActionIds && seen.add(it) }
+            val id = parts.getOrNull(0)?.takeIf { it.isNotBlank() && seen.add(it) }
             val enabled = parts.getOrNull(1)?.toBooleanStrictOrNull()
             if (id != null && enabled != null) ReadBookButtonConfigItem(id, enabled) else null
         }.toMutableList()
@@ -122,8 +125,11 @@ class ReadButtonConfigDelegate(
         items: List<ReadBookButtonConfigItem>,
     ): List<ReadBookButtonConfigItem> {
         val seen = mutableSetOf<String>()
+        // 不能只保留 MoreActionIds：共享按钮池（深浅色、护眼、AI 改写、翻译…）的 id
+        // 不在这份常量里，按旧写法会在保存时被丢掉，重启后又以默认开启回填，
+        // 表现就是“配置更多菜单不保存”。这里保留所有非空 id，未知 id 由展示层过滤。
         val normalized = items.mapNotNull { item ->
-            item.takeIf { it.id in MoreActionIds && seen.add(it.id) }
+            item.takeIf { it.id.isNotBlank() && seen.add(it.id) }
         }.toMutableList()
         MoreActionIds.forEach { id ->
             if (seen.add(id)) {

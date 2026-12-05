@@ -10,6 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -86,8 +88,16 @@ internal fun TopBarOverflowMenu(
 internal fun TopBarActionMenu(
     groups: ImmutableList<AppActionGroup>,
     onAction: (String) -> Unit,
+    /** 详情页顶栏随滚动折叠，锚点会漂移：Mochi 下改走项目自有弹层。 */
+    preferProjectPopover: Boolean = false,
+    menuMaxWidth: Dp = Dp.Unspecified,
 ) {
-    AppActionMenu(groups = groups, onAction = onAction) {
+    AppActionMenu(
+        groups = groups,
+        onAction = onAction,
+        preferProjectPopover = preferProjectPopover,
+        menuMaxWidth = menuMaxWidth,
+    ) {
         AppIcon(
             imageVector = AppIcons.MoreVert,
             contentDescription = stringResource(R.string.more_menu),

@@ -236,7 +236,7 @@ internal fun ThemeExportData.toPreferenceValues(): Map<String, Any?> {
                 PreferKey.useFloatingBottomBarLiquidGlass to data.useFloatingBottomBarLiquidGlass,
                 PreferKey.tabletInterface to data.tabletInterface,
                 PreferKey.labelVisibilityMode to data.labelVisibilityMode,
-                PreferKey.defaultHomePage to data.defaultHomePage,
+                        PreferKey.defaultHomePage to data.defaultHomePage,
                 PreferKey.mainNavigationOrder to data.mainNavigationOrder,
                 PreferKey.navIconHome to data.navIconHome,
                 PreferKey.navIconBookshelf to data.navIconBookshelf,

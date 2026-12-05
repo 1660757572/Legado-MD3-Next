@@ -333,13 +333,16 @@ fun ReplaceRuleScreen(
         bottomContent = {
             if (tabItems.size > 1) {
                 AppTabRow(
-                    modifier = Modifier
-                        .adaptiveHorizontalPadding(),
                     tabTitles = tabItems,
                     selectedTabIndex = selectedTabIndex,
                     onTabSelected = { index ->
                         onIntent(ReplaceRuleIntent.SetGroup(tabItems[index]))
-                    }
+                    },
+                    // 与书架/发现一致：Mochi 主题下用 chip 代替文字 tab + 下划线指示条。
+                    mochiChipStyle = true,
+                    // 内边距由 chip 行自己吃（16dp），不能再叠一层 modifier padding，
+                    // 否则第一颗 chip 会比下面的规则卡片多缩进一段。
+                    horizontalPadding = 16.dp,
                 )
             }
         },

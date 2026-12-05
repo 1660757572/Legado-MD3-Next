@@ -324,63 +324,86 @@ fun TinySliderSettingItem(
      * 打架，表现为滑块来回跳。
      */
     onValueChangeFinished: () -> Unit = {},
+    /**
+     * true 时改用 [SettingItem] 的排版（titleMedium、ListItem 左右内距），
+     * 让滑块行和同组 [SwitchSettingItem]/[ClickableSettingItem] 的字号、左边距完全对齐；
+     * 默认 false 保持既有 Tiny 行高度，不惊动其他调用方。
+     */
+    useSettingMetrics: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var sliderValue by remember(value) { mutableFloatStateOf(value) }
     var displayValue by remember(value) { mutableFloatStateOf(value) }
     val dragState = LocalSliderDragState.current
 
-    TinySettingItem(
-        title = title,
-        description = description,
-        imageVector = imageVector,
-        modifier = modifier,
-        color = color,
-        expanded = expanded,
-        onExpandChange = { expanded = it },
-        enabled = enabled,
-        trailingContent = {
-            ValueStepper(
-                value = sliderValue,
-                displayValue = displayValue,
-                valueRange = valueRange,
-                // 步进按钮没有「松手」这一步：只发 onValueChange 的话，把提交挂在
-                // onValueChangeFinished 上的调用方（预览式滑块）点加减会毫无反应，
-                // 所以这里跟滑块松手等价处理。
-                onValueChange = {
-                    sliderValue = it
-                    displayValue = it
-                    onValueChange(it)
-                    onValueChangeFinished()
-                },
-                enabled = enabled,
-                stepSize = stepSize,
-                showDecimal = showDecimal,
-                valueFormat = valueFormat,
-            )
-        },
-        expandContent = {
-            AppSlider(
-                value = sliderValue,
-                onValueChange = {
-                    sliderValue = it
-                    displayValue = it
-                    onValueChange(it)
-                    dragState?.startDragging()
-                },
-                onValueChangeFinished = {
-                    dragState?.stopDragging()
-                    onValueChangeFinished()
-                },
-                valueRange = valueRange,
-                steps = steps,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-                accessibilityLabel = title,
-                accessibilityValue = description ?: displayValue.toString(),
-            )
-        },
-    )
+    val trailing: @Composable () -> Unit = {
+        ValueStepper(
+            value = sliderValue,
+            displayValue = displayValue,
+            valueRange = valueRange,
+            // 步进按钮没有「松手」这一步：只发 onValueChange 的话，把提交挂在
+            // onValueChangeFinished 上的调用方（预览式滑块）点加减会毫无反应，
+            // 所以这里跟滑块松手等价处理。
+            onValueChange = {
+                sliderValue = it
+                displayValue = it
+                onValueChange(it)
+                onValueChangeFinished()
+            },
+            enabled = enabled,
+            stepSize = stepSize,
+            showDecimal = showDecimal,
+            valueFormat = valueFormat,
+        )
+    }
+    val expand: @Composable ColumnScope.() -> Unit = {
+        AppSlider(
+            value = sliderValue,
+            onValueChange = {
+                sliderValue = it
+                displayValue = it
+                onValueChange(it)
+                dragState?.startDragging()
+            },
+            onValueChangeFinished = {
+                dragState?.stopDragging()
+                onValueChangeFinished()
+            },
+            valueRange = valueRange,
+            steps = steps,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+            accessibilityLabel = title,
+            accessibilityValue = description ?: displayValue.toString(),
+        )
+    }
+
+    if (useSettingMetrics) {
+        SettingItem(
+            title = title,
+            description = description,
+            imageVector = imageVector,
+            modifier = modifier,
+            expanded = expanded,
+            onExpandChange = { expanded = it },
+            enabled = enabled,
+            trailingContent = trailing,
+            expandContent = expand,
+        )
+    } else {
+        TinySettingItem(
+            title = title,
+            description = description,
+            imageVector = imageVector,
+            modifier = modifier,
+            color = color,
+            expanded = expanded,
+            onExpandChange = { expanded = it },
+            enabled = enabled,
+            trailingContent = trailing,
+            expandContent = expand,
+        )
+    }
 
     LaunchedEffect(value) {
         if (!expanded) {

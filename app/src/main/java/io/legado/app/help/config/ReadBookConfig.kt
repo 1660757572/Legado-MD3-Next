@@ -131,6 +131,8 @@ object ReadBookConfig {
     val readMenuBottomBarArrangement get() = readSettings.readMenuBottomBarArrangement.coerceIn(0, 1)
     val readMenuBottomBarButtonScale
         get() = readSettings.readMenuBottomBarButtonScale.coerceIn(80, 140)
+    val readMenuTopBarButtonScale
+        get() = readSettings.readMenuTopBarButtonScale.coerceIn(80, 140)
     val readMenuBottomBarCapsule get() = readSettings.readMenuBottomBarCapsule
     val readMenuBottomCornerRadius get() = readSettings.readMenuBottomCornerRadius.coerceIn(0, 32)
     val readMenuTopBarBlurMode get() = readSettings.readMenuTopBarBlurMode.coerceIn(0, 2)

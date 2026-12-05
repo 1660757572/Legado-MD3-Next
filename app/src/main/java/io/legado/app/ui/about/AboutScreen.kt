@@ -1,10 +1,12 @@
 package io.legado.app.ui.about
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,8 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.constant.AppConst.appInfo
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.SettingItemWithDivider
 import io.legado.app.ui.widget.components.SplicedColumnGroup
@@ -112,10 +116,23 @@ private fun MaterialAboutScreen(
             )
         }
     ) { padding ->
+        // 正文从屏幕顶部开始滚，顶栏高度只做内容内边距：Mochi 顶栏的渐进式模糊采样的是
+        // 顶栏背后这块区域，正文整体被 padding 推到顶栏下方时，那里永远是纯背景。
+        // 同时页面底色铺满整个内容区，手势条（小白条）后面不再露出窗口的透明区。
+        val hasBackgroundImage =
+            LocalAppUiConfiguration.current.theme.hasBackgroundImage(LegadoTheme.isDark)
         Column(
             modifier = Modifier
-                .padding(padding)
+                .fillMaxSize()
+                .then(
+                    if (hasBackgroundImage) Modifier
+                    else Modifier.background(LegadoTheme.colorScheme.background)
+                )
                 .verticalScroll(rememberScrollState())
+                .padding(
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding(),
+                )
         ) {
             Image(
                 painter = painterResource(R.drawable.ic_launcher_foreground),

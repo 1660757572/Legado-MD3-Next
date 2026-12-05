@@ -17,6 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import io.legado.app.help.config.LocalConfig
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -398,6 +403,25 @@ private fun GlobalMenuTab(
                 onValueChange = {
                     onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.BrightnessVwPos(it)))
                 },
+            )
+        }
+
+        var sheetBlurEnabled by remember { mutableStateOf(LocalConfig.readSheetBlur) }
+        TinySwitchSettingItem(
+            title = stringResource(R.string.read_sheet_blur),
+            description = stringResource(R.string.read_sheet_blur_summary),
+            checked = sheetBlurEnabled,
+            onCheckedChange = {
+                sheetBlurEnabled = it
+                LocalConfig.readSheetBlur = it
+            },
+        )
+        AnimatedVisibility(visible = sheetBlurEnabled) {
+            TinySliderSettingItem(
+                title = stringResource(R.string.read_sheet_blur_radius),
+                value = LocalConfig.readSheetBlurRadius.toFloat(),
+                valueRange = 1f..40f,
+                onValueChange = { LocalConfig.readSheetBlurRadius = it.toInt() },
             )
         }
 
@@ -829,6 +853,19 @@ private fun TopBarTab(
             .padding(horizontal = 16.dp)
             .verticalScroll(rememberScrollState()),
     ) {
+        TinySliderSettingItem(
+            title = stringResource(R.string.read_menu_top_button_size),
+            value = preferences.readMenuTopBarButtonScale.toFloat(),
+            valueRange = 80f..140f,
+            steps = 12,
+            onValueChange = {
+                onIntent(
+                    ReadBookIntent.UpdateConfig(
+                        ConfigUpdate.MenuTopBarButtonScale(it.toInt())
+                    )
+                )
+            },
+        )
         TinySwitchSettingItem(
             title = stringResource(R.string.read_menu_top_bar_title_capsule),
             checked = preferences.readMenuTopBarTitleCapsule,

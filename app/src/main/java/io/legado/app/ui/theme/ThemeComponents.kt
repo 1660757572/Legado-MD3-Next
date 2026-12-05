@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -161,136 +162,146 @@ fun MiuixThemeWrapper(
             .withMaterialLineHeights()
     }
 
-    MiuixTheme(
-        controller = controller,
-        textStyles = miuixTextStyles,
-    ) {
-        val miuixStyles = MiuixTheme.textStyles
-        val legadoTypography = remember(miuixStyles, customFontFamily) {
-            miuixStylesToM3Typography(miuixStyles)
-                .toLegadoTypography()
-                .withFont(customFontFamily)
-        }
-
-        val miuixColorScheme = MiuixTheme.colorScheme
-        val customColors = themeSettings.customColors(darkTheme)
-        val isDeepPersonalizationActive =
-            themeSettings.appTheme == "12" && themeSettings.enableDeepPersonalization
-        // MiuixTheme keeps one Colors instance and updates its state-backed fields in place.
-        // Caching by miuixColorScheme would therefore retain an obsolete LegadoColorScheme
-        // after a light/dark change.
-        val mappedColorScheme = run {
-            val customBgColor = if (isDeepPersonalizationActive && customColors.background != 0) {
-                Color(customColors.background)
-            } else {
-                miuixColorScheme.background
-            }
-            val customFontColor = if (isDeepPersonalizationActive && customColors.primaryText != 0) {
-                Color(customColors.primaryText)
-            } else {
-                miuixColorScheme.onSurface
+    // Mochi 引擎此前只装 MiuixTheme，Material3 的 MaterialTheme 停在默认浅色方案：
+    // 仍在使用 MaterialTheme.colorScheme / Material 组件的页面（统计、外观、搜索等）
+    // 深色下会拿到浅色方案里的黑色前景。这里补一层与当前配色一致的 MaterialTheme。
+    MaterialTheme(colorScheme = themeColors.colorScheme) {
+        MiuixTheme(
+            controller = controller,
+            textStyles = miuixTextStyles,
+        ) {
+            val miuixStyles = MiuixTheme.textStyles
+            val legadoTypography = remember(miuixStyles, customFontFamily) {
+                miuixStylesToM3Typography(miuixStyles)
+                    .toLegadoTypography()
+                    .withFont(customFontFamily)
             }
 
-            LegadoColorScheme(
-                primary = miuixColorScheme.primary,
-                onPrimary = miuixColorScheme.onPrimary,
-                primaryContainer = miuixColorScheme.primaryContainer,
-                onPrimaryContainer = miuixColorScheme.onPrimaryContainer,
-                inversePrimary = miuixColorScheme.primaryVariant,
-
-                secondary = miuixColorScheme.secondary,
-                onSecondary = miuixColorScheme.onSecondary,
-                secondaryContainer = miuixColorScheme.secondaryContainer,
-                onSecondaryContainer = miuixColorScheme.onSecondaryContainer,
-
-                tertiary = miuixColorScheme.primary,
-                onTertiary = miuixColorScheme.onPrimary,
-                tertiaryContainer = miuixColorScheme.primaryContainer,
-                onTertiaryContainer = miuixColorScheme.primaryVariant,
-
-                background = customBgColor,
-                onBackground = customFontColor,
-
-                surface = miuixColorScheme.surface,
-                onSurface = customFontColor,
-                surfaceVariant = miuixColorScheme.surfaceVariant,
-                onSurfaceVariant = customFontColor,
-                surfaceTint = miuixColorScheme.primary,
-                inverseSurface = miuixColorScheme.onSurface,
-                inverseOnSurface = miuixColorScheme.surface,
-
-                error = miuixColorScheme.error,
-                onError = miuixColorScheme.onError,
-                errorContainer = miuixColorScheme.errorContainer,
-                onErrorContainer = miuixColorScheme.onErrorContainer,
-
-                outline = miuixColorScheme.outline,
-                outlineVariant = miuixColorScheme.secondary.copy(alpha = 0.32f),
-                scrim = miuixColorScheme.windowDimming,
-
-                surfaceBright = miuixColorScheme.surface,
-                surfaceDim = miuixColorScheme.background,
-                surfaceContainer = miuixColorScheme.surfaceContainer,
-                surfaceContainerHigh = miuixColorScheme.surfaceContainerHigh,
-                surfaceContainerHighest = miuixColorScheme.surfaceContainerHighest,
-                surfaceContainerLow = miuixColorScheme.surfaceContainer,
-                surfaceContainerLowest = miuixColorScheme.background,
-
-                primaryFixed = miuixColorScheme.primaryContainer,
-                primaryFixedDim = miuixColorScheme.primary,
-                onPrimaryFixed = miuixColorScheme.onPrimaryContainer,
-                onPrimaryFixedVariant = miuixColorScheme.onPrimary,
-                secondaryFixed = miuixColorScheme.secondaryContainer,
-                secondaryFixedDim = miuixColorScheme.secondary,
-                onSecondaryFixed = miuixColorScheme.onSecondaryContainer,
-                onSecondaryFixedVariant = miuixColorScheme.onSecondary,
-                tertiaryFixed = miuixColorScheme.tertiaryContainer,
-                tertiaryFixedDim = miuixColorScheme.tertiaryContainerVariant,
-                onTertiaryFixed = miuixColorScheme.onTertiaryContainer,
-                onTertiaryFixedVariant = miuixColorScheme.onTertiaryContainer,
-
-                cardContainer = miuixColorScheme.surfaceContainer,
-                onCardContainer = miuixColorScheme.onSurface,
-                onSheetContent = miuixColorScheme.surface.copy(alpha = 0.5f),
-                cardPrimaryContainer = miuixColorScheme.primary.copy(alpha = 0.1f)
-                    .compositeOver(miuixColorScheme.surface),
-                surfaceInput = if (themeSettings.bookInfoInputColor != 0) {
-                    Color(themeSettings.bookInfoInputColor)
+            val miuixColorScheme = MiuixTheme.colorScheme
+            val customColors = themeSettings.customColors(darkTheme)
+            val isDeepPersonalizationActive =
+                themeSettings.appTheme == "12" && themeSettings.enableDeepPersonalization
+            // MiuixTheme keeps one Colors instance and updates its state-backed fields in place.
+            // Caching by miuixColorScheme would therefore retain an obsolete LegadoColorScheme
+            // after a light/dark change.
+            val mappedColorScheme = run {
+                val customBgColor = if (isDeepPersonalizationActive && customColors.background != 0) {
+                    Color(customColors.background)
                 } else {
-                    Color.Unspecified
+                    miuixColorScheme.background
                 }
-            )
-        }
+                val customFontColor = if (isDeepPersonalizationActive && customColors.primaryText != 0) {
+                    Color(customColors.primaryText)
+                } else {
+                    miuixColorScheme.onSurface
+                }
 
-        val glassOverlay = if (themeSettings.useHyperOs4Components && applyBackground &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        ) {
-            remember { AppGlassOverlayState() }
-        } else null
+                LegadoColorScheme(
+                    primary = miuixColorScheme.primary,
+                    onPrimary = miuixColorScheme.onPrimary,
+                    primaryContainer = miuixColorScheme.primaryContainer,
+                    onPrimaryContainer = miuixColorScheme.onPrimaryContainer,
+                    inversePrimary = miuixColorScheme.primaryVariant,
 
-        CompositionLocalProvider(
-            LocalLegadoTypography provides legadoTypography,
-            LocalLegadoColorScheme provides mappedColorScheme,
-            LocalHasMiuixPopupHost provides (glassOverlay != null),
-            LocalMiuixBarBackdrop provides glassOverlay?.backdrop,
-            LocalAppGlassOverlay provides glassOverlay,
-        ) {
-            if (glassOverlay != null) {
-                Box(Modifier.fillMaxSize()) {
-                    MiuixScaffold(
-                        modifier = Modifier.fillMaxSize(),
-                        containerColor = Color.Transparent,
-                        contentWindowInsets = WindowInsets(0),
-                    ) {
-                        AppBackground(darkTheme = darkTheme) { content() }
+                    secondary = miuixColorScheme.secondary,
+                    onSecondary = miuixColorScheme.onSecondary,
+                    secondaryContainer = miuixColorScheme.secondaryContainer,
+                    onSecondaryContainer = miuixColorScheme.onSecondaryContainer,
+
+                    tertiary = miuixColorScheme.primary,
+                    onTertiary = miuixColorScheme.onPrimary,
+                    tertiaryContainer = miuixColorScheme.primaryContainer,
+                    onTertiaryContainer = miuixColorScheme.primaryVariant,
+
+                    background = customBgColor,
+                    onBackground = customFontColor,
+
+                    surface = miuixColorScheme.surface,
+                    onSurface = customFontColor,
+                    surfaceVariant = miuixColorScheme.surfaceVariant,
+                    onSurfaceVariant = customFontColor,
+                    surfaceTint = miuixColorScheme.primary,
+                    inverseSurface = miuixColorScheme.onSurface,
+                    inverseOnSurface = miuixColorScheme.surface,
+
+                    error = miuixColorScheme.error,
+                    onError = miuixColorScheme.onError,
+                    errorContainer = miuixColorScheme.errorContainer,
+                    onErrorContainer = miuixColorScheme.onErrorContainer,
+
+                    outline = miuixColorScheme.outline,
+                    outlineVariant = miuixColorScheme.secondary.copy(alpha = 0.32f),
+                    scrim = miuixColorScheme.windowDimming,
+
+                    surfaceBright = miuixColorScheme.surface,
+                    surfaceDim = miuixColorScheme.background,
+                    surfaceContainer = miuixColorScheme.surfaceContainer,
+                    surfaceContainerHigh = miuixColorScheme.surfaceContainerHigh,
+                    surfaceContainerHighest = miuixColorScheme.surfaceContainerHighest,
+                    surfaceContainerLow = miuixColorScheme.surfaceContainer,
+                    surfaceContainerLowest = miuixColorScheme.background,
+
+                    primaryFixed = miuixColorScheme.primaryContainer,
+                    primaryFixedDim = miuixColorScheme.primary,
+                    onPrimaryFixed = miuixColorScheme.onPrimaryContainer,
+                    onPrimaryFixedVariant = miuixColorScheme.onPrimary,
+                    secondaryFixed = miuixColorScheme.secondaryContainer,
+                    secondaryFixedDim = miuixColorScheme.secondary,
+                    onSecondaryFixed = miuixColorScheme.onSecondaryContainer,
+                    onSecondaryFixedVariant = miuixColorScheme.onSecondary,
+                    tertiaryFixed = miuixColorScheme.tertiaryContainer,
+                    tertiaryFixedDim = miuixColorScheme.tertiaryContainerVariant,
+                    onTertiaryFixed = miuixColorScheme.onTertiaryContainer,
+                    onTertiaryFixedVariant = miuixColorScheme.onTertiaryContainer,
+
+                    cardContainer = miuixColorScheme.surfaceContainer,
+                    onCardContainer = miuixColorScheme.onSurface,
+                    onSheetContent = miuixColorScheme.surface.copy(alpha = 0.5f),
+                    cardPrimaryContainer = miuixColorScheme.primary.copy(alpha = 0.1f)
+                        .compositeOver(miuixColorScheme.surface),
+                    surfaceInput = if (themeSettings.bookInfoInputColor != 0) {
+                        Color(themeSettings.bookInfoInputColor)
+                    } else {
+                        Color.Unspecified
                     }
-                    // Menus opened inside a native sheet or dialog must draw above that surface.
-                    AppGlassOverlayLayer(glassOverlay)
+                )
+            }
+
+            val glassOverlay = if (themeSettings.useHyperOs4Components && applyBackground &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            ) {
+                remember { AppGlassOverlayState() }
+            } else null
+
+            CompositionLocalProvider(
+                LocalLegadoTypography provides legadoTypography,
+                LocalLegadoColorScheme provides mappedColorScheme,
+                LocalHasMiuixPopupHost provides (glassOverlay != null),
+                LocalMiuixBarBackdrop provides glassOverlay?.backdrop,
+                LocalAppGlassOverlay provides glassOverlay,
+            ) {
+                // Miuix 引擎下没有 MaterialTheme 兜底：material3 的 LocalContentColor 会停在
+                // 默认黑，AppText / Text 取默认色就会在深色底上变黑字。这里把三套内容色一起
+                // 钉到当前配色的前景色上，具体容器（Surface、Tonal 按钮等）仍可自行覆盖。
+                ProvideAppContentColor(mappedColorScheme.onBackground) {
+                    if (glassOverlay != null) {
+                        Box(Modifier.fillMaxSize()) {
+                            MiuixScaffold(
+                                modifier = Modifier.fillMaxSize(),
+                                containerColor = Color.Transparent,
+                                contentWindowInsets = WindowInsets(0),
+                            ) {
+                                AppBackground(darkTheme = darkTheme) { content() }
+                            }
+                            // Menus opened inside a native sheet or dialog must draw above that surface.
+                            AppGlassOverlayLayer(glassOverlay)
+                        }
+                    } else if (applyBackground) {
+                        AppBackground(darkTheme = darkTheme) { content() }
+                    } else {
+                        content()
+                    }
                 }
-            } else if (applyBackground) {
-                AppBackground(darkTheme = darkTheme) { content() }
-            } else {
-                content()
             }
         }
     }
@@ -357,7 +368,11 @@ fun MaterialThemeWrapper(
             LocalLegadoTypography provides legadoTypography,
             LocalLegadoColorScheme provides semanticColors
         ) {
-            if (applyBackground) AppBackground(darkTheme = darkTheme) { content() } else content()
+            // MaterialTheme 本身不写 LocalContentColor，只有 Surface 才写；
+            // 根上把内容色钉成配色前景，AppText 的默认色才能在深色下保持可读。
+            ProvideAppContentColor(semanticColors.onBackground) {
+                if (applyBackground) AppBackground(darkTheme = darkTheme) { content() } else content()
+            }
         }
     }
 }

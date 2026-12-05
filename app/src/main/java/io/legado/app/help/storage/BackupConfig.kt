@@ -335,6 +335,7 @@ object BackupConfig {
         PreferKey.eyeProtectionSoftTint,
         PreferKey.eyeProtectionPaperEnabled,
         PreferKey.eyeProtectionPaperStrength,
+        PreferKey.eyeProtectionPaperSoftText,
         PreferKey.eyeProtectionTransparencyEnabled,
         PreferKey.eyeProtectionTransparency,
         PreferKey.eyeProtectionAutoNight,

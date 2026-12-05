@@ -17,10 +17,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +41,7 @@ import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +64,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.utils.formatReadDurationInHours
@@ -68,11 +75,13 @@ import io.legado.app.ui.book.readRecord.component.ReadingPeriodShareCard
 import io.legado.app.ui.book.readRecord.component.ReadingTimeBarChartCard
 import io.legado.app.ui.book.readRecord.component.ReadingTimeOfDayCard
 import io.legado.app.ui.book.readRecord.component.StatItem
+import io.legado.app.ui.book.readRecord.component.ShelfProgressCard
 import io.legado.app.ui.book.readRecord.component.StatsGridCard
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPaddingOnlyVertical
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.widget.components.AppScaffold
+import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.widget.components.button.series.MediumPlainButton
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.heatmap.HeatmapMode
@@ -127,6 +136,41 @@ fun ReadRecordOverviewScreen(
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     val listState = rememberLazyListState()
     val gridState = rememberLazyStaggeredGridState()
+    // rememberLazyListState 会通过 rememberSaveable 记住上次位置，导致从二级页返回时
+    // 总览页停在中间。每次进入本页强制回到顶部。
+    LaunchedEffect(Unit) {
+        listState.scrollToItem(0)
+        gridState.scrollToItem(0)
+    }
+    // 首页组件跳进来时本页通常已经在 pager 里组合过，`LaunchedEffect(Unit)` 不会再跑一次。
+    // 页面 LifecycleOwner 只在自己是当前页时处于 RESUMED，用 ON_RESUME 兜住
+    // 「从别的一级页/首页组件进来」和「从二级页返回」两种情况。
+    val pageLifecycle = LocalLifecycleOwner.current
+    var resumeTick by remember { mutableStateOf(0) }
+    DisposableEffect(pageLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        pageLifecycle.lifecycle.addObserver(observer)
+        onDispose { pageLifecycle.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(resumeTick) {
+        if (resumeTick == 0) return@LaunchedEffect
+        listState.scrollToItem(0)
+        gridState.scrollToItem(0)
+    }
+    // 切换日/周/月/年/总以及前后翻日期时，卡片数量与高度都会变，旧的滚动位置会把
+    // 新周期的开头顶到屏幕外（只剩半张图）。每次周期或参考日期变化都回到顶部。
+    LaunchedEffect(state.period, state.referenceDate) {
+        listState.scrollToItem(0)
+        gridState.scrollToItem(0)
+    }
+    val navigationBottom = WindowInsets.navigationBars
+        .asPaddingValues()
+        .calculateBottomPadding()
+    // 总览是带底部悬浮导航栏的主页签页：Scaffold 的 bottom padding 只包含系统栏，
+    // 不含那层自绘悬浮底栏，必须用宿主下发的 LocalBottomOverlayPadding 才对得上。
+    val bottomOverlay = LocalBottomOverlayPadding.current
 
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -172,6 +216,15 @@ fun ReadRecordOverviewScreen(
             if (state.period != ReadPeriod.DAY && state.hasTimeOfDayData) {
                 add(OverviewCardType.TimeOfDay)
             }
+            // 总视图额外给一张「书架完成进度」，排在阅读时段（占比）之上。
+            if (state.period == ReadPeriod.ALL && state.shelfProgress.total > 0) {
+                val timeOfDayIndex = indexOf(OverviewCardType.TimeOfDay)
+                if (timeOfDayIndex >= 0) {
+                    add(timeOfDayIndex, OverviewCardType.ShelfProgress)
+                } else {
+                    add(OverviewCardType.ShelfProgress)
+                }
+            }
             add(OverviewCardType.Stats)
             if (state.hasTimeOfDayData) add(OverviewCardType.PeriodShare)
             add(OverviewCardType.Heatmap)
@@ -194,7 +247,14 @@ fun ReadRecordOverviewScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = adaptiveContentPaddingOnlyVertical(
                     top = padding.calculateTopPadding(),
-                    bottom = padding.calculateBottomPadding() + 16.dp
+                    // 三处取最大值：Scaffold bottom、系统导航栏、悬浮底栏；再留 24dp 呼吸位，
+                    // 滚到底时最后一张卡不会压在底栏下面。
+                    bottom = maxOf(
+                        padding.calculateBottomPadding(),
+                        navigationBottom,
+                        bottomOverlay,
+                        120.dp,
+                    ) + 24.dp
                 )
             ) {
                 items(cards.size, key = { cards[it].name }) { index ->
@@ -215,7 +275,13 @@ fun ReadRecordOverviewScreen(
                     .graphicsLayer { alpha = contentAlpha.value },
                 contentPadding = adaptiveContentPaddingOnlyVertical(
                     top = padding.calculateTopPadding(),
-                    bottom = padding.calculateBottomPadding() + 16.dp
+                    // 同上：系统导航栏 / 悬浮底栏取最大，再留 24dp 呼吸位。
+                    bottom = maxOf(
+                        padding.calculateBottomPadding(),
+                        navigationBottom,
+                        bottomOverlay,
+                        120.dp,
+                    ) + 24.dp
                 )
             ) {
                 items(cards.size, key = { cards[it].name }) { index ->
@@ -274,10 +340,13 @@ fun DateNavigator(
 ) {
     if (period == ReadPeriod.ALL) return
 
+    // 年视图下分段选择器和下面的年份/卡片贴得太紧，单独放大 20% 的上下间距。
+    val verticalPadding = if (period == ReadPeriod.YEAR) 10.dp else 8.dp
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp, horizontal = 12.dp),
+            .padding(vertical = verticalPadding, horizontal = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -328,6 +397,7 @@ fun DateNavigator(
 }
 
 private enum class OverviewCardType {
+    ShelfProgress,
     TimeOfDay,
     DailyBarChart,
     Stats,
@@ -347,6 +417,11 @@ private fun OverviewCardContent(
     horizontalPadding: Dp? = null,
 ) {
     when (type) {
+        OverviewCardType.ShelfProgress -> ShelfProgressCard(
+            stat = state.shelfProgress,
+            horizontalPadding = horizontalPadding,
+        )
+
         OverviewCardType.TimeOfDay -> ReadingTimeOfDayCard(
             hourlyMillis = state.hourlyMillis,
             mostReadHour = state.mostReadHour,
@@ -487,6 +562,8 @@ fun HeatmapCard(
     applyAdaptiveHorizontalPadding: Boolean = true,
     /** 首页双列里空间更紧，压缩上下留白但保留格子尺寸。 */
     compact: Boolean = false,
+    /** 首页卡片：日历与图例下面的留白再收一档，避免卡片底部空出一大块。 */
+    denseBottom: Boolean = false,
     horizontalPadding: Dp? = null,
 ) {
     GlassCard(
@@ -501,7 +578,14 @@ fun HeatmapCard(
                 } else Modifier
             )
     ) {
-        Column(modifier = Modifier.padding(if (compact) 12.dp else 16.dp)) {
+        Column(
+            modifier = Modifier.padding(
+                start = if (compact) 12.dp else 16.dp,
+                end = if (compact) 12.dp else 16.dp,
+                top = if (compact) 12.dp else 16.dp,
+                bottom = if (denseBottom) 8.dp else if (compact) 12.dp else 16.dp,
+            )
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(
                     imageVector = Icons.Default.GridOn,
@@ -520,6 +604,7 @@ fun HeatmapCard(
                 selectedDate = null,
                 onDateSelected = null,
                 compact = compact,
+                contentBottomPadding = if (denseBottom) 10.dp else null,
             )
         }
     }

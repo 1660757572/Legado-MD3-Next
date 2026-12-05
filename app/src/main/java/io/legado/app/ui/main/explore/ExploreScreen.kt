@@ -319,7 +319,8 @@ fun ExploreScreen(
         ListScaffold(
             title = stringResource(R.string.discovery),
             state = state,
-            subtitle = state.selectedGroup.ifEmpty { stringResource(R.string.all) },
+            // 标题下不再显示当前分组/书源信息：分组在下面就是 chip，书源名在列表里自带标题。
+            subtitle = null,
             onSearchQueryChange = { onIntent(ExploreIntent.Search(it)) },
             onSearchToggle = { onIntent(ExploreIntent.ToggleSearch(it)) },
             searchPlaceholder = stringResource(R.string.search),

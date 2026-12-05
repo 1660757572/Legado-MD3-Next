@@ -184,6 +184,7 @@ object MainNavigator {
             is MainRouteSettingsManga,
             MainRouteSettingsCover,
             MainRouteSettingsTheme,
+            MainRouteSettingsEyeProtection,
             MainRouteSettingsBackup,
             MainRouteSettingsAi,
             is MainRouteSettingsAiProviderEdit,
@@ -424,6 +425,9 @@ object MainNavigator {
 
             // 「我的 → 阅读成就」二级页。同样只压栈，返回时回到「我的」。
             MainRouteAchievement -> backStack.add(route)
+
+            // 「我的 → 订阅」二级页。同样只压栈，返回时回到「我的」。
+            MainRouteRss -> backStack.add(route)
 
             MainRouteAbout -> {
                 if (currentRoute == MainRouteHome) {

@@ -128,10 +128,13 @@ fun BookCharacterDetailScreen(
                 onPickAvatar = onPickAvatar,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
                     .consumeWindowInsets(paddingValues)
                     .imePadding()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    // 手势小白条沉浸：insets 放进滚动内容内部，正文可以滚到小白条下面，
+                    // 而不是在小白条上沿被裁断、露出一条不透明的空带。
+                    .padding(paddingValues)
+                    .padding(bottom = 24.dp),
             )
         }
     }

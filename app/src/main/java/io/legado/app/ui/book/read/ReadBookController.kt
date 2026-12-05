@@ -2620,6 +2620,8 @@ class ReadBookController(
 
             // ── Simple Activity-API effects ──
             is ReadBookEffect.ShowToast -> activity.toastOnUi(effect.message)
+            // 图标提示由 route 层交给 MochiToastHost，这里不需要再弹一次系统 Toast。
+            is ReadBookEffect.ShowMochiToast -> Unit
             is ReadBookEffect.LongToast -> activity.longToastOnUi(effect.message)
             is ReadBookEffect.SetBrightness -> {
                 val lp = activity.window.attributes

@@ -41,12 +41,14 @@ fun resolveBaseCardShape(cornerRadius: Dp = MiuixCardDefaults.CornerRadius): Sha
     val resolvedCornerRadius = if (themeSettings.overrideBaseCardCornerRadius) {
         themeSettings.baseCardCornerRadius.dp
     } else {
-        // Mochi 浅色容器整体再圆一点，但不影响调用方显式指定的小圆角（角标、chip 等）。
+        // Mochi 下这些「非 Mochi 组件」的容器整体再圆一点，和 Mochi 自己的卡片
+        // （26–28dp）更接近；连续曲率（squircle）视觉半径偏小，加二次曲线量才看得出变化。
+        // 不影响调用方显式指定的小圆角（角标、chip 等）。
         if (
             LegadoTheme.composeEngine == ComposeEngine.Mochi &&
             cornerRadius == MiuixCardDefaults.CornerRadius
         ) {
-            cornerRadius + 4.dp
+            cornerRadius + 8.dp
         } else {
             cornerRadius
         }

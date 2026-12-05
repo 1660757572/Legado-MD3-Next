@@ -121,6 +121,13 @@ class HomeDashboardRepository(
         localPreferencesRepository.putBoolean(LONG_PRESS_EDIT_KEY, enabled)
     }
 
+    override fun observeHomeHeaderVisible(): Flow<Boolean> =
+        localPreferencesRepository.getBoolean(HOME_HEADER_VISIBLE_KEY, true)
+
+    override suspend fun updateHomeHeaderVisible(visible: Boolean) {
+        localPreferencesRepository.putBoolean(HOME_HEADER_VISIBLE_KEY, visible)
+    }
+
     override suspend fun updateDailyGoal(minutes: Int) {
         localPreferencesRepository.updatePreference(
             LocalPreferencesKeys.DAILY_READING_GOAL_MINUTES,
@@ -181,5 +188,8 @@ class HomeDashboardRepository(
 
         /** 横屏首页长按拖拽编辑开关，默认开启。 */
         const val LONG_PRESS_EDIT_KEY = "home_dashboard_long_press_edit"
+
+        /** 首页顶栏大标题开关，默认显示。 */
+        const val HOME_HEADER_VISIBLE_KEY = "home_header_visible"
     }
 }

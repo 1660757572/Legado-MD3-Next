@@ -265,6 +265,9 @@ class ReadSettingsRepository(
     suspend fun setReadMenuBottomBarButtonScale(value: Int) =
         settingsRepository.putInt(PreferKey.readMenuBottomBarButtonScale, value.coerceIn(80, 140))
 
+    suspend fun setReadMenuTopBarButtonScale(value: Int) =
+        settingsRepository.putInt(PreferKey.readMenuTopBarButtonScale, value.coerceIn(80, 140))
+
     suspend fun setReadMenuBottomBarCapsule(value: Boolean) =
         settingsRepository.putBoolean(PreferKey.readMenuBottomBarCapsule, value)
 
@@ -485,6 +488,7 @@ class ReadSettingsRepository(
             readMenuIconRowCount = compatDsValue(Keys.ReadMenuIconRowCount, 1),
             readMenuBottomBarArrangement = compatDsValue(Keys.ReadMenuBottomBarArrangement, 0),
             readMenuBottomBarButtonScale = compatDsValue(Keys.ReadMenuBottomBarButtonScale, 100),
+            readMenuTopBarButtonScale = compatDsValue(Keys.ReadMenuTopBarButtonScale, 100),
             readMenuBottomBarCapsule = compatDsValue(Keys.ReadMenuBottomBarCapsule, false),
             readMenuBottomCornerRadius = compatDsValue(Keys.ReadMenuBottomCornerRadius, 32),
             readMenuFloatingBottomBar = compatDsValue(Keys.ReadMenuFloatingBottomBar, true),
@@ -625,6 +629,8 @@ class ReadSettingsRepository(
             intPreferencesKey(PreferKey.readMenuBottomBarArrangement)
         val ReadMenuBottomBarButtonScale =
             intPreferencesKey(PreferKey.readMenuBottomBarButtonScale)
+        val ReadMenuTopBarButtonScale =
+            intPreferencesKey(PreferKey.readMenuTopBarButtonScale)
         val ReadMenuBottomBarCapsule =
             booleanPreferencesKey(PreferKey.readMenuBottomBarCapsule)
         val ReadMenuBottomCornerRadius = intPreferencesKey(PreferKey.readMenuBottomCornerRadius)
@@ -774,6 +780,7 @@ internal fun ReadSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.readMenuIconRowCount to readMenuIconRowCount,
     PreferKey.readMenuBottomBarArrangement to readMenuBottomBarArrangement,
     PreferKey.readMenuBottomBarButtonScale to readMenuBottomBarButtonScale,
+    PreferKey.readMenuTopBarButtonScale to readMenuTopBarButtonScale,
     PreferKey.readMenuBottomBarCapsule to readMenuBottomBarCapsule,
     PreferKey.readMenuBottomCornerRadius to readMenuBottomCornerRadius,
     PreferKey.readMenuFloatingBottomBar to readMenuFloatingBottomBar,

@@ -12,8 +12,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Density
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
@@ -181,10 +184,22 @@ private fun AppThemeActual(
         )
     }
 
+    // 全局触感总开关：包一层 HapticFeedback，关掉后所有 LocalHapticFeedback 调用直接静音。
+    val hapticsEnabled = themeSettings.hapticFeedbackEnabled
+    val hostHaptics = LocalHapticFeedback.current
+    val gatedHaptics = remember(hostHaptics, hapticsEnabled) {
+        object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                if (hapticsEnabled) hostHaptics.performHapticFeedback(hapticFeedbackType)
+            }
+        }
+    }
+
     // 7. 提供主题数据并根据引擎渲染
     CompositionLocalProvider(
         LocalLegadoThemeColors provides themeColors,
         LocalDensity provides appDensity,
+        LocalHapticFeedback provides gatedHaptics,
     ) {
         when (themeColors.composeEngine) {
             ComposeEngine.Miuix -> {
@@ -201,7 +216,12 @@ private fun AppThemeActual(
                 CompositionLocalProvider(LocalMochiBackdropRegistry provides registry) {
                     val themedContent: @Composable () -> Unit = {
                         MaterialThemeWrapper(themeColors, customFontFamily, applyBackground) {
-                            ProvideMochiTheme(themeColors.colorScheme, themeColors.isDark, content = content)
+                            ProvideMochiTheme(
+                                themeColors.colorScheme,
+                                themeColors.isDark,
+                                monochrome = appThemeMode == AppThemeMode.Monochrome,
+                                content = content,
+                            )
                         }
                     }
                     if (parentRegistry == null) {

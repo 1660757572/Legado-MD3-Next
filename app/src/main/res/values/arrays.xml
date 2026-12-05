@@ -64,10 +64,10 @@
 	</string-array>
 
 	<string-array name="theme_mode">
-		<item>Follow system</item>
-		<item>Bright mode</item>
-		<item>Dark mode</item>
-	</string-array>
+        <item>Follow system</item>
+        <item>Bright mode</item>
+        <item>Dark mode</item>
+    </string-array>
 
 	<string-array name="themes_item">
 		<item>Dynamic Color</item>
@@ -84,6 +84,7 @@
 		<item>Band</item>
 		<item>Custom</item>
 		<item>Transparent</item>
+		<item>Modern B&amp;W</item>
 	</string-array>
 
 	<string-array name="NavBarColors">

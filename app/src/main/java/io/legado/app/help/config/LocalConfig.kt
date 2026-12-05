@@ -176,4 +176,25 @@ by appCtx.getSharedPreferences("local", Context.MODE_PRIVATE) {
             putBoolean("deleteBookOriginal", value)
         }
 
+    /** 阅读界面弹层（更多菜单 / 信息等）打开时，把正文背景做成高斯模糊。 */
+    var readSheetBlur: Boolean
+        get() = getBoolean("readSheetBlur", false)
+        set(value) {
+            putBoolean("readSheetBlur", value)
+        }
+
+    /** 阅读弹层背景模糊半径（dp）。 */
+    var readSheetBlurRadius: Int
+        get() = getInt("readSheetBlurRadius", 14)
+        set(value) {
+            edit { putInt("readSheetBlurRadius", value.coerceIn(1, 40)) }
+        }
+
+    /** 首页「斜向封面」自动缓慢向下滚动。 */
+    var homeDiagonalCoversAutoScroll: Boolean
+        get() = getBoolean("homeDiagonalCoversAutoScroll", false)
+        set(value) {
+            putBoolean("homeDiagonalCoversAutoScroll", value)
+        }
+
 }
