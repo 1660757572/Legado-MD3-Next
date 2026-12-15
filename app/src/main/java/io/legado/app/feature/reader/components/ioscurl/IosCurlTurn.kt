@@ -182,11 +182,17 @@ internal class IosCurlTurn {
 
     // Normalize the native 400ms full turn to the shared speed setting. Keep the
     // relative warm-up/release timing and velocity-dependent settling intact.
+    //
+    // iOS 仿真专属放慢：用户反馈四档整体偏快（最快档尤其明显），这里只对这一条路径
+    // 乘 1.25（慢 20%）；覆盖 / 滑动 / 渐变仍按 ReaderPageTurnSpeed 的基准时长走。
     private fun scaledDuration(seconds: Double, speed: ReaderPageTurnSpeed): Double =
-        seconds * speed.baseDurationMillis / 400.0
+        seconds * speed.baseDurationMillis / 400.0 * IOS_SLOWDOWN
 
     private companion object {
         /** 约 0.5s @60Hz；足够覆盖一次冷捕获，又不会把翻页挂死。 */
         const val MAX_RENDERER_WAIT_FRAMES = 30
+
+        /** iOS 仿真专属放慢系数（1.25 = 慢 20%），只作用于这一条翻页路径。 */
+        const val IOS_SLOWDOWN = 1.25
     }
 }

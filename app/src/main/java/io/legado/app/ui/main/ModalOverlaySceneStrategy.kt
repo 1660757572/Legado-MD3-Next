@@ -34,8 +34,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-internal const val NAV_SLIDE_DURATION_MILLIS = 480
-internal const val NAV_FADE_DURATION_MILLIS = 360
+internal const val NAV_SLIDE_DURATION_MILLIS = 560
+internal const val NAV_FADE_DURATION_MILLIS = 420
 
 /** Keeps parent destinations composed beneath a Nav3 overlay scene. */
 class ModalOverlaySceneStrategy(

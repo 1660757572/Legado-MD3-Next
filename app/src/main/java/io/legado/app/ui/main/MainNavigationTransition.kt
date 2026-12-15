@@ -6,7 +6,6 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
@@ -72,9 +71,26 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val UnderPageTravel = 0.25f
-private const val SidePushResponseSeconds = 0.36f
-private const val ScaleDurationMillis = 260
-private const val ScaleFadeMillis = 100
+
+/**
+ * 侧推弹簧的响应时间（秒，未乘档位倍率）。
+ *
+ * 0.36s 是 3.27.64 的手感；临界阻尼弹簧在 Compose 里按 visibilityThreshold 提前收束，
+ * 实际观感比名义时长更快，用户仍反馈「默认 / 优雅档一闪而过」。放到 0.46s：
+ * 效率档 0.46s、默认档 0.67s、优雅档 0.83s，档位之间差距也更容易看出来。
+ */
+private const val SidePushResponseSeconds = 0.46f
+private const val ScaleDurationMillis = 300
+private const val ScaleFadeMillis = 120
+
+/**
+ * 转场位移曲线：Material 3 emphasized decelerate（0.05, 0.7, 0.1, 1）。
+ *
+ * 旧的 FastOutSlowIn 前段加速太急、末段又收得很硬，观感上「一下就到位」；
+ * emphasized decelerate 起步快、尾巴长，落位前还有一小段几乎静止的贴合期，
+ * 看起来更柔和。进入/退出/替身页三段共用同一条曲线，避免速度错拍。
+ */
+internal val NavigationMotionEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 /**
  * 打断窗口（毫秒，未乘档位倍率）。
@@ -254,7 +270,7 @@ private fun systemBackTransform(
     val motion = if (swipeEdge != null) {
         tween<IntOffset>(durationMillis = seekMillis, easing = LinearEasing)
     } else {
-        tween(durationMillis = slideMillis, easing = FastOutSlowInEasing)
+        tween(durationMillis = slideMillis, easing = NavigationMotionEasing)
     }
     return if (forward) {
         slideInHorizontally(motion) { width -> direction * width / 3 } togetherWith
@@ -264,7 +280,7 @@ private fun systemBackTransform(
         val fadeMotion = if (swipeEdge != null) {
             tween<Float>(durationMillis = seekMillis, easing = LinearEasing)
         } else {
-            tween<Float>(slideMillis, easing = FastOutSlowInEasing)
+            tween<Float>(slideMillis, easing = NavigationMotionEasing)
         }
         (slideInHorizontally(motion) { width -> -direction * width / 3 } +
             fadeIn(fadeMotion)) togetherWith
@@ -344,7 +360,7 @@ private fun mochiBackTransform(direction: Int, swipeEdge: Int?, durationScale: F
     ) + fadeOut(
         tween(
             exitMillis,
-            easing = if (swipeEdge != null) LinearEasing else FastOutSlowInEasing,
+            easing = if (swipeEdge != null) LinearEasing else NavigationMotionEasing,
         )
     )
     return enter togetherWith exit
@@ -386,7 +402,7 @@ internal fun systemStyleTransform(
     } else {
         (ScaleDurationMillis * durationScale).roundToInt()
     }
-    val easing = if (swipeEdge != null) LinearEasing else FastOutSlowInEasing
+    val easing = if (swipeEdge != null) LinearEasing else NavigationMotionEasing
     val spec = tween<IntOffset>(millis, easing = easing)
     val enterStart = if (forward) 1f else -UnderPageTravel
     val exitEnd = if (forward) -UnderPageTravel else 1f

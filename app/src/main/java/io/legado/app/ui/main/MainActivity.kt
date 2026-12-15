@@ -17,7 +17,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -1046,7 +1045,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(
                                         durationMillis = navSlideMillis,
-                                        easing = FastOutSlowInEasing
+                                        easing = NavigationMotionEasing
                                     ),
                                     initialOffset = { fullWidth -> fullWidth }
                                 ) + fadeIn(
@@ -1058,7 +1057,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(
                                         durationMillis = navSlideMillis,
-                                        easing = FastOutSlowInEasing
+                                        easing = NavigationMotionEasing
                                     ),
                                     targetOffset = { fullWidth -> fullWidth / 4 }
                                 ) + fadeOut(
@@ -1122,7 +1121,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(
                                         durationMillis = navSlideMillis,
-                                        easing = FastOutSlowInEasing
+                                        easing = NavigationMotionEasing
                                     ),
                                     initialOffset = { fullWidth -> -fullWidth / 4 }
                                 ) + fadeIn(
@@ -1134,7 +1133,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     targetScale = 0.8f,
                                     animationSpec = tween(
                                         durationMillis = navSlideMillis,
-                                        easing = FastOutSlowInEasing
+                                        easing = NavigationMotionEasing
                                     )
                                 ) + fadeOut(animationSpec = tween(durationMillis = navFadeMillis)))
                             }
@@ -1172,11 +1171,11 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     durationScale = navigationDurationScale,
                                 ) ?: ((slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = tween(easing = FastOutSlowInEasing),
+                                    animationSpec = tween(easing = NavigationMotionEasing),
                                     initialOffset = { fullWidth -> -fullWidth / 4 }
                                 ) + fadeIn(animationSpec = tween(easing = LinearOutSlowInEasing))) togetherWith (scaleOut(
                                     targetScale = 0.8f,
-                                    animationSpec = tween(easing = FastOutSlowInEasing)
+                                    animationSpec = tween(easing = NavigationMotionEasing)
                                 ) + fadeOut(animationSpec = tween())))
                             }
                         },
