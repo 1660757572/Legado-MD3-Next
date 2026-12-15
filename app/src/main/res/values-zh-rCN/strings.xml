@@ -39,6 +39,11 @@
     <string name="navigation_animation_speed_elegant">优雅</string>
     <string name="navigation_animation_speed_default">默认</string>
     <string name="navigation_animation_speed_efficient">效率</string>
+    <string name="navigation_animation_curve">动画曲线</string>
+    <string name="navigation_animation_curve_emphasized">强调减速（默认）</string>
+    <string name="navigation_animation_curve_ios">iOS</string>
+    <string name="navigation_animation_curve_gentle">柔和</string>
+    <string name="navigation_animation_curve_linear">线性</string>
     <string name="navigation_animation_scale">缩放</string>
     <string name="text_animation_level">文字动画等级</string>
     <string name="text_animation_slide">滑动（默认）</string>

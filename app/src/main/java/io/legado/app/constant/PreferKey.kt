@@ -441,6 +441,7 @@ object PreferKey {
     const val isPredictiveBackEnabled = "isPredictiveBackEnabled"
     const val navigationAnimationStyle = "navigationAnimationStyle"
     const val navigationAnimationSpeed = "navigationAnimationSpeed"
+    const val navigationAnimationCurve = "navigationAnimationCurve"
     const val textAnimationLevel = "textAnimationLevel"
     const val readerSharedElementEnabled = "readerSharedElementEnabled"
     const val readRecordDisplayMode = "readRecordDisplayMode"

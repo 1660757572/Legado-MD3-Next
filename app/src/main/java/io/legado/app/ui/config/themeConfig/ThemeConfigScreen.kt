@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.compose.ConstraintLayout
 import io.legado.app.R
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
+import io.legado.app.domain.model.settings.NavigationAnimationCurve
 import io.legado.app.domain.model.settings.NavigationAnimationSpeed
 import io.legado.app.domain.model.settings.TextAnimationLevel
 import io.legado.app.domain.model.settings.ThemeSettings
@@ -411,6 +412,9 @@ fun ThemeConfigScreen(
                     }
                     NavigationAnimationSpeedSettings(appShell.navigationAnimationSpeed) { speed ->
                         onIntent(ThemeConfigIntent.SetNavigationAnimationSpeed(speed))
+                    }
+                    NavigationAnimationCurveSettings(appShell.navigationAnimationCurve) { curve ->
+                        onIntent(ThemeConfigIntent.SetNavigationAnimationCurve(curve))
                     }
                     TextAnimationSettings(appShell.textAnimationLevel) { level ->
                         onIntent(ThemeConfigIntent.SetTextAnimationLevel(level))
@@ -1238,6 +1242,32 @@ private fun NavigationAnimationSpeedSettings(
             }.toTypedArray(),
             entryValues = NavigationAnimationSpeed.entries.map { it.storedValue }.toTypedArray(),
             onValueChange = { onSpeedChange(NavigationAnimationSpeed.fromStoredValue(it)) },
+        )
+    }
+}
+
+@Composable
+private fun NavigationAnimationCurveSettings(
+    curve: NavigationAnimationCurve,
+    onCurveChange: (NavigationAnimationCurve) -> Unit,
+) {
+    // 注意：新增 SearchableSetting id 必须同步注册到 SettingsSearchCatalog，否则进入外观设置会崩溃。
+    SearchableSetting("theme.navigation_animation_curve") {
+        DropdownListSettingItem(
+            title = stringResource(R.string.navigation_animation_curve),
+            selectedValue = curve.storedValue,
+            displayEntries = NavigationAnimationCurve.entries.map {
+                stringResource(
+                    when (it) {
+                        NavigationAnimationCurve.Emphasized -> R.string.navigation_animation_curve_emphasized
+                        NavigationAnimationCurve.Ios -> R.string.navigation_animation_curve_ios
+                        NavigationAnimationCurve.Gentle -> R.string.navigation_animation_curve_gentle
+                        NavigationAnimationCurve.Linear -> R.string.navigation_animation_curve_linear
+                    }
+                )
+            }.toTypedArray(),
+            entryValues = NavigationAnimationCurve.entries.map { it.storedValue }.toTypedArray(),
+            onValueChange = { onCurveChange(NavigationAnimationCurve.fromStoredValue(it)) },
         )
     }
 }

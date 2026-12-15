@@ -61,6 +61,7 @@ object SettingsSearchCatalog {
         SettingsSearchItem("theme.category_chip_scale", SettingsSearchPage.Theme, R.string.category_chip_scale, groupIndex = 0, descriptionRes = R.string.category_chip_scale_summary),
         SettingsSearchItem("theme.navigation_animation", SettingsSearchPage.Theme, R.string.navigation_animation, groupIndex = 0),
         SettingsSearchItem("theme.navigation_animation_speed", SettingsSearchPage.Theme, R.string.navigation_animation_speed, groupIndex = 0),
+        SettingsSearchItem("theme.navigation_animation_curve", SettingsSearchPage.Theme, R.string.navigation_animation_curve, groupIndex = 0),
         SettingsSearchItem("theme.text_animation_level", SettingsSearchPage.Theme, R.string.text_animation_level, groupIndex = 0),
         SettingsSearchItem("theme.predictive_back", SettingsSearchPage.Theme, R.string.predictive_back, groupIndex = 0, descriptionRes = R.string.predictive_back_summary),
         SettingsSearchItem("theme.reader_shared_element", SettingsSearchPage.Theme, R.string.reader_shared_element, groupIndex = 0, descriptionRes = R.string.reader_shared_element_summary),

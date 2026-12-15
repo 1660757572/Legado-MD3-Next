@@ -6,6 +6,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
@@ -60,6 +61,7 @@ import androidx.navigation3.scene.SceneDecoratorStrategyScope
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
+import io.legado.app.domain.model.settings.NavigationAnimationCurve
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
@@ -83,6 +85,9 @@ private const val SidePushResponseSeconds = 0.46f
 private const val ScaleDurationMillis = 300
 private const val ScaleFadeMillis = 120
 
+/** 「系统」样式的位移基准（毫秒，未乘档位倍率）。 */
+private const val SystemSlideMillis = 480
+
 /**
  * 转场位移曲线：Material 3 emphasized decelerate（0.05, 0.7, 0.1, 1）。
  *
@@ -91,6 +96,16 @@ private const val ScaleFadeMillis = 120
  * 看起来更柔和。进入/退出/替身页三段共用同一条曲线，避免速度错拍。
  */
 internal val NavigationMotionEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+
+/** 把外观设置里的曲线档位映射成实际的缓动函数（domain 层不依赖 Compose）。 */
+internal fun NavigationAnimationCurve.toEasing(): Easing = when (this) {
+    NavigationAnimationCurve.Emphasized -> NavigationMotionEasing
+    // iOS：UIView 默认的 easeOut 曲线，减速尾巴比 Material 更长。
+    NavigationAnimationCurve.Ios -> CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    // 标准减速：起步没那么猛，中段更均匀。
+    NavigationAnimationCurve.Gentle -> CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+    NavigationAnimationCurve.Linear -> LinearEasing
+}
 
 /**
  * 打断窗口（毫秒，未乘档位倍率）。
@@ -227,6 +242,8 @@ internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
      * 所以调档不会改变动画形状，只是整体放慢或收紧。
      */
     durationScale: Float = 1f,
+    /** 位移曲线档位（外观设置），只影响 tween 类转场的缓动形状。 */
+    easing: Easing = NavigationMotionEasing,
 ): ContentTransform? {
     if (initialState !is NavigationPageScene || targetState !is NavigationPageScene) return null
     val direction = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
@@ -247,7 +264,7 @@ internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
         }
 
         NavigationAnimationStyle.System -> systemBackTransform(
-            forward, if (forward) direction else backDirection, swipeEdge, durationScale
+            forward, if (forward) direction else backDirection, swipeEdge, durationScale, easing
         )
     }
 }
@@ -264,13 +281,15 @@ private fun systemBackTransform(
     direction: Int,
     swipeEdge: Int?,
     durationScale: Float,
+    easing: Easing = NavigationMotionEasing,
 ): ContentTransform {
     val seekMillis = (PredictiveSeekMillis * durationScale).roundToInt()
-    val slideMillis = (ScaleDurationMillis * durationScale).roundToInt()
+    // 「系统」样式之前跟缩放类转场共用 300ms，用户反馈明显比 Miuix 快；给它单独的基准。
+    val slideMillis = (SystemSlideMillis * durationScale).roundToInt()
     val motion = if (swipeEdge != null) {
         tween<IntOffset>(durationMillis = seekMillis, easing = LinearEasing)
     } else {
-        tween(durationMillis = slideMillis, easing = NavigationMotionEasing)
+        tween(durationMillis = slideMillis, easing = easing)
     }
     return if (forward) {
         slideInHorizontally(motion) { width -> direction * width / 3 } togetherWith
@@ -280,7 +299,7 @@ private fun systemBackTransform(
         val fadeMotion = if (swipeEdge != null) {
             tween<Float>(durationMillis = seekMillis, easing = LinearEasing)
         } else {
-            tween<Float>(slideMillis, easing = NavigationMotionEasing)
+            tween<Float>(slideMillis, easing = easing)
         }
         (slideInHorizontally(motion) { width -> -direction * width / 3 } +
             fadeIn(fadeMotion)) togetherWith
@@ -396,13 +415,14 @@ internal fun systemStyleTransform(
     forward: Boolean,
     swipeEdge: Int?,
     durationScale: Float,
+    curveEasing: Easing = NavigationMotionEasing,
 ): ContentTransform {
     val millis = if (swipeEdge != null) {
         (PredictiveSeekMillis * durationScale).roundToInt()
     } else {
-        (ScaleDurationMillis * durationScale).roundToInt()
+        (SystemSlideMillis * durationScale).roundToInt()
     }
-    val easing = if (swipeEdge != null) LinearEasing else NavigationMotionEasing
+    val easing = if (swipeEdge != null) LinearEasing else curveEasing
     val spec = tween<IntOffset>(millis, easing = easing)
     val enterStart = if (forward) 1f else -UnderPageTravel
     val exitEnd = if (forward) -UnderPageTravel else 1f

@@ -107,6 +107,9 @@ class ThemeConfigViewModel(
             is ThemeConfigIntent.SetNavigationAnimationSpeed -> updateAppShell {
                 it.copy(navigationAnimationSpeed = intent.speed)
             }
+            is ThemeConfigIntent.SetNavigationAnimationCurve -> updateAppShell {
+                it.copy(navigationAnimationCurve = intent.curve)
+            }
             is ThemeConfigIntent.SetTextAnimationLevel -> updateAppShell {
                 it.copy(textAnimationLevel = intent.level)
             }

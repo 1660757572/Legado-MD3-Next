@@ -50,6 +50,7 @@ data class AppShellSettings(
     val navigationAnimationStyle: NavigationAnimationStyle = NavigationAnimationStyle.Default,
     /** 进入/返回转场的快慢档位；只缩放时长，不改曲线与位移比例。 */
     val navigationAnimationSpeed: NavigationAnimationSpeed = NavigationAnimationSpeed.Default,
+    val navigationAnimationCurve: NavigationAnimationCurve = NavigationAnimationCurve.Emphasized,
     val textAnimationLevel: TextAnimationLevel = TextAnimationLevel.Slide,
     /** Mochi 分类 chip 之间以及内容左右的间距，单位 dp。 */
     val categoryChipSpacing: Int = 12,
@@ -106,5 +107,33 @@ enum class NavigationAnimationSpeed(val storedValue: String, val durationScale: 
     companion object {
         fun fromStoredValue(value: String?): NavigationAnimationSpeed =
             entries.firstOrNull { it.storedValue == value } ?: Default
+    }
+}
+
+/**
+ * 转场位移曲线档位。
+ *
+ * 只描述「速度怎么变」，不描述时长（时长由 [NavigationAnimationSpeed] 决定），
+ * 两者正交：同一条曲线配任何速度档位都成立。
+ *
+ * 这里刻意只存枚举值、不存 Compose 的 Easing 对象——domain 层不依赖 Compose，
+ * 具体 cubic-bezier 由 UI 层（MainNavigationTransition）按枚举映射。
+ */
+enum class NavigationAnimationCurve(val storedValue: String) {
+    /** Material 3 emphasized decelerate：起步快、尾巴长，落位前有一小段贴合期。 */
+    Emphasized("emphasized"),
+
+    /** iOS 风格：极长的减速尾巴，几乎全程在减速，收尾最柔。 */
+    Ios("ios"),
+
+    /** 柔和：标准减速，前段没那么急，整体更平缓。 */
+    Gentle("gentle"),
+
+    /** 线性：用于排障或喜欢机械感；跟手（预测性返回）本身也走线性。 */
+    Linear("linear");
+
+    companion object {
+        fun fromStoredValue(value: String?): NavigationAnimationCurve =
+            entries.firstOrNull { it.storedValue == value } ?: Emphasized
     }
 }

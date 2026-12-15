@@ -588,6 +588,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         val navigationDurationScale = configuration.appShell.navigationAnimationSpeed.durationScale
         val navSlideMillis = (NAV_SLIDE_DURATION_MILLIS * navigationDurationScale).toInt()
         val navFadeMillis = (NAV_FADE_DURATION_MILLIS * navigationDurationScale).toInt()
+        // 位移曲线档位：只影响 tween 类转场的缓动形状
+        val navigationEasing = configuration.appShell.navigationAnimationCurve.toEasing()
         val navigationLayoutDirection = LocalLayoutDirection.current
         val navigationDisplayLeft = remember { mutableFloatStateOf(0f) }
         val navigationSceneDecorators = remember { listOf(NavigationPageSceneDecorator(navigationDisplayLeft)) }
@@ -1022,6 +1024,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             val preset = navigationPreset(
                                 navigationAnimationStyle, forward, navigationLayoutDirection,
                                 durationScale = navigationDurationScale,
+                                easing = navigationEasing,
                             )
                             if (interrupted) {
                                 navigationInterruptTransform(
@@ -1033,6 +1036,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     forward = forward,
                                     swipeEdge = null,
                                     durationScale = navigationDurationScale,
+                                    curveEasing = navigationEasing,
                                 )
                             } else if (preset != null) {
                                 preset
@@ -1045,7 +1049,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(
                                         durationMillis = navSlideMillis,
-                                        easing = NavigationMotionEasing
+                                        easing = navigationEasing
                                     ),
                                     initialOffset = { fullWidth -> fullWidth }
                                 ) + fadeIn(
@@ -1057,7 +1061,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(
                                         durationMillis = navSlideMillis,
-                                        easing = NavigationMotionEasing
+                                        easing = navigationEasing
                                     ),
                                     targetOffset = { fullWidth -> fullWidth / 4 }
                                 ) + fadeOut(
@@ -1092,6 +1096,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             val preset = navigationPreset(
                                 navigationAnimationStyle, forward, navigationLayoutDirection,
                                 durationScale = navigationDurationScale,
+                                easing = navigationEasing,
                             )
                             if (interrupted) {
                                 navigationInterruptTransform(
@@ -1103,6 +1108,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     forward = forward,
                                     swipeEdge = null,
                                     durationScale = navigationDurationScale,
+                                    curveEasing = navigationEasing,
                                 )
                             } else if (preset != null) {
                                 preset
@@ -1121,7 +1127,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(
                                         durationMillis = navSlideMillis,
-                                        easing = NavigationMotionEasing
+                                        easing = navigationEasing
                                     ),
                                     initialOffset = { fullWidth -> -fullWidth / 4 }
                                 ) + fadeIn(
@@ -1133,7 +1139,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     targetScale = 0.8f,
                                     animationSpec = tween(
                                         durationMillis = navSlideMillis,
-                                        easing = NavigationMotionEasing
+                                        easing = navigationEasing
                                     )
                                 ) + fadeOut(animationSpec = tween(durationMillis = navFadeMillis)))
                             }
@@ -1153,6 +1159,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     forward = false,
                                     swipeEdge = swipeEdge,
                                     durationScale = navigationDurationScale,
+                                    curveEasing = navigationEasing,
                                 )
                             } else if (interrupted) {
                                 navigationInterruptTransform(
@@ -1164,6 +1171,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     forward = false,
                                     swipeEdge = null,
                                     durationScale = navigationDurationScale,
+                                    curveEasing = navigationEasing,
                                 )
                             } else {
                                 navigationPreset(
@@ -1171,11 +1179,11 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     durationScale = navigationDurationScale,
                                 ) ?: ((slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = tween(easing = NavigationMotionEasing),
+                                    animationSpec = tween(easing = navigationEasing),
                                     initialOffset = { fullWidth -> -fullWidth / 4 }
                                 ) + fadeIn(animationSpec = tween(easing = LinearOutSlowInEasing))) togetherWith (scaleOut(
                                     targetScale = 0.8f,
-                                    animationSpec = tween(easing = NavigationMotionEasing)
+                                    animationSpec = tween(easing = navigationEasing)
                                 ) + fadeOut(animationSpec = tween())))
                             }
                         },

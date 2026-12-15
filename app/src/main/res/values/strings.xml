@@ -40,6 +40,11 @@
     <string name="navigation_animation_speed_elegant">Elegant</string>
     <string name="navigation_animation_speed_default">Default</string>
     <string name="navigation_animation_speed_efficient">Efficient</string>
+    <string name="navigation_animation_curve">Animation curve</string>
+    <string name="navigation_animation_curve_emphasized">Emphasized (default)</string>
+    <string name="navigation_animation_curve_ios">iOS</string>
+    <string name="navigation_animation_curve_gentle">Gentle</string>
+    <string name="navigation_animation_curve_linear">Linear</string>
     <string name="navigation_animation_scale">Scale</string>
     <string name="text_animation_level">Text animation level</string>
     <string name="text_animation_slide">Slide (default)</string>

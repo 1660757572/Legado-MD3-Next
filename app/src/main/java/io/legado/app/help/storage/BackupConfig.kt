@@ -283,6 +283,7 @@ object BackupConfig {
         PreferKey.composeEngine,
         PreferKey.navigationAnimationStyle,
         PreferKey.navigationAnimationSpeed,
+        PreferKey.navigationAnimationCurve,
         PreferKey.textAnimationLevel,
         PreferKey.customContrast,
         PreferKey.customMode,

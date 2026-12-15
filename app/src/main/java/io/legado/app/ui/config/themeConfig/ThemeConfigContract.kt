@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import io.legado.app.domain.model.settings.AppShellSettings
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.domain.model.settings.NavigationAnimationSpeed
+import io.legado.app.domain.model.settings.NavigationAnimationCurve
 import io.legado.app.domain.model.settings.TextAnimationLevel
 import io.legado.app.domain.model.settings.ThemeSettings
 import io.legado.app.utils.FileDoc
@@ -60,6 +61,7 @@ sealed interface ThemeConfigIntent {
     data class SetComposeEngine(val value: String) : ThemeConfigIntent
     data class SetNavigationAnimationStyle(val style: NavigationAnimationStyle) : ThemeConfigIntent
     data class SetNavigationAnimationSpeed(val speed: NavigationAnimationSpeed) : ThemeConfigIntent
+    data class SetNavigationAnimationCurve(val curve: NavigationAnimationCurve) : ThemeConfigIntent
     data class SetTextAnimationLevel(val level: TextAnimationLevel) : ThemeConfigIntent
     data class SetPredictiveBackEnabled(val enabled: Boolean) : ThemeConfigIntent
     data class SetReaderSharedElementEnabled(val enabled: Boolean) : ThemeConfigIntent

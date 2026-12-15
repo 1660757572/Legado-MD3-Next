@@ -19,6 +19,7 @@ import io.legado.app.domain.model.settings.DownloadCacheSettings
 import io.legado.app.domain.model.settings.LabSettings
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.domain.model.settings.NavigationAnimationSpeed
+import io.legado.app.domain.model.settings.NavigationAnimationCurve
 import io.legado.app.domain.model.settings.TextAnimationLevel
 import io.legado.app.domain.model.settings.OtherSettings
 import io.legado.app.domain.model.settings.ThemeSettings
@@ -325,6 +326,9 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     navigationAnimationSpeed = NavigationAnimationSpeed.fromStoredValue(
         compatDsString(PreferKey.navigationAnimationSpeed)
     ),
+    navigationAnimationCurve = NavigationAnimationCurve.fromStoredValue(
+        compatDsString(PreferKey.navigationAnimationCurve)
+    ),
     textAnimationLevel = TextAnimationLevel.fromStoredValue(compatDsString(PreferKey.textAnimationLevel)),
     readerSharedElementEnabled = compatDsBoolean(PreferKey.readerSharedElementEnabled) ?: true,
     showBottomView = compatDsBoolean(PreferKey.showBottomView) ?: true,
@@ -376,6 +380,7 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.isPredictiveBackEnabled to predictiveBackEnabled,
     PreferKey.navigationAnimationStyle to navigationAnimationStyle.storedValue,
     PreferKey.navigationAnimationSpeed to navigationAnimationSpeed.storedValue,
+    PreferKey.navigationAnimationCurve to navigationAnimationCurve.storedValue,
     PreferKey.textAnimationLevel to textAnimationLevel.storedValue,
     PreferKey.readerSharedElementEnabled to readerSharedElementEnabled,
     PreferKey.showBottomView to showBottomView,
