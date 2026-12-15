@@ -360,6 +360,7 @@ object AppIcons {
                 MainDestination.Bookshelf -> MiuixIcons.Regular.Notes
                 MainDestination.Explore -> MiuixIcons.Regular.Album
                 MainDestination.Rss -> MiuixIcons.Regular.Favorites
+                MainDestination.Notes -> MiuixIcons.Regular.Notes
                 MainDestination.My -> MiuixIcons.Regular.Settings
                 MainDestination.Statistics -> MiuixIcons.Regular.Settings
                 MainDestination.Achievement -> MiuixIcons.Regular.Favorites
@@ -373,6 +374,7 @@ object AppIcons {
 
                 MainDestination.Rss ->
                     if (selected) CouiIcons.Filled.CloudLink else CouiIcons.Outlined.CloudLink
+                MainDestination.Notes -> CouiIcons.Filled.BookOpen
 
                 MainDestination.My -> CouiIcons.Filled.UserCircle
                 MainDestination.Statistics -> CouiIcons.Filled.Grid
@@ -388,6 +390,7 @@ object AppIcons {
 
                     MainDestination.Explore -> mochi("compass", Icons.Default.Explore, style)
                     MainDestination.Rss -> mochi("newspaper", Icons.Default.RssFeed, style)
+                    MainDestination.Notes -> mochi("bookmark", Icons.Default.Edit, style)
                     MainDestination.My -> mochi("person", Icons.Default.Person, style)
                     MainDestination.Statistics -> mochi("stats-chart", Icons.Default.Star, style)
                     MainDestination.Achievement -> mochi("medal", Icons.Default.Star, style)
@@ -404,6 +407,7 @@ object AppIcons {
 
                 MainDestination.Explore -> if (selected) Icons.Default.Explore else Icons.Outlined.Explore
                 MainDestination.Rss -> if (selected) Icons.Default.RssFeed else Icons.Outlined.RssFeed
+                MainDestination.Notes -> Icons.Default.Edit
                 MainDestination.My -> if (selected) Icons.Default.Person else Icons.Outlined.Person
                 MainDestination.Statistics -> Icons.Default.Star
                 MainDestination.Achievement -> Icons.Default.Star

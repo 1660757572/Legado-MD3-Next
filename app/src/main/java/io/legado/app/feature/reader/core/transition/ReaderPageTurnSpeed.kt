@@ -18,19 +18,19 @@ import io.legado.app.feature.reader.core.transition.ReaderPageTurnSpeed.Companio
  * 落盘值是 [ordinal]，因此**不要重排枚举顺序**——重排会改变已有设置的含义。
  */
 enum class ReaderPageTurnSpeed(val baseDurationMillis: Int) {
-    /** 240ms：最快，几乎瞬时完成。 */
-    FASTEST(240),
+    /** 200ms：最快，几乎瞬时完成（原 240ms，3.27.66 整体加快约 20%）。 */
+    FASTEST(200),
 
-    /** 300ms：比默认略快，接近旧 View `defaultAnimationSpeed = 300` 的原生手感。 */
-    FAST(300),
+    /** 250ms：比默认略快（原 300ms）。 */
+    FAST(250),
 
     // 枚举项初始化的早于 companion，这里不能写 BASE_DURATION_MILLIS；
     // 两者相等由 ReaderPageTurnSpeedTest 的断言守住。
-    /** 360ms：统一基准，也是默认挡位。 */
-    MODERATE(360),
+    /** 300ms：统一基准，也是默认挡位（原 360ms）。 */
+    MODERATE(300),
 
-    /** 540ms：明显放慢，突出折页/滑动的过程感。 */
-    ELEGANT(540);
+    /** 450ms：明显放慢，突出折页/滑动的过程感（原 540ms）。 */
+    ELEGANT(450);
 
     companion object {
         /**
@@ -39,7 +39,7 @@ enum class ReaderPageTurnSpeed(val baseDurationMillis: Int) {
          * 覆盖 / 滑动 / 渐变、仿真折页、滚动翻屏一律以此为默认基准；不要再按旧 View 的
          * `ReadView.defaultAnimationSpeed = 300` 另开一份，否则同一次翻页会在不同动画下快慢不一。
          */
-        const val BASE_DURATION_MILLIS = 360
+        const val BASE_DURATION_MILLIS = 300
 
         val Default: ReaderPageTurnSpeed = MODERATE
 

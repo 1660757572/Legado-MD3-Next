@@ -51,6 +51,9 @@ sealed interface PrivateConfigIntent {
 
     /** "离开应用前有效"频率下的宽限期（秒），0 = 离开即失效 */
     data class SetBackgroundGraceSeconds(val seconds: Int) : PrivateConfigIntent
+    data class SetVerificationMode(
+        val mode: io.legado.app.domain.model.settings.PrivateVerificationMode,
+    ) : PrivateConfigIntent
 
     data object RequestNotificationPermission : PrivateConfigIntent
     data object RequestBatteryPermission : PrivateConfigIntent

@@ -3,6 +3,7 @@ package io.legado.app.ui.config.themeConfig
 import androidx.compose.runtime.Stable
 import io.legado.app.domain.model.settings.AppShellSettings
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
+import io.legado.app.domain.model.settings.NavigationAnimationSpeed
 import io.legado.app.domain.model.settings.TextAnimationLevel
 import io.legado.app.domain.model.settings.ThemeSettings
 import io.legado.app.utils.FileDoc
@@ -58,6 +59,7 @@ sealed interface ThemeConfigIntent {
     data class SetThemeMode(val value: String) : ThemeConfigIntent
     data class SetComposeEngine(val value: String) : ThemeConfigIntent
     data class SetNavigationAnimationStyle(val style: NavigationAnimationStyle) : ThemeConfigIntent
+    data class SetNavigationAnimationSpeed(val speed: NavigationAnimationSpeed) : ThemeConfigIntent
     data class SetTextAnimationLevel(val level: TextAnimationLevel) : ThemeConfigIntent
     data class SetPredictiveBackEnabled(val enabled: Boolean) : ThemeConfigIntent
     data class SetReaderSharedElementEnabled(val enabled: Boolean) : ThemeConfigIntent
@@ -74,6 +76,7 @@ sealed interface ThemeConfigIntent {
     data class SetTabletInterface(val value: String) : ThemeConfigIntent
     data class SetMultiPaneMode(val value: String) : ThemeConfigIntent
     data class SetLabelVisibilityMode(val value: String) : ThemeConfigIntent
+    data class SetMochiSelectedLabelLayout(val value: String) : ThemeConfigIntent
     data class SetMochiNavBarHeight(val value: Int) : ThemeConfigIntent
     data class SetMiuixMonet(val enabled: Boolean) : ThemeConfigIntent
     data class SetDynamicColors(val enabled: Boolean) : ThemeConfigIntent
@@ -90,6 +93,9 @@ sealed interface ThemeConfigIntent {
     data class SelectNavigationIcon(val destination: String, val path: String) : ThemeConfigIntent
     data class RequestNavigationIcon(val destination: String) : ThemeConfigIntent
     data class RequestBackgroundImage(val dark: Boolean) : ThemeConfigIntent
+    data object RequestSplashMaskImage : ThemeConfigIntent
+    data class SelectSplashMaskImage(val uri: String) : ThemeConfigIntent
+    data object RemoveSplashMaskImage : ThemeConfigIntent
     data class SelectBackground(val uri: String, val dark: Boolean) : ThemeConfigIntent
     data class RemoveBackground(val dark: Boolean) : ThemeConfigIntent
     data class RequestContainerBackgroundImage(val target: ContainerBackgroundTarget, val dark: Boolean) : ThemeConfigIntent
@@ -117,6 +123,7 @@ sealed interface ThemeConfigEffect {
     data object OpenFontFolder : ThemeConfigEffect
     data class OpenNavigationIcon(val destination: String) : ThemeConfigEffect
     data class OpenBackgroundImage(val dark: Boolean) : ThemeConfigEffect
+    data object OpenSplashMaskImage : ThemeConfigEffect
     data class OpenContainerBackgroundImage(val target: ContainerBackgroundTarget, val dark: Boolean) : ThemeConfigEffect
     data class ShowToast(val stringRes: Int) : ThemeConfigEffect
 }

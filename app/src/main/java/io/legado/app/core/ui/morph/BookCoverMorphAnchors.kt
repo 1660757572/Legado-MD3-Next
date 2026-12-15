@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -26,7 +28,29 @@ data class BookCoverMorphAnchor(
 )
 
 object BookCoverMorphAnchors {
-    private val anchors = ConcurrentHashMap<String, BookCoverMorphAnchor>()
+    /**
+     * 只存坐标引用和元数据，不存每帧算好的 bounds：首页每块封面每帧都会回调 report，
+     * 以前每次回调都 boundsInRoot() 遍历坐标树 + 新建锚点对象，滑动期是固定的主线程开销和 GC 来源。
+     * bounds 改为 [get] 时（morph 真正开始的那一刻）按需算一次，永远比逐帧缓存更新鲜。
+     */
+    private class Entry(
+        val coordinates: LayoutCoordinates,
+        val cornerRadiusPx: Float,
+        val bookName: String?,
+        val author: String?,
+        val coverPath: String?,
+        val sourceOrigin: String?,
+        val bookUrl: String?,
+        val badgeText: String?,
+        val showBadgeDot: Boolean,
+        val leftBottomText: String?,
+        val timestamp: Long,
+    ) {
+        /** 节点已 detach 时的兜底 bounds（封面已离屏销毁，morph 起点用最后一次已知位置）。 */
+        var lastBounds: Rect = Rect.Zero
+    }
+
+    private val anchors = ConcurrentHashMap<String, Entry>()
 
     var activeMorphKey by mutableStateOf<String?>(null)
     var activeMorphState by mutableStateOf<BookMorphState?>(null)
@@ -86,7 +110,7 @@ object BookCoverMorphAnchors {
 
     fun report(
         key: String?,
-        bounds: Rect,
+        coordinates: LayoutCoordinates,
         cornerRadiusPx: Float,
         bookName: String? = null,
         author: String? = null,
@@ -97,9 +121,25 @@ object BookCoverMorphAnchors {
         showBadgeDot: Boolean = false,
         leftBottomText: String? = null,
     ) {
-        if (key.isNullOrBlank() || bounds.isEmpty) return
-        anchors[key] = BookCoverMorphAnchor(
-            bounds = bounds,
+        if (key.isNullOrBlank() || !coordinates.isAttached) return
+        // 坐标引用和元数据都没变就直接返回：滑动期每帧每封面零分配、零坐标树遍历。
+        val existing = anchors[key]
+        if (existing != null &&
+            existing.coordinates === coordinates &&
+            existing.cornerRadiusPx == cornerRadiusPx &&
+            existing.bookName == bookName &&
+            existing.author == author &&
+            existing.coverPath == coverPath &&
+            existing.sourceOrigin == sourceOrigin &&
+            existing.bookUrl == bookUrl &&
+            existing.badgeText == badgeText &&
+            existing.showBadgeDot == showBadgeDot &&
+            existing.leftBottomText == leftBottomText
+        ) {
+            return
+        }
+        anchors[key] = Entry(
+            coordinates = coordinates,
             cornerRadiusPx = cornerRadiusPx,
             bookName = bookName,
             author = author,
@@ -109,24 +149,51 @@ object BookCoverMorphAnchors {
             badgeText = badgeText,
             showBadgeDot = showBadgeDot,
             leftBottomText = leftBottomText,
-        )
-        // 限制最大缓存容量，保留最近活跃的封面锚点
-        if (anchors.size > 80) {
-            val oldest = anchors.entries.minByOrNull { it.value.timestamp }?.key
-            if (oldest != null) anchors.remove(oldest)
+            timestamp = System.currentTimeMillis(),
+        ).also { it.lastBounds = existing?.lastBounds ?: Rect.Zero }
+        // 批量淘汰：超出上限 16 条才扫一次降回 80，避免每帧每封面都做 O(n) 扫描
+        if (anchors.size > 96) {
+            anchors.entries.sortedBy { it.value.timestamp }
+                .take(anchors.size - 80)
+                .forEach { anchors.remove(it.key) }
         }
+    }
+
+    /** 按需取 bounds：节点还在就现算（最新位置），已销毁就用最后一次已知位置。 */
+    private fun anchorOf(entry: Entry): BookCoverMorphAnchor? {
+        val bounds = if (entry.coordinates.isAttached) {
+            entry.coordinates.boundsInRoot().also { entry.lastBounds = it }
+        } else {
+            entry.lastBounds
+        }
+        if (bounds.isEmpty) return null
+        return BookCoverMorphAnchor(
+            bounds = bounds,
+            cornerRadiusPx = entry.cornerRadiusPx,
+            bookName = entry.bookName,
+            author = entry.author,
+            coverPath = entry.coverPath,
+            sourceOrigin = entry.sourceOrigin,
+            bookUrl = entry.bookUrl,
+            badgeText = entry.badgeText,
+            showBadgeDot = entry.showBadgeDot,
+            leftBottomText = entry.leftBottomText,
+            timestamp = entry.timestamp,
+        )
     }
 
     fun get(key: String?): BookCoverMorphAnchor? {
         if (key.isNullOrBlank()) return null
-        val direct = anchors[key]
-        if (direct != null) return direct
+        anchors[key]?.let { entry ->
+            anchorOf(entry)?.let { return it }
+        }
         val isDetail = isDetailKey(key)
         // 兜底策略：只在同一命名空间内允许部分匹配
-        return anchors.entries.firstOrNull {
+        val fallback = anchors.entries.firstOrNull {
             isDetailKey(it.key) == isDetail &&
                     (it.key.contains(key) || key.contains(it.key))
-        }?.value
+        }?.value ?: return null
+        return anchorOf(fallback)
     }
 
     fun remove(key: String?) {

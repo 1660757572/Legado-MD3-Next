@@ -56,7 +56,16 @@ class BookGroupMutationRepository(
         ruleToSave?.pattern?.let(::Regex)
 
         database.withTransaction {
+            val previous = database.bookGroupDao.getByID(bookGroup.groupId)
             database.bookGroupDao.update(bookGroup.toEntity())
+            // 隐私分组里的书默认独立关闭阅读记录；移出隐私分组后恢复记录。
+            // 只在隐私状态真正变化时写入，避免改分组名/排序时覆盖用户手动关闭的选择。
+            if (previous != null && previous.isPrivate != bookGroup.isPrivate) {
+                database.bookDao.setGroupReadRecordDisabled(
+                    groupId = bookGroup.groupId,
+                    disabled = bookGroup.isPrivate,
+                )
+            }
             ruleToSave?.let { upsertTagGroupRule(it) }
             ruleIdToDelete?.let { id ->
                 database.tagGroupRuleDao.getById(id)?.let { database.tagGroupRuleDao.delete(it) }

@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.data.entities.HighlightTagRule
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppFloatingActionButton
 import io.legado.app.ui.widget.components.AppTextField
@@ -44,6 +45,7 @@ import kotlinx.collections.immutable.persistentListOf
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,22 +140,42 @@ fun HighlightTagRuleEditSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AppTextField(
-                    modifier = Modifier.fillMaxWidth(),
-                    value = title,
-                    onValueChange = { title = it },
-                    backgroundColor = LegadoTheme.colorScheme.surface,
-                    label = stringResource(R.string.highlight_tag_title),
-                    singleLine = true
-                )
-                AppTextField(
-                    modifier = Modifier.fillMaxWidth(),
-                    value = pattern,
-                    onValueChange = { pattern = it },
-                    backgroundColor = LegadoTheme.colorScheme.surface,
-                    label = stringResource(R.string.highlight_tag_pattern),
-                    minLines = 3
-                )
+                if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                    MochiTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(R.string.highlight_tag_title),
+                        singleLine = true,
+                        maxLength = null,
+                    )
+                    MochiTextField(
+                        value = pattern,
+                        onValueChange = { pattern = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(R.string.highlight_tag_pattern),
+                        singleLine = false,
+                        maxLines = Int.MAX_VALUE,
+                        maxLength = null,
+                    )
+                } else {
+                    AppTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        value = title,
+                        onValueChange = { title = it },
+                        backgroundColor = LegadoTheme.colorScheme.surface,
+                        label = stringResource(R.string.highlight_tag_title),
+                        singleLine = true
+                    )
+                    AppTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        value = pattern,
+                        onValueChange = { pattern = it },
+                        backgroundColor = LegadoTheme.colorScheme.surface,
+                        label = stringResource(R.string.highlight_tag_pattern),
+                        maxLines = Int.MAX_VALUE,
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(8.dp))
 

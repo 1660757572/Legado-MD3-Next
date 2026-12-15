@@ -213,6 +213,11 @@
         <item>不显示</item>
     </string-array>
 
+    <string-array name="mochi_selected_label_layout_entries">
+        <item>竖排（图标下方）</item>
+        <item>横排（图标右侧）</item>
+    </string-array>
+
     <string-array name="read_slider_mode">
         <item>常驻</item>
         <item>常驻（隐藏翻章按钮）</item>

@@ -202,7 +202,7 @@ fun BookInfoEditContent(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CoilBookCover(
@@ -215,47 +215,42 @@ fun BookInfoEditContent(
                 // 传 bookUrl 后，书架/详情页缓存过的封面（含别名命中）直接本地返回，不碰书源。
                 bookUrl = uiState.book?.bookUrl,
                 preferCache = true,
+                radius = 10.dp,
                 modifier = Modifier
-                    .width(110.dp)
+                    .width(118.dp)
             )
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.End
+                modifier = Modifier.height(154.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    modifier = Modifier.height(154.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    MediumOutlinedButton(
-                        onClick = { showChangeCoverSheet = true },
-                        modifier = Modifier
-                            .width(124.dp)
-                            .height(44.dp),
-                        icon = Icons.Default.ImageSearch,
-                        text = stringResource(R.string.book_cover_change),
-                        contentDescription = stringResource(R.string.book_cover_change)
-                    )
-                    MediumOutlinedButton(
-                        onClick = { selectCover.launch() },
-                        modifier = Modifier
-                            .width(124.dp)
-                            .height(44.dp),
-                        icon = Icons.Default.FolderOpen,
-                        text = stringResource(R.string.book_cover_pick_local),
-                        contentDescription = stringResource(R.string.book_cover_pick_local)
-                    )
-                    MediumOutlinedButton(
-                        onClick = { viewModel.resetCover() },
-                        modifier = Modifier
-                            .width(124.dp)
-                            .height(44.dp),
-                        icon = Icons.Default.Replay,
-                        text = stringResource(R.string.book_cover_restore_default),
-                        contentDescription = stringResource(R.string.book_cover_restore_default)
-                    )
-                }
+                MediumOutlinedButton(
+                    onClick = { showChangeCoverSheet = true },
+                    modifier = Modifier
+                        .width(130.dp)
+                        .height(44.dp),
+                    icon = Icons.Default.ImageSearch,
+                    text = stringResource(R.string.book_cover_change),
+                    contentDescription = stringResource(R.string.book_cover_change)
+                )
+                MediumOutlinedButton(
+                    onClick = { selectCover.launch() },
+                    modifier = Modifier
+                        .width(130.dp)
+                        .height(44.dp),
+                    icon = Icons.Default.FolderOpen,
+                    text = stringResource(R.string.book_cover_pick_local),
+                    contentDescription = stringResource(R.string.book_cover_pick_local)
+                )
+                MediumOutlinedButton(
+                    onClick = { viewModel.resetCover() },
+                    modifier = Modifier
+                        .width(130.dp)
+                        .height(44.dp),
+                    icon = Icons.Default.Replay,
+                    text = stringResource(R.string.book_cover_restore_default),
+                    contentDescription = stringResource(R.string.book_cover_restore_default)
+                )
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -265,26 +260,6 @@ fun BookInfoEditContent(
             onOpenCharacterNetwork = onOpenCharacterNetwork,
             onOpenKnowledgeList = onOpenKnowledgeList,
             onOpenEventList = onOpenEventList,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        BookTypeDropdown(
-            bookTypes = listOf(
-                BookInfoEditType.TEXT to stringResource(R.string.book_type_text),
-                BookInfoEditType.AUDIO to stringResource(R.string.book_type_audio),
-                BookInfoEditType.VIDEO to stringResource(R.string.video),
-                BookInfoEditType.IMAGE to stringResource(R.string.book_type_image)
-            ),
-            selectedType = uiState.selectedType,
-            onTypeSelected = { viewModel.onBookTypeChange(it) },
-            cornerRadius = infoCardCornerRadius,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        SwitchSettingItem(
-            title = stringResource(R.string.fixed_book_type),
-            description = stringResource(R.string.fixed_book_type_summary),
-            checked = uiState.fixedType,
-            onCheckedChange = { viewModel.onFixedTypeChange(it) },
-            cornerRadius = infoCardCornerRadius,
         )
         Spacer(modifier = Modifier.height(16.dp))
         BookInfoEditTextField(
@@ -309,6 +284,26 @@ fun BookInfoEditContent(
             label = stringResource(R.string.cover_url),
             backgroundColor = LegadoTheme.colorScheme.surfaceInput,
             modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        BookTypeDropdown(
+            bookTypes = listOf(
+                BookInfoEditType.TEXT to stringResource(R.string.book_type_text),
+                BookInfoEditType.AUDIO to stringResource(R.string.book_type_audio),
+                BookInfoEditType.VIDEO to stringResource(R.string.video),
+                BookInfoEditType.IMAGE to stringResource(R.string.book_type_image)
+            ),
+            selectedType = uiState.selectedType,
+            onTypeSelected = { viewModel.onBookTypeChange(it) },
+            cornerRadius = infoCardCornerRadius,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        SwitchSettingItem(
+            title = stringResource(R.string.fixed_book_type),
+            description = stringResource(R.string.fixed_book_type_summary),
+            checked = uiState.fixedType,
+            onCheckedChange = { viewModel.onFixedTypeChange(it) },
+            cornerRadius = infoCardCornerRadius,
         )
         Spacer(modifier = Modifier.height(8.dp))
         SwitchSettingItem(
@@ -342,13 +337,13 @@ fun BookInfoEditContent(
             backgroundColor = LegadoTheme.colorScheme.surfaceInput,
         )
         Spacer(modifier = Modifier.height(8.dp))
-        // Mochi 输入框有字数上限，内容简介动辄上千字，这里在大段文本上回退到通用输入框。
-        AppTextField(
+        BookInfoEditTextField(
             value = uiState.intro ?: "",
             onValueChange = { viewModel.onIntroChange(it) },
             label = stringResource(R.string.book_intro),
             backgroundColor = LegadoTheme.colorScheme.surfaceInput,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = Int.MAX_VALUE,
         )
         Spacer(modifier = Modifier.height(8.dp))
         BookInfoEditTextField(
@@ -372,7 +367,7 @@ private fun BookRatingEditor(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(cornerRadius))
-            .background(LegadoTheme.colorScheme.surfaceInput)
+            .background(LegadoTheme.colorScheme.surfaceContainerLow)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -420,7 +415,8 @@ private fun BookInfoEditTextField(
             placeholder = label,
             enabled = !readOnly,
             singleLine = singleLine,
-            maxLines = if (singleLine) 1 else maxLines.coerceAtMost(6),
+            maxLines = if (singleLine) 1 else maxLines,
+            maxLength = null,
             clearButton = !readOnly,
         )
     } else {

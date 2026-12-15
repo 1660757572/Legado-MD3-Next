@@ -28,8 +28,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.time.LocalTime
+import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 
@@ -53,6 +55,25 @@ object EyeProtection {
             .toInt()
     }
 
+    /**
+     * 0–5 档在中点附近本来就最难拨：把滑杆位置做成二次曲线，
+     * 中点附近每 1% 轨道只改不到 0.2 档，越靠近两端才逐渐加快。
+     */
+    fun colorTemperatureToSliderPosition(temperature: Int): Float {
+        val offset = (temperature.coerceIn(0, 100) - 50).toFloat()
+        val sign = if (offset < 0f) -1f else 1f
+        return 50f + sign * sqrt(abs(offset) / 50f) * 50f
+    }
+
+    fun sliderPositionToColorTemperature(position: Float): Int {
+        val offset = position.coerceIn(0f, 100f) - 50f
+        val sign = if (offset < 0f) -1f else 1f
+        val normalized = abs(offset) / 50f
+        return (50f + sign * normalized * normalized * 50f)
+            .roundToInt()
+            .coerceIn(0, 100)
+    }
+
     fun matrixValuesForIntensity(intensity: Int): FloatArray =
         matrixValuesForStyle(
             temperature = intensity,
@@ -70,9 +91,9 @@ object EyeProtection {
         softTint: Int,
     ): FloatArray {
         val t = temperature.coerceIn(0, 100)
-        val red: Float
-        val green: Float
-        val blue: Float
+        var red: Float
+        var green: Float
+        var blue: Float
         if (t == 50) {
             red = 1f
             green = 1f
@@ -92,6 +113,12 @@ object EyeProtection {
             green = 1f - 0.05f * f
             blue = 1f + 0.16f * f
         }
+        // 原矩阵在偏暖 5 档时就明显发黄；统一把偏离中性的幅度收 30%，
+        // 偏暖/偏冷都更克制，高挡位仍保留可感知的冷暖倾向。
+        val effectScale = 0.7f
+        red = 1f + (red - 1f) * effectScale
+        green = 1f + (green - 1f) * effectScale
+        blue = 1f + (blue - 1f) * effectScale
         if (!softTintEnabled || softTint <= 0) {
             return floatArrayOf(
                 red, 0f, 0f, 0f, 0f,

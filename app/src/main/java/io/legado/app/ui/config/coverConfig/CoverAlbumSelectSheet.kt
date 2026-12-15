@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -96,15 +98,20 @@ private fun CoverAlbumSelectionItem(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val containerColor = if (selected) {
+        LegadoTheme.colorScheme.secondaryContainer
+    } else {
+        LegadoTheme.colorScheme.surfaceContainerHigh
+    }
+    // 现代黑白浅色下选中容器是纯黑；文字必须按容器亮度反算成白色，
+    // 不能继续沿用 onSurface（黑），否则就是黑底黑字。
+    val contentColor = if (containerColor.luminance() > 0.5f) Color.Black else Color.White
     NormalCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 16.dp,
-        containerColor = if (selected) {
-            LegadoTheme.colorScheme.secondaryContainer
-        } else {
-            LegadoTheme.colorScheme.surfaceContainerHigh
-        },
+        containerColor = containerColor,
+        contentColor = if (selected) contentColor else LegadoTheme.colorScheme.onSurface,
     ) {
         Row(
             modifier = Modifier
@@ -130,7 +137,7 @@ private fun CoverAlbumSelectionItem(
                     AppIcon(
                         imageVector = Icons.Outlined.Collections,
                         contentDescription = null,
-                        tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                        tint = if (selected) contentColor else LegadoTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -138,6 +145,7 @@ private fun CoverAlbumSelectionItem(
                 AppText(
                     text = name,
                     style = LegadoTheme.typography.titleSmall,
+                    color = if (selected) contentColor else LegadoTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
                 if (lightImageCount != null && darkImageCount != null) {
@@ -148,7 +156,11 @@ private fun CoverAlbumSelectionItem(
                             darkImageCount,
                         ),
                         style = LegadoTheme.typography.bodySmall,
-                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                        color = if (selected) {
+                            contentColor.copy(alpha = 0.72f)
+                        } else {
+                            LegadoTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
             }
@@ -156,7 +168,7 @@ private fun CoverAlbumSelectionItem(
                 AppIcon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = LegadoTheme.colorScheme.primary,
+                    tint = contentColor,
                 )
             }
         }

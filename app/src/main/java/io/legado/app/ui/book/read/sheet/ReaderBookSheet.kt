@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,7 +70,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -95,9 +98,11 @@ import io.legado.app.ui.book.toc.TocItemUi
 import io.legado.app.ui.book.toc.TocMarkingItemUi
 import io.legado.app.ui.book.toc.TocUiState
 import io.legado.app.ui.book.toc.TocViewModel
+import io.legado.app.ui.theme.AppThemeMode
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.widget.components.AppFloatingActionButtonMenu
 import io.legado.app.ui.widget.components.ChapterStatusIcons
 import io.legado.app.ui.widget.components.EmptyMessage
@@ -134,8 +139,8 @@ import io.legado.app.utils.toastOnUi
 enum class ReaderBookSheetTab {
     Information,
     Toc,
-    Bookmarks,
-    Marks,
+    Notes,
+    Knowledge,
 }
 
 @Composable
@@ -169,6 +174,11 @@ fun ReaderBookSheetRoute(
     book: Book? = null,
     /** 目录页“全书搜索”：把当前关键词带到全文搜索 sheet。 */
     onSearchFullText: (String) -> Unit = {},
+    /** 知识页下钻：人物 / 关系网 / 知识条目 / 剧情事件的详情页；null 时退回书籍详情页。 */
+    onOpenBookCharacter: ((bookUrl: String, characterId: String) -> Unit)? = null,
+    onOpenBookCharacterNetwork: ((bookUrl: String) -> Unit)? = null,
+    onOpenBookKnowledge: ((bookUrl: String, entryId: String) -> Unit)? = null,
+    onOpenBookEvent: ((bookUrl: String, eventId: String) -> Unit)? = null,
     viewModel: TocViewModel = koinViewModel(key = "reader-book-sheet-$bookUrl"),
 ) {
     // 组合期同步绑定，早于订阅建立：首次打开不再赌 LaunchedEffect
@@ -222,12 +232,8 @@ fun ReaderBookSheetRoute(
                     onOpenFullToc(0)
                 }
 
-                ReaderBookSheetTab.Bookmarks -> {
-                    onOpenFullToc(1)
-                }
-
-                // 笔记页暂无对应的全屏页。
-                ReaderBookSheetTab.Marks -> Unit
+                // 笔记 / 知识两个分段在阅读抽屉内自成体系，没有对应的全屏页。
+                ReaderBookSheetTab.Notes, ReaderBookSheetTab.Knowledge -> Unit
             }
         },
         onEditLocalTocRule = onEditLocalTocRule,
@@ -236,6 +242,18 @@ fun ReaderBookSheetRoute(
             exportLauncher.launch(fileName)
         },
         onSearchFullText = onSearchFullText,
+        onOpenKnowledgeCharacter = onOpenBookCharacter?.let { callback ->
+            { characterId: String -> callback(bookUrl, characterId) }
+        },
+        onOpenKnowledgeNetwork = onOpenBookCharacterNetwork?.let { callback ->
+            { callback(bookUrl) }
+        },
+        onOpenKnowledgeEntry = onOpenBookKnowledge?.let { callback ->
+            { entryId: String -> callback(bookUrl, entryId) }
+        },
+        onOpenKnowledgeEvent = onOpenBookEvent?.let { callback ->
+            { eventId: String -> callback(bookUrl, eventId) }
+        },
         bookSource = bookSource,
         onOpenFullBookInfo = onOpenFullBookInfo,
         onOpenChapterUrl = onOpenChapterUrl,
@@ -262,6 +280,10 @@ private fun ReaderBookSheet(
     onEditLocalTocRule: (String?) -> Unit,
     onExportBookmarks: (isMarkdown: Boolean, fileName: String) -> Unit,
     onSearchFullText: (String) -> Unit,
+    onOpenKnowledgeCharacter: ((String) -> Unit)? = null,
+    onOpenKnowledgeNetwork: (() -> Unit)? = null,
+    onOpenKnowledgeEntry: ((String) -> Unit)? = null,
+    onOpenKnowledgeEvent: ((String) -> Unit)? = null,
     bookSource: BookSource? = null,
     onOpenFullBookInfo: () -> Unit = {},
     onOpenChapterUrl: () -> Unit = {},
@@ -311,12 +333,25 @@ private fun ReaderBookSheet(
             onIntent(TocIntent.ClearSelection)
         }
         Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+            // 分段选择器没有长按手势后，全屏入口改成长按封面：
+            // 信息 / 目录打开对应整页，笔记 / 知识没有整屏形态就落到信息页。
+            val fullScreenTab = ReaderBookSheetTab.entries[pagerState.currentPage].let { tab ->
+                if (tab == ReaderBookSheetTab.Information || tab == ReaderBookSheetTab.Toc) {
+                    tab
+                } else {
+                    ReaderBookSheetTab.Information
+                }
+            }
             ReaderBookHeader(
                 book = state.book,
                 bookSource = bookSource,
                 onOpenBookInfo = onOpenFullBookInfo,
                 onOpenChapterUrl = onOpenChapterUrl,
                 onToggleReadUrlInBrowser = onToggleReadUrlInBrowser,
+                onLongPressCover = {
+                    onDismissRequest()
+                    onOpenFullScreen(fullScreenTab)
+                },
                 sourceActions = sourceActions,
                 chapterPayable = chapterPayable,
             )
@@ -325,21 +360,14 @@ private fun ReaderBookSheet(
             tabTitles = listOf(
                 stringResource(R.string.information),
                 stringResource(R.string.chapter_list),
-                stringResource(R.string.bookmark),
                 stringResource(R.string.marks),
+                stringResource(R.string.knowledge),
             ),
             selectedTabIndex = pagerState.currentPage,
             onTabSelected = {
                 onIntent(TocIntent.SetSearchQuery(""))
                 onIntent(TocIntent.ClearSelection)
                 scope.launch { pagerState.animateScrollToPage(it) }
-            },
-            onTabLongClick = { index ->
-                val tab = ReaderBookSheetTab.entries[index]
-                if (tab != ReaderBookSheetTab.Marks) {
-                    onDismissRequest()
-                    onOpenFullScreen(tab)
-                }
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -373,20 +401,23 @@ private fun ReaderBookSheet(
                         onSearchFullText = onSearchFullText,
                     )
 
-                    ReaderBookSheetTab.Bookmarks -> ReaderBookBookmarksPage(
+                    ReaderBookSheetTab.Notes -> ReaderBookNotesPage(
                         state = state,
                         onIntent = onIntent,
                         onBookmarkNavigate = onBookmarkNavigate,
                         onEditBookmark = { editingBookmark = it },
                         onExportBookmarks = onExportBookmarks,
-                    )
-
-                    ReaderBookSheetTab.Marks -> ReaderBookMarkingsPage(
-                        markings = state.markings,
-                        currentChapterIndex = state.book?.durChapterIndex,
-                        currentBookUrl = state.book?.bookUrl,
                         onMarkingNavigate = onMarkingNavigate,
                         onMarkingEdit = onMarkingEdit,
+                    )
+
+                    ReaderBookSheetTab.Knowledge -> ReaderBookKnowledgePage(
+                        bookUrl = state.book?.bookUrl,
+                        onOpenBookInfo = onOpenFullBookInfo,
+                        onOpenCharacter = onOpenKnowledgeCharacter,
+                        onOpenRelationNetwork = onOpenKnowledgeNetwork,
+                        onOpenKnowledge = onOpenKnowledgeEntry,
+                        onOpenEvent = onOpenKnowledgeEvent,
                     )
                 }
             }
@@ -409,6 +440,55 @@ private fun ReaderBookSheet(
     )
 }
 
+/**
+ * 阅读菜单「笔记」分段：上面再分「笔记 / 书签」，与书籍详情页笔记页的分段结构一致。
+ * 两个子页都是原先独立的顶层分段内容，这里只换承载容器。
+ */
+@Composable
+private fun ReaderBookNotesPage(
+    state: TocUiState,
+    onIntent: (TocIntent) -> Unit,
+    onBookmarkNavigate: (Bookmark) -> Unit,
+    onEditBookmark: (Bookmark) -> Unit,
+    onExportBookmarks: (Boolean, String) -> Unit,
+    onMarkingNavigate: (TocMarkingItemUi) -> Unit,
+    onMarkingEdit: (String) -> Unit,
+) {
+    var page by rememberSaveable { mutableIntStateOf(NOTE_PAGE_MARKS) }
+    Column(modifier = Modifier.fillMaxSize()) {
+        CardTabRow(
+            tabTitles = listOf(
+                "${stringResource(R.string.marks)} ${state.markings.size}",
+                "${stringResource(R.string.bookmark)} ${state.bookmarks.size}",
+            ),
+            selectedTabIndex = page,
+            onTabSelected = { page = it },
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        Box(modifier = Modifier.weight(1f)) {
+            if (page == NOTE_PAGE_MARKS) {
+                ReaderBookMarkingsPage(
+                    markings = state.markings,
+                    currentChapterIndex = state.book?.durChapterIndex,
+                    currentBookUrl = state.book?.bookUrl,
+                    onMarkingNavigate = onMarkingNavigate,
+                    onMarkingEdit = onMarkingEdit,
+                )
+            } else {
+                ReaderBookBookmarksPage(
+                    state = state,
+                    onIntent = onIntent,
+                    onBookmarkNavigate = onBookmarkNavigate,
+                    onEditBookmark = onEditBookmark,
+                    onExportBookmarks = onExportBookmarks,
+                )
+            }
+        }
+    }
+}
+
+private const val NOTE_PAGE_MARKS = 0
+
 data class ReaderBookSourceActions(
     val onLogin: () -> Unit = {},
     val onPay: () -> Unit = {},
@@ -424,6 +504,7 @@ internal fun ReaderBookHeader(
     onOpenBookInfo: (() -> Unit)? = null,
     onOpenChapterUrl: (() -> Unit)? = null,
     onToggleReadUrlInBrowser: (() -> Unit)? = null,
+    onLongPressCover: (() -> Unit)? = null,
     sourceActions: ReaderBookSourceActions? = null,
     chapterPayable: Boolean = false,
 ) {
@@ -459,7 +540,19 @@ internal fun ReaderBookHeader(
             preferCache = true,
             customShape = coverShape,
             // 信息 / 更多菜单抽屉共用的书籍头部：封面按用户要求放大 25%（50 → 62.5）。
-            modifier = Modifier.width(62.5.dp),
+            modifier = Modifier
+                .width(62.5.dp)
+                .then(
+                    if (onLongPressCover != null) {
+                        Modifier.combinedClickable(
+                            onLongClickLabel = stringResource(R.string.full_screen),
+                            onLongClick = onLongPressCover,
+                            onClick = {},
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
         )
         Column(
             modifier = Modifier.weight(1f),
@@ -509,12 +602,40 @@ internal fun ReaderBookHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
                 TextCard(
-                    backgroundColor = LegadoTheme.colorScheme.onSheetContent,
+                    backgroundColor = progressBadgeBackground(),
+                    contentColor = progressBadgeContent(),
                     text = fullBookProgressLabel(book),
                 )
             }
         }
     }
+}
+
+/**
+ * 头部进度标签的底色。
+ *
+ * 现代黑白主题下强调容器与页面底色同为纯黑/纯白，原来的 onSheetContent 在浅色页面
+ * 会糊成一片；这里按「深底白字 / 白底深字」反色：浅色页面纯黑底、深色页面纯白底。
+ * 其他主题继续用弹层内容色，保持原有层次。
+ */
+@Composable
+private fun progressBadgeBackground(): Color {
+    val monochrome = ThemeResolver.resolveThemeMode(
+        LocalAppUiConfiguration.current.theme.appTheme
+    ) == AppThemeMode.Monochrome
+    if (!monochrome) return LegadoTheme.colorScheme.onSheetContent
+    val lightBackground = LegadoTheme.colorScheme.background.luminance() > 0.5f
+    return if (lightBackground) Color.Black else Color.White
+}
+
+@Composable
+private fun progressBadgeContent(): Color {
+    val monochrome = ThemeResolver.resolveThemeMode(
+        LocalAppUiConfiguration.current.theme.appTheme
+    ) == AppThemeMode.Monochrome
+    if (!monochrome) return LegadoTheme.colorScheme.onSurface
+    val lightBackground = LegadoTheme.colorScheme.background.luminance() > 0.5f
+    return if (lightBackground) Color.White else Color.Black
 }
 
 /**
@@ -1429,6 +1550,22 @@ private fun ReaderSheetBookmarkList(
     }
 }
 
+/**
+ * 笔记 / 书签卡片统一的中性容器色：浅色白底黑字，深色深灰白字。
+ *
+ * 阅读抽屉的 colorScheme 会被阅读菜单自定义底色覆盖（surfaceContainerLow = 菜单容器色），
+ * 用户把容器设成纯黑时整条笔记就变成黑底黑字。这里不跟随强调色 / 自定义表格色，
+ * 固定取 Mochi 的中性容器层次，保证任何配色下都读得清。
+ */
+@Composable
+private fun mochiNoteCardColors(): Pair<Color, Color> {
+    return if (LegadoTheme.isDark) {
+        Color(0xFF1A1A1A) to Color(0xFFF2F2F2)
+    } else {
+        Color.White to Color(0xFF111111)
+    }
+}
+
 @Composable
 private fun ReaderSheetBookmarkItem(
     item: TocBookmarkItemUi,
@@ -1436,16 +1573,7 @@ private fun ReaderSheetBookmarkItem(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val containerColor = if (item.isDur) {
-        LegadoTheme.colorScheme.secondaryContainer
-    } else {
-        LegadoTheme.colorScheme.surfaceContainerLow
-    }
-    val contentColor = if (item.isDur) {
-        LegadoTheme.colorScheme.onSecondaryContainer
-    } else {
-        LegadoTheme.colorScheme.onSurface
-    }
+    val (containerColor, contentColor) = mochiNoteCardColors()
 
     NormalCard(
         onClick = onClick,
@@ -1490,7 +1618,7 @@ private fun ReaderSheetBookmarkItem(
                 AppText(
                     text = item.content,
                     style = LegadoTheme.typography.labelMedium,
-                    color = LegadoTheme.colorScheme.primary,
+                    color = contentColor.copy(alpha = 0.72f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1551,16 +1679,8 @@ private fun ReaderSheetMarkingItem(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val containerColor = if (item.isDur) {
-        LegadoTheme.colorScheme.secondaryContainer
-    } else {
-        LegadoTheme.colorScheme.surfaceContainerLow
-    }
-    val contentColor = if (item.isDur) {
-        LegadoTheme.colorScheme.onSecondaryContainer
-    } else {
-        LegadoTheme.colorScheme.onSurface
-    }
+    // 和书签同一条中性容器规则：不跟随强调色，浅色白底黑字 / 深色深灰白字。
+    val (containerColor, contentColor) = mochiNoteCardColors()
     val createdTime = remember(item.raw.createdAt) {
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
             .format(Date(item.raw.createdAt))
@@ -1592,7 +1712,7 @@ private fun ReaderSheetMarkingItem(
                         stringResource(R.string.chapter_index_format, item.chapterIndex + 1)
                     },
                     style = LegadoTheme.typography.labelSmallEmphasized,
-                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    color = contentColor.copy(alpha = 0.6f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(end = 4.dp),
@@ -1626,7 +1746,7 @@ private fun ReaderSheetMarkingItem(
                 AppText(
                     text = item.note,
                     style = LegadoTheme.typography.labelMedium,
-                    color = LegadoTheme.colorScheme.primary,
+                    color = contentColor.copy(alpha = 0.72f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

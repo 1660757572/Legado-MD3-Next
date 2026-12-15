@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material3.SnackbarHost
+import io.legado.app.ui.widget.components.MochiSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -124,7 +124,7 @@ fun WebViewRouteScreen(
         // WebView 是 interop view：内容不能作为 haze / 液态玻璃的采样源，否则网页会被反复录进
         // 离屏 GraphicsLayer 而闪烁（与 RSS 阅读页一致）
         disableContentSampling = true,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { MochiSnackbarHost(snackbarHostState) },
         topBar = {
             // WebView 不能作为模糊采样源（见 disableContentSampling），顶栏用「页面底色渐隐」
             // 模拟 Mochi 的渐进模糊过渡：栏体保持液态玻璃底色，下方 22dp 内平滑融进网页。

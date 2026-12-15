@@ -97,6 +97,7 @@ import io.legado.app.ui.book.knowledge.deleteCharacterAvatar
 import io.legado.app.ui.book.knowledge.saveCharacterAvatar
 import io.legado.app.ui.book.manage.BookshelfManageRouteScreen
 import io.legado.app.ui.main.bookshelf.toLightBook
+import io.legado.app.ui.main.home.HomeBookListRouteScreen
 import io.legado.app.ui.book.manga.MangaReaderIntent
 import io.legado.app.ui.book.manga.MangaReaderRouteScreen
 import io.legado.app.ui.book.manga.MangaReaderViewModel
@@ -675,6 +676,17 @@ fun MainActivity.mainEntryProvider(
             onNavigateToReadRecordOverview = {
                 onNavigateToRoute(MainRouteReadRecordOverview)
             },
+            onNavigateToHomeBookList = { kind ->
+                onNavigateToRoute(
+                    MainRouteHomeBookList(
+                        if (kind == io.legado.app.ui.main.home.HomeBookListKind.InProgress) {
+                            "in_progress"
+                        } else {
+                            "to_read"
+                        }
+                    )
+                )
+            },
             onNavigateToHighlightTagRule = {
                 onNavigateToRoute(MainRouteHighlightTagRule)
             },
@@ -1070,6 +1082,18 @@ fun MainActivity.mainEntryProvider(
                             openRequestId = System.nanoTime(),
                         )
                     )
+                },
+                onOpenBookCharacter = { bookUrl, characterId ->
+                    onNavigateToRoute(MainRouteBookCharacterDetail(bookUrl, characterId))
+                },
+                onOpenBookCharacterNetwork = { bookUrl ->
+                    onNavigateToRoute(MainRouteBookCharacterNetwork(bookUrl))
+                },
+                onOpenBookKnowledge = { bookUrl, entryId ->
+                    onNavigateToRoute(MainRouteBookKnowledgeDetail(bookUrl, entryId))
+                },
+                onOpenBookEvent = { bookUrl, eventId ->
+                    onNavigateToRoute(MainRouteBookEventDetail(bookUrl, eventId))
                 },
                 onOpenSearch = { word, bookUrl, autoFocus ->
                     onNavigateToRoute(
@@ -1528,6 +1552,43 @@ fun MainActivity.mainEntryProvider(
             onSummaryClick = {
                 onNavigateToRoute(MainRouteReadRecordOverview)
             }
+        )
+    }
+
+    entry<MainRouteHomeBookList> { route ->
+        // 清单页封面 → 书籍详情封面的共享键：来源标记按清单分开，回退时还能找回同一块封面。
+        val listCoverSourceId = "home-list:${
+            if (route.kind == "in_progress") "InProgress" else "ToRead"
+        }"
+        HomeBookListRouteScreen(
+            kind = if (route.kind == "in_progress") {
+                io.legado.app.ui.main.home.HomeBookListKind.InProgress
+            } else {
+                io.legado.app.ui.main.home.HomeBookListKind.ToRead
+            },
+            onBackClick = { onNavigateBack() },
+            onOpenBook = { book ->
+                this@mainEntryProvider.startActivityForBook(book)
+            },
+            onOpenBookInfo = { book, sharedCoverKey ->
+                onNavigateToRoute(
+                    MainRouteBookInfo(
+                        name = book.name,
+                        author = book.author,
+                        bookUrl = book.bookUrl,
+                        origin = book.origin,
+                        coverPath = book.coverPath,
+                        openRequestId = System.nanoTime(),
+                        sharedCoverKey = sharedCoverKey
+                            ?: bookCoverSharedElementKey(
+                                book.bookUrl,
+                                listCoverSourceId,
+                            ),
+                    )
+                )
+            },
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = LocalNavAnimatedContentScope.current,
         )
     }
 

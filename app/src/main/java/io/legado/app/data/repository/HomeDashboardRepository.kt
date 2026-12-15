@@ -4,6 +4,7 @@ import io.legado.app.data.dao.ReadRecordDao
 import io.legado.app.data.local.preferences.LocalPreferencesKeys
 import io.legado.app.domain.gateway.HomeDashboardGateway
 import io.legado.app.domain.model.DEFAULT_HOME_DASHBOARD_SECTION_ORDER
+import io.legado.app.domain.model.HOME_SECTIONS_VERSION_TOKEN
 import io.legado.app.domain.model.HOMEPAGE_MODULES_DISABLED_TOKEN
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomeReadingBook
@@ -114,6 +115,13 @@ class HomeDashboardRepository(
         localPreferencesRepository.putInt(RECENT_PROGRESS_STYLE_KEY, style.coerceIn(0, 1))
     }
 
+    override fun observeRecentBooksLayout(): Flow<Int> =
+        localPreferencesRepository.getInt(RECENT_BOOKS_LAYOUT_KEY, 0)
+
+    override suspend fun updateRecentBooksLayout(layout: Int) {
+        localPreferencesRepository.putInt(RECENT_BOOKS_LAYOUT_KEY, layout.coerceIn(0, 1))
+    }
+
     override fun observeLongPressEditEnabled(): Flow<Boolean> =
         localPreferencesRepository.getBoolean(LONG_PRESS_EDIT_KEY, true)
 
@@ -164,13 +172,13 @@ class HomeDashboardRepository(
         sections: List<HomeDashboardSection>,
         modulesDisabled: Boolean,
     ): String {
-        val storage = HomeDashboardSection.toStorage(sections)
-        if (!modulesDisabled) return storage
-        return if (storage.isBlank()) {
-            HOMEPAGE_MODULES_DISABLED_TOKEN
-        } else {
-            "$storage,$HOMEPAGE_MODULES_DISABLED_TOKEN"
+        // 每次写都带上版本标记：之后读到的顺序就是用户真实选择，关掉的组件不会被补回来。
+        val parts = buildList {
+            if (sections.isNotEmpty()) add(HomeDashboardSection.toStorage(sections))
+            if (modulesDisabled) add(HOMEPAGE_MODULES_DISABLED_TOKEN)
+            add(HOME_SECTIONS_VERSION_TOKEN)
         }
+        return parts.joinToString(",")
     }
 
     private fun hasHomepageModulesDisabledToken(raw: String): Boolean =
@@ -185,6 +193,7 @@ class HomeDashboardRepository(
 
         /** 最近阅读进度样式；0 = 横向进度条，1 = 圆环。 */
         const val RECENT_PROGRESS_STYLE_KEY = "home_recent_progress_style"
+        const val RECENT_BOOKS_LAYOUT_KEY = "home_recent_books_layout"
 
         /** 横屏首页长按拖拽编辑开关，默认开启。 */
         const val LONG_PRESS_EDIT_KEY = "home_dashboard_long_press_edit"

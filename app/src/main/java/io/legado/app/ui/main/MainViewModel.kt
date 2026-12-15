@@ -121,6 +121,7 @@ private fun buildMainUiState(
             MainDestination.Home -> appShell.showHome
             MainDestination.Explore -> appShell.showDiscovery
             MainDestination.Rss -> appShell.showRss
+            MainDestination.Notes -> appShell.showNotes
             MainDestination.Statistics -> appShell.showStatistics
             MainDestination.Achievement -> appShell.showAchievement
             else -> true
@@ -132,7 +133,8 @@ private fun buildMainUiState(
         showBottomView = appShell.showBottomView,
         useFloatingBottomBar = appShell.useFloatingBottomBar,
         mochiNavAccessory = appShell.mochiNavAccessory,
-    mochiNavBarHeight = appShell.mochiNavBarHeight,
+        mochiNavBarHeight = appShell.mochiNavBarHeight,
+        mochiSelectedLabelLayout = appShell.mochiSelectedLabelLayout,
         recentBook = recentBooks?.firstOrNull()?.let { recent ->
             recent.bookUrl?.let { url ->
                 MainRecentBookUi(

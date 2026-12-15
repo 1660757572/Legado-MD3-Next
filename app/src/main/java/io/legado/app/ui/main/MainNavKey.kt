@@ -170,6 +170,10 @@ data object MainRouteReadRecord : MainRoute
 @Serializable
 data object MainRouteReadRecordOverview : MainRoute
 
+/** 首页「待读清单 / 在读清单」的「查看更多」：独立二级页，取代原先的全高 sheet。 */
+@Serializable
+data class MainRouteHomeBookList(val kind: String = "to_read") : MainRoute
+
 @Serializable
 data class MainRouteCache(val groupId: Long) : MainRoute
 
@@ -438,6 +442,7 @@ object MainRouteConst {
     const val ROUTE_RULE_SUB = "rss/rule_sub"
     const val ROUTE_READ_RECORD = "read_record"
     const val ROUTE_READ_RECORD_OVERVIEW = "read_record_overview"
+    const val ROUTE_HOME_BOOK_LIST = "home/book/list"
     const val ROUTE_ABOUT = "about"
     const val ROUTE_TTS_CACHE = "tts_cache"
 }

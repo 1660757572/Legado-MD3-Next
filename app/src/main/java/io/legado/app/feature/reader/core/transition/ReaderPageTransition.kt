@@ -2,6 +2,7 @@ package io.legado.app.feature.reader.core.transition
 
 import io.legado.app.feature.reader.core.model.ReaderPageId
 import kotlin.math.abs
+import kotlin.math.hypot
 
 enum class ReaderTransitionMode {
     COVER,
@@ -13,7 +14,9 @@ enum class ReaderTransitionMode {
     NONE,
     GOOGLE_CURL,
     PARALLAX,
-    /** 水波纹：以触点为中心做圆形揭示，圆心固定在手势起点。 */
+    /**
+     * 水波纹：以触点为中心扩散，一圈圈波前把目标页推出来。
+     */
     WATER_RIPPLE;
 
     companion object {
@@ -57,6 +60,50 @@ object ReaderParallaxPolicy {
         val movingFraction = if (direction == ReaderTurnDirection.NEXT) 1f - progress else progress
         return (pageWidthPx * movingFraction / shadowWidthPx).coerceIn(0f, 1f)
     }
+}
+
+/**
+ * 水波纹翻页的波前几何（纯函数，画布只负责按半径画圆和描边）。
+ *
+ * 主波前从触点扩到「刚好盖住整页」，用来揭示目标页；波前之后跟两圈半径更小的
+ * 同心波，像水面上一圈圈往外推的涟漪，让边界不只是一个大圆边。
+ */
+object ReaderWaterRipplePolicy {
+    /** 主波前之后跟的同心波圈数。 */
+    const val trailRings: Int = 2
+
+    /** 每往外一圈，半径相对主波前缩小多少。 */
+    const val trailStep: Float = 0.12f
+
+    /** 主波前（波峰）描边透明度。 */
+    const val crestAlpha: Float = 0.34f
+
+    /** 拖尾波圈的描边透明度。 */
+    const val trailAlpha: Float = 0.16f
+
+    /** 波峰描边宽度（dp）。 */
+    const val crestWidthDp: Float = 1.6f
+
+    /** 触点离四角最远的距离：主波前扩到这个半径时整页都被盖住。 */
+    fun farthestRadius(
+        centerX: Float,
+        centerY: Float,
+        pageWidthPx: Float,
+        pageHeightPx: Float,
+    ): Float = maxOf(
+        hypot(centerX, centerY),
+        hypot(pageWidthPx - centerX, centerY),
+        hypot(centerX, pageHeightPx - centerY),
+        hypot(pageWidthPx - centerX, pageHeightPx - centerY),
+    )
+
+    /** 第 [index] 圈拖尾波相对主波前的半径比例（index 从 1 开始）。 */
+    fun trailFraction(index: Int): Float =
+        (1f - trailStep * index).coerceAtLeast(0.1f)
+
+    /** 拖尾波圈随主波前一起变淡：快盖满整页时收掉，避免残圈。 */
+    fun trailFade(progress: Float): Float =
+        (1f - (progress * progress)).coerceIn(0f, 1f)
 }
 
 object ReaderProgrammaticTurnPolicy {
@@ -161,7 +208,11 @@ object ReaderPageTransitionPolicy {
         if (pageExtentPx <= 0f || baseDurationMillis <= 0 || currentOffsetPx == targetOffsetPx) return 0
         // FadePageDelegate animates its normalized alpha for the full configured duration.
         // Horizontal/curl delegates scale duration by their remaining scroll distance.
-        return if (mode == ReaderTransitionMode.FADE || mode == ReaderTransitionMode.WATER_RIPPLE) {
+        // 水波纹的揭示进度同样按整段时长走完，避免收尾只剩半圈时动画被压缩。
+        return if (
+            mode == ReaderTransitionMode.FADE ||
+            mode == ReaderTransitionMode.WATER_RIPPLE
+        ) {
             baseDurationMillis
         } else {
             settleDurationMillis(currentOffsetPx, targetOffsetPx, pageExtentPx, baseDurationMillis)
@@ -248,7 +299,7 @@ fun ReaderPageTransition.transforms(mode: ReaderTransitionMode): ReaderTransitio
             ReaderTransitionMode.FADE -> ReaderTransitionTransforms(
                 previous = ReaderPageTransform(alpha = progress),
             )
-            // 水波纹：目标页盖在当前页上，由外层按圆形裁剪揭示，这里只声明「谁参与绘制」。
+            // 水波纹：目标页盖在当前页上，由外层按扩散的波前裁剪揭示，这里只声明「谁参与绘制」。
             ReaderTransitionMode.WATER_RIPPLE -> ReaderTransitionTransforms(
                 previous = ReaderPageTransform(),
             )

@@ -35,6 +35,10 @@
     <string name="manual_contrast_invalid">请输入 -1 到 1 之间的有效数字</string>
     <string name="predictive_back">预见性返回手势</string>
     <string name="navigation_animation">导航动画</string>
+    <string name="navigation_animation_speed">动画速率</string>
+    <string name="navigation_animation_speed_elegant">优雅</string>
+    <string name="navigation_animation_speed_default">默认</string>
+    <string name="navigation_animation_speed_efficient">效率</string>
     <string name="navigation_animation_scale">缩放</string>
     <string name="text_animation_level">文字动画等级</string>
     <string name="text_animation_slide">滑动（默认）</string>
@@ -65,6 +69,7 @@
     <string name="dynamic_loading">正在加载</string>
     <string name="draw">提醒</string>
     <string name="edit">编辑</string>
+    <string name="reading_category_ranking_edit">编辑分类排行</string>
     <string name="delete">删除</string>
     <string name="delete_select_group">删除当前分组</string>
     <string name="delete_all">删除所有</string>
@@ -170,6 +175,7 @@
     <string name="restore_permission">恢复请给予存储权限</string>
     <string name="ok">确认</string>
     <string name="cancel">取消</string>
+    <string name="select_date">选择日期</string>
     <string name="backup_confirmation">确认备份吗？</string>
     <string name="backup_message">新备份会替换原有备份。\n备份文件夹 YueDu</string>
     <string name="restore_confirmation">确认恢复吗？</string>
@@ -233,6 +239,7 @@
     <string name="collapse">折叠</string>
     <string name="select_color">选择颜色</string>
     <string name="color_value">色值</string>
+    <string name="color_value_invalid">请输入 #RRGGBB 或 #AARRGGBB</string>
     <string name="start">开始</string>
     <string name="stop">停止</string>
     <string name="pause">暂停</string>
@@ -1130,7 +1137,7 @@
     <string name="book_info_tab_stats">统计</string>
     <string name="book_info_notes_empty">还没有书签或笔记</string>
     <string name="book_info_note_no_content">暂无摘录内容</string>
-    <string name="book_disable_read_record">独立关闭阅读记录</string>
+    <string name="book_disable_read_record">关闭阅读记录</string>
     <string name="del_read_record">删除阅读记录</string>
     <string name="read_record_summary">阅读时间记录</string>
     <string name="local_tts">本地 TTS</string>
@@ -1573,8 +1580,13 @@
     <!--私密内容-->
     <string name="private_content_summary">私密分组与私密书籍在验证前保持隐藏。</string>
     <string name="private_content_no_password">请先设置本地密码，才能使用私密分组与私密书籍。</string>
-    <string name="private_content_biometric">生物识别快捷解锁</string>
+    <string name="private_content_biometric">生物识别辅助验证</string>
     <string name="private_content_biometric_summary">用设备生物识别代替手输密码完成验证。</string>
+    <string name="private_verification_mode">验证方式</string>
+    <string name="private_verification_mode_summary">选择验证私密内容时使用的密码形式。</string>
+    <string name="private_verification_mixed">混合密码</string>
+    <string name="private_verification_numeric">数字密码</string>
+    <string name="private_verification_biometric">生物验证</string>
     <string name="private_credential_title">解锁凭据</string>
     <string name="private_permission_title">权限与数据</string>
     <string name="private_verify_timing_title">验证时机</string>
@@ -1604,7 +1616,7 @@
     <string name="private_unlock_title">私密内容</string>
     <string name="private_unlock_subtitle">验证后继续</string>
     <string name="private_unlock_use_password">使用密码</string>
-    <string name="private_change_password">修改本地密码</string>
+    <string name="private_change_password">更改密码</string>
     <string name="private_feature_enabled">启用私密功能</string>
     <string name="private_feature_enabled_summary">关闭后不再验证、不再脱敏；本地密码与书籍/分组标记都保留。</string>
     <string name="private_unlock_scope_until_background">离开应用前有效</string>
@@ -1623,7 +1635,7 @@
     <string name="text_underline">文字下划线</string>
     <string name="select_new_source">选中新增源</string>
     <string name="select_update_source">选中更新源</string>
-    <string name="set_local_password">设置本地密码</string>
+    <string name="set_local_password">更改密码</string>
     <string name="set_local_password_summary">本地密码用来对备份的敏感信息加密和解密，如需在不同设备之间同步，本地密码需一致。</string>
     <string name="only_latest_backup_t">仅保留最新备份</string>
     <string name="only_latest_backup_s">本地备份仅保留最新备份文件</string>
@@ -1869,6 +1881,7 @@
     <string name="pager_swipe_enabled">页面间滑动切换</string>
     <string name="pager_swipe_enabled_summary">开启后可在主页各页面之间左右滑动切换，关闭只能用底部导航或点按切换</string>
     <string name="home_dashboard_homepage_modules">首页模块</string>
+    <string name="home_dashboard_glow_effect">柔光效果</string>
     <string name="home_header_visible">显示首页标题</string>
     <string name="home_dashboard_long_press_edit">长按首页编辑</string>
     <string name="home_dashboard_edit_mode">正在编辑首页</string>
@@ -1965,6 +1978,7 @@
     <string name="onboarding_local_restore_error">本地恢复出错\n%1$s</string>
     <string name="config_btn">配置底部按钮</string>
     <string name="more_actions_config">配置更多菜单</string>
+    <string name="book_info_adjust_button_order">调整按钮排列</string>
     <string name="compact_grid">紧凑网格</string>
     <string name="cover_grid">封面网格</string>
     <string name="end_chapter">结束章</string>
@@ -2051,6 +2065,7 @@
     <string name="mochi_nav_collapse_on_scroll">滚动收起底栏</string>
     <string name="mochi_nav_collapse_on_scroll_summary">页面向下滚动时，Mochi 悬浮底栏收成只显示当前图标的小胶囊；向上滚动或点一下即展开</string>
     <string name="nav_label_mode">导航栏标签显示方式</string>
+    <string name="mochi_selected_label_layout">选中标签排版</string>
     <string name="mochi_nav_bar_height">Mochi 导航栏高度</string>
     <string name="mochi_nav_bar_height_summary">附件条内容会跟随导航栏等比缩放，附件条与导航栏的间距保持不变。</string>
     <string name="read">阅读</string>
@@ -2140,8 +2155,7 @@
     <string name="auto_check_new_backup_s">打开软件时检查是否有新备份，有新备份时提示是否更新</string>
     <string name="replace_purify_badge">计数替换净化</string>
     <string name="page_anim_fade">渐变</string>
-    <string name="page_anim_water_ripple">涟漪</string>
-    <string name="page_anim_sea_wave">海浪</string>
+    <string name="page_anim_water_ripple">水波纹</string>
     <string name="show_bookshelf_tab_menu">显示更多分组按钮</string>
     <string name="show_unread_new">显示新章节更新标志</string>
     <string name="accessory_reading_progress">阅读进度 %1$d%%</string>
@@ -2197,6 +2211,12 @@
     <string name="compose_engine">主题风格</string>
     <string name="coui_theme_requires_android_14">COUI（需要 Android 14 与系统模糊支持）</string>
     <string name="container_opacity">容器背景不透明度</string>
+    <string name="splash_mask_image">启动遮罩背景图</string>
+    <string name="splash_mask_image_summary">选择一张图片填充启动遮罩。中间图标与圆形揭开动画保持不变；留空则使用主题底色。</string>
+    <string name="splash_mask_image_selected">已选择（点按更换或清除）</string>
+    <string name="splash_mask_image_none">未选择，使用主题底色</string>
+    <string name="splash_mask_image_clear">清除启动遮罩背景图</string>
+    <string name="splash_mask_image_clear_summary">恢复为纯色遮罩</string>
     <string name="container_opacity_summary">%d</string>
     <string name="top_bar_opacity">顶栏不透明度</string>
     <string name="top_bar_opacity_summary">%d</string>
@@ -2272,6 +2292,12 @@
     <string name="content_quality_stage_excluding">排除</string>
     <string name="download_cache_config">下载与缓存</string>
     <string name="http_cache">HTTP缓存</string>
+    <string name="cache_usage">缓存占用</string>
+    <string name="book_cache_size">书籍缓存</string>
+    <string name="font_cache_size">字体缓存</string>
+    <string name="http_cache_current_usage">当前占用</string>
+    <string name="http_cache_clear">清理</string>
+    <string name="http_cache_local_only">仅本机</string>
     <string name="cover_cache">封面缓存</string>
     <string name="manga_cache">漫画缓存</string>
     <string name="cache_size_mb">%1$.1f MB</string>
@@ -3155,6 +3181,10 @@
     <string name="total_reading_time_format">共阅读 %1$s</string>
     <string name="read_duration_done">已读 %1$s</string>
     <string name="read_record_overview">总览</string>
+    <string name="return_to_reading_progress">回到阅读进度</string>
+    <string name="return_to_reading_progress_message">刚才是从书签或笔记跳读。要回到「%1$s」继续阅读吗？</string>
+    <string name="return_to_reading_progress_confirm">回到原进度</string>
+    <string name="exit_without_returning">直接退出</string>
     <string name="reading_time">阅读时间</string>
     <string name="reading_days">阅读天数</string>
     <string name="total_read_books">累计读过</string>
@@ -3247,6 +3277,7 @@
     <string name="relation_attitude">态度</string>
     <string name="relation_summary">关系摘要</string>
     <string name="book_knowledge">世界知识</string>
+    <string name="knowledge">知识</string>
     <string name="knowledge_list">知识列表</string>
     <string name="knowledge_detail">知识详情</string>
     <string name="add_knowledge_entry">新增知识</string>
@@ -4063,7 +4094,10 @@
     <string name="manga_reader_cache_enqueued">已加入离线缓存队列</string>
     <string name="feature_bookmarks_search_notes">搜索笔记内容</string>
     <string name="feature_bookmarks_search_current">搜索当前%1$s</string>
-    <string name="feature_bookmarks_counts">%1$d 个书签 · %2$d 个笔记</string>
+    <string name="feature_bookmarks_counts">%1$d 个笔记 · %2$d 个书签</string>
+    <string name="notes_sort_title">按书名</string>
+    <string name="notes_sort_author">按作者名</string>
+    <string name="notes_sort_recent">按最近阅读</string>
     <string name="feature_bookmarks_match_hint">包含匹配笔记，点击查看</string>
     <string name="feature_bookmarks_no_matching_notes">没有找到相关笔记</string>
     <string name="feature_bookmarks_no_notes">暂无笔记</string>
@@ -4341,6 +4375,12 @@
     <string name="ambience_add_scene">选择 %1$s</string>
     <string name="ambience_remove_scene">取消 %1$s</string>
     <string name="to_read_list">待读清单</string>
+    <string name="to_read_list_view_more">查看更多</string>
+    <string name="reading_list_in_progress">在读清单</string>
+    <string name="reading_list_in_progress_empty">还没有在读的书，开始读一本就会出现在这里</string>
+    <string name="home_recent_books_layout">最近阅读样式</string>
+    <string name="home_recent_books_layout_card">封面卡片</string>
+    <string name="home_recent_books_layout_list">列表</string>
     <string name="add_to_reading_list">加入待读清单</string>
     <string name="remove_from_reading_list">移出待读清单</string>
     <string name="reading_list_empty">还没有待读的书，把想读的下一本加进来吧</string>

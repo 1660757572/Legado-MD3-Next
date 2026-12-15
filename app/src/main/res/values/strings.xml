@@ -36,6 +36,10 @@
     <string name="manual_contrast_invalid">Enter a valid number between -1 and 1</string>
     <string name="predictive_back">Predictive Back Gestures</string>
     <string name="navigation_animation">Navigation Animation</string>
+    <string name="navigation_animation_speed">Animation Speed</string>
+    <string name="navigation_animation_speed_elegant">Elegant</string>
+    <string name="navigation_animation_speed_default">Default</string>
+    <string name="navigation_animation_speed_efficient">Efficient</string>
     <string name="navigation_animation_scale">Scale</string>
     <string name="text_animation_level">Text animation level</string>
     <string name="text_animation_slide">Slide (default)</string>
@@ -66,6 +70,7 @@
     <string name="dynamic_loading">Loading</string>
     <string name="draw">Warning</string>
     <string name="edit">Edit</string>
+    <string name="reading_category_ranking_edit">Edit category ranking</string>
     <string name="delete">Delete</string>
     <string name="delete_select_group">Delete Select Group</string>
     <string name="delete_all">Delete all</string>
@@ -199,6 +204,7 @@
     <string name="backup_permission">Backup needs storage permission</string>
     <string name="restore_permission">Restore needs storage permission</string>
     <string name="ok">OK</string>
+    <string name="select_date">Select date</string>
     <string name="cancel">Cancel</string>
     <string name="backup_confirmation">Backup confirmation</string>
     <string name="backup_message">The new backup files will replace the original.\n Backup folder: YueDu</string>
@@ -263,6 +269,7 @@
     <string name="collapse">Collapse</string>
     <string name="select_color">Select Color</string>
     <string name="color_value">Color Value</string>
+    <string name="color_value_invalid">Use #RRGGBB or #AARRGGBB</string>
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="pause">Pause</string>
@@ -1161,7 +1168,7 @@
     <string name="book_info_tab_stats">Stats</string>
     <string name="book_info_notes_empty">No bookmarks or notes yet</string>
     <string name="book_info_note_no_content">No excerpt</string>
-    <string name="book_disable_read_record">Disable record for this book</string>
+    <string name="book_disable_read_record">Disable read record</string>
     <string name="del_read_record">Delete Read record</string>
     <string name="read_record_summary">Read record summary</string>
     <string name="local_tts">Local TTS</string>
@@ -1638,8 +1645,13 @@
     <!--Private content-->
     <string name="private_content_summary">Private groups and books stay hidden until you verify with the local password.</string>
     <string name="private_content_no_password">Set the local password first to use private groups and books.</string>
-    <string name="private_content_biometric">Biometric shortcut</string>
+    <string name="private_content_biometric">Biometric assistance</string>
     <string name="private_content_biometric_summary">Verify with the device biometric instead of typing the password.</string>
+    <string name="private_verification_mode">Verification method</string>
+    <string name="private_verification_mode_summary">Choose how you prove the local password for private content.</string>
+    <string name="private_verification_mixed">Mixed password</string>
+    <string name="private_verification_numeric">Numeric password</string>
+    <string name="private_verification_biometric">Biometric only</string>
     <string name="private_credential_title">Unlock credential</string>
     <string name="private_permission_title">Permissions and data</string>
     <string name="private_verify_timing_title">When to verify</string>
@@ -1928,6 +1940,7 @@
     <string name="pager_swipe_enabled">Swipe between pages</string>
     <string name="pager_swipe_enabled_summary">Allow swiping left and right between main pages; when off, use the bottom navigation or taps only</string>
     <string name="home_dashboard_homepage_modules">Homepage modules</string>
+    <string name="home_dashboard_glow_effect">Glow effect</string>
     <string name="home_header_visible">Show page title</string>
     <string name="home_dashboard_long_press_edit">Long-press dashboard editing</string>
     <string name="home_dashboard_edit_mode">Editing dashboard</string>
@@ -2020,6 +2033,7 @@
     <string name="onboarding_local_restore_error">Local restore error\n%1$s</string>
     <string name="config_btn">Configure Bottom Buttons</string>
     <string name="more_actions_config">Configure More Menu</string>
+    <string name="book_info_adjust_button_order">Adjust button order</string>
     <string name="compact_grid">Compact Grid</string>
     <string name="cover_grid">Cover Grid</string>
     <string name="end_chapter">End Chapter</string>
@@ -2106,6 +2120,7 @@
     <string name="mochi_nav_collapse_on_scroll">Collapse Bottom Bar on Scroll</string>
     <string name="mochi_nav_collapse_on_scroll_summary">When content scrolls down, collapse the Mochi floating bar into a small capsule showing only the current icon; it expands when scrolling up or tapping</string>
     <string name="nav_label_mode">Navigation Bar Label Mode</string>
+    <string name="mochi_selected_label_layout">Selected Label Layout</string>
     <string name="mochi_nav_bar_height">Mochi navigation bar height</string>
     <string name="mochi_nav_bar_height_summary">The reading accessory strip scales with the bar; its gap to the bar stays unchanged.</string>
     <string name="read">Read</string>
@@ -2198,7 +2213,6 @@
     <string name="replace_purify_badge">Count Replacements and Purify Rules</string>
     <string name="page_anim_fade">Fade</string>
     <string name="page_anim_water_ripple">Water Ripple</string>
-    <string name="page_anim_sea_wave">Sea Wave</string>
     <string name="show_bookshelf_tab_menu">Show More Bookshelf Tab</string>
     <string name="show_unread_new">Show New Chapter Flag</string>
     <string name="accessory_reading_progress">Reading progress %1$d%%</string>
@@ -2254,6 +2268,12 @@
     <string name="compose_engine">Theme Style</string>
     <string name="coui_theme_requires_android_14">COUI (requires Android 14 and system blur)</string>
     <string name="container_opacity">Container Opacity</string>
+    <string name="splash_mask_image">Splash Mask Background</string>
+    <string name="splash_mask_image_summary">Pick an image to fill the launch mask. The center icon and the circular reveal stay unchanged; leave empty to use the theme background color.</string>
+    <string name="splash_mask_image_selected">Selected (tap to replace or clear)</string>
+    <string name="splash_mask_image_none">Not selected, using theme background color</string>
+    <string name="splash_mask_image_clear">Clear splash mask background</string>
+    <string name="splash_mask_image_clear_summary">Restore the plain color mask</string>
     <string name="container_opacity_summary">%d</string>
     <string name="top_bar_opacity">Top Bar Opacity</string>
     <string name="top_bar_opacity_summary">%d</string>
@@ -2330,6 +2350,12 @@
     <string name="content_quality_stage_excluding">Exclude</string>
     <string name="download_cache_config">Download &amp; Cache</string>
     <string name="http_cache">HTTP Cache</string>
+    <string name="cache_usage">Cache usage</string>
+    <string name="book_cache_size">Book cache</string>
+    <string name="font_cache_size">Font cache</string>
+    <string name="http_cache_current_usage">Current usage</string>
+    <string name="http_cache_clear">Clear</string>
+    <string name="http_cache_local_only">On this device</string>
     <string name="cover_cache">Cover Cache</string>
     <string name="manga_cache">Manga Cache</string>
     <string name="cache_size_mb">%1$.1f MB</string>
@@ -3160,6 +3186,10 @@
     <string name="total_reading_time_format">Total reading %1$s</string>
     <string name="read_duration_done">Read %1$s</string>
     <string name="read_record_overview">Overview</string>
+    <string name="return_to_reading_progress">Return to reading progress</string>
+    <string name="return_to_reading_progress_message">You jumped here from a bookmark or note. Return to “%1$s”?</string>
+    <string name="return_to_reading_progress_confirm">Return</string>
+    <string name="exit_without_returning">Exit</string>
     <string name="reading_time">Reading time</string>
     <string name="reading_days">Reading days</string>
     <string name="total_read_books">Books read</string>
@@ -3252,6 +3282,7 @@
     <string name="relation_attitude">Attitude</string>
     <string name="relation_summary">Relation summary</string>
     <string name="book_knowledge">World Knowledge</string>
+    <string name="knowledge">Knowledge</string>
     <string name="knowledge_list">Knowledge list</string>
     <string name="knowledge_detail">Knowledge detail</string>
     <string name="add_knowledge_entry">Add knowledge</string>
@@ -4068,7 +4099,10 @@
     <string name="manga_reader_cache_enqueued">Added to offline cache queue</string>
     <string name="feature_bookmarks_search_notes">Search note content</string>
     <string name="feature_bookmarks_search_current">Search current %1$s</string>
-    <string name="feature_bookmarks_counts">%1$d bookmarks · %2$d notes</string>
+    <string name="feature_bookmarks_counts">%1$d notes · %2$d bookmarks</string>
+    <string name="notes_sort_title">Title</string>
+    <string name="notes_sort_author">Author</string>
+    <string name="notes_sort_recent">Recently read</string>
     <string name="feature_bookmarks_match_hint">Matching note found — tap to view</string>
     <string name="feature_bookmarks_no_matching_notes">No matching notes</string>
     <string name="feature_bookmarks_no_notes">No notes</string>
@@ -4345,6 +4379,12 @@
     <string name="ambience_add_scene">Add %1$s</string>
     <string name="ambience_remove_scene">Remove %1$s</string>
     <string name="to_read_list">Reading list</string>
+    <string name="to_read_list_view_more">View more</string>
+    <string name="reading_list_in_progress">Currently reading</string>
+    <string name="reading_list_in_progress_empty">No books in progress yet. Start one and it shows up here.</string>
+    <string name="home_recent_books_layout">Recent reading layout</string>
+    <string name="home_recent_books_layout_card">Cover cards</string>
+    <string name="home_recent_books_layout_list">List</string>
     <string name="add_to_reading_list">Add to reading list</string>
     <string name="remove_from_reading_list">Remove from reading list</string>
     <string name="reading_list_empty">No books yet. Add the next book you want to read.</string>

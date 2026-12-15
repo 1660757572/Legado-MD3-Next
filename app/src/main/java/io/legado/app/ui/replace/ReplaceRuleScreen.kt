@@ -435,6 +435,7 @@ fun ReplaceRuleScreen(
                         reorderIndex = rules.indexOf(ui),
                         reorderItemCount = rules.size,
                         onMoveItem = { from, to -> onIntent(ReplaceRuleIntent.MoveItem(from, to)) },
+                        cornerRadius = 20.dp,
                         title = ui.name,
                         isEnabled = ui.isEnabled,
                         isSelected = selectedIds.contains(ui.id),

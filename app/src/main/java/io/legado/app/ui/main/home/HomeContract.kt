@@ -44,6 +44,15 @@ data class HomeUiState(
     val carouselBooks: ImmutableList<HomeCarouselBookUi> = persistentListOf(),
     /** 首页「待读清单」组件。 */
     val toReadBooks: ImmutableList<HomeToReadBookUi> = persistentListOf(),
+    /** 首页「在读清单」组件：书架「在读」分组，已剔除当前正在阅读的那本。 */
+    val inProgressBooks: ImmutableList<HomeToReadBookUi> = persistentListOf(),
+    /**
+     * 书架流是否已经发过第一帧数据。
+     *
+     * 冷启动时 [toReadBooks] / [inProgressBooks] 是空列表，和「确实没有书」不可区分；
+     * 二级页据此决定画骨架还是空态文案。
+     */
+    val listsReady: Boolean = false,
     /** 首页「立体书架」组件：书架里最近阅读过的书。 */
     val dimensionalShelfBooks: ImmutableList<HomeCarouselBookUi> = persistentListOf(),
     /** 「随机推荐」是否自动轮播；关闭后只保留手动横滑。 */
@@ -52,6 +61,8 @@ data class HomeUiState(
     val carouselStyle: Int = 0,
     /** 「最近阅读」进度样式：0 = 横向进度条，1 = 右侧圆环。 */
     val recentProgressStyle: Int = 0,
+    /** 「最近阅读」布局：0 = 横向封面卡片，1 = 竖向列表（类似待读清单）。 */
+    val recentBooksLayout: Int = 0,
     val selectedSourceSetUrl: String? = null,
     /**
      * 顺序即首页渲染顺序；不在列表里表示该组件已关闭。
@@ -60,6 +71,8 @@ data class HomeUiState(
      * 冷启动首帧会把「阅读时段」「热力图」等已关闭组件画出来，下一帧再消失。
      */
     val visibleSections: ImmutableList<HomeDashboardSection> = persistentListOf(),
+    /** 持久化的组件配置是否已经到达：区分「还没加载」和「用户真的把组件全关了」。 */
+    val dashboardSectionsReady: Boolean = false,
     /** 关闭后隐藏首页模块流与右上角「首页模块管理」入口。 */
     val homepageModulesEnabled: Boolean = true,
     /** 横屏首页是否允许长按组件进入拖拽编辑模式。 */
@@ -122,6 +135,10 @@ data class HomeToReadBookUi(
     val origin: String?,
     val coverPath: String?,
     val wordCount: String?,
+    /** 读到哪一章的章名；待读清单没有进度，为 null。 */
+    val chapterTitle: String? = null,
+    /** 当前章节下标（0 起）；用于章名缺失时回退成「第 N 章」。 */
+    val chapterIndex: Int = 0,
 ) {
     fun toCarouselUi(): HomeCarouselBookUi = HomeCarouselBookUi(
         bookUrl = bookUrl,
@@ -138,15 +155,28 @@ data class HomeBackupUi(
     val lastModify: Long,
 )
 
+/** 首页两类书列清单；「查看更多」进入的二级页按它决定标题、按钮文案与数据源。 */
+enum class HomeBookListKind {
+    ToRead,
+    InProgress,
+}
+
 sealed interface HomeIntent {
     data object RecentBookClick : HomeIntent
-    data class RecentHistoryBookClick(val bookUrl: String) : HomeIntent
+    data class RecentHistoryBookClick(
+        val bookUrl: String,
+        /** true = 点的是首页「待读清单」的开始按钮，阅读页从这颗按钮展开。 */
+        val fromStartButton: Boolean = false,
+    ) : HomeIntent
     data class SelectSourceSet(val sourceUrl: String) : HomeIntent
     data object DashboardSettingsClick : HomeIntent
     data class SetSectionVisible(
         val section: HomeDashboardSection,
         val visible: Boolean,
     ) : HomeIntent
+
+    /** 首页清单卡片「查看更多」：导航到独立二级页，不再用 sheet 展示。 */
+    data class OpenBookList(val kind: HomeBookListKind) : HomeIntent
 
     /** [offset] -1 上移、+1 下移；越界时不做任何事。 */
     data class MoveSection(
@@ -158,6 +188,7 @@ sealed interface HomeIntent {
     data class SetCarouselAutoPlay(val enabled: Boolean) : HomeIntent
     data class SetCarouselStyle(val style: Int) : HomeIntent
     data class SetRecentProgressStyle(val style: Int) : HomeIntent
+    data class SetRecentBooksLayout(val layout: Int) : HomeIntent
     data class SetDashboardLongPressEditEnabled(val enabled: Boolean) : HomeIntent
     data class SetHomeHeaderVisible(val visible: Boolean) : HomeIntent
     data object ReadingGoalClick : HomeIntent
@@ -188,8 +219,11 @@ sealed interface HomeEffect {
         val book: Book,
         /** true = 从「阅读目标」卡片里的继续阅读按钮展开，共享元素锚点是那颗按钮。 */
         val fromContinueButton: Boolean = false,
+        /** true = 从「待读清单」的开始按钮展开，使用独立 sourceId 的按钮锚点。 */
+        val fromToReadButton: Boolean = false,
     ) : HomeEffect
     data object OpenBackupSettings : HomeEffect
+    data class OpenBookList(val kind: HomeBookListKind) : HomeEffect
     data class SelectBackupDirectory(
         val destination: HomeBackupDestination,
     ) : HomeEffect

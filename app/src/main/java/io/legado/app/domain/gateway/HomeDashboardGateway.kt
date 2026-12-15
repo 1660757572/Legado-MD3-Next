@@ -31,6 +31,9 @@ interface HomeDashboardGateway {
     /** 首页「最近阅读」进度样式：0 = 横向进度条，1 = 圆环。 */
     fun observeRecentProgressStyle(): Flow<Int>
 
+    /** 首页「最近阅读」布局：0 = 横向封面卡片，1 = 待读清单那样的竖向列表。 */
+    fun observeRecentBooksLayout(): Flow<Int>
+
     /** 横屏首页是否允许长按组件进入拖拽编辑模式。 */
     fun observeLongPressEditEnabled(): Flow<Boolean>
 
@@ -50,6 +53,8 @@ interface HomeDashboardGateway {
     suspend fun updateCarouselStyle(style: Int)
 
     suspend fun updateRecentProgressStyle(style: Int)
+
+    suspend fun updateRecentBooksLayout(layout: Int)
 
     suspend fun updateLongPressEditEnabled(enabled: Boolean)
 

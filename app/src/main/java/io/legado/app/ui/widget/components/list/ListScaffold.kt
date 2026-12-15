@@ -16,7 +16,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
 import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.SnackbarHost
+import io.legado.app.ui.widget.components.MochiSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
@@ -95,7 +95,7 @@ fun <T> ListScaffold(
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = {
-            SnackbarHost(
+            MochiSnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .padding(bottom = 72.dp)

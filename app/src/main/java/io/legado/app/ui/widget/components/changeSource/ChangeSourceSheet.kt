@@ -51,6 +51,7 @@ import io.legado.app.ui.book.changesource.ChangeBookSourceEffect
 import io.legado.app.ui.book.changesource.ChangeSourceMigrationOptionsSheet
 import io.legado.app.ui.book.search.ScopeSelectSheet
 import io.legado.app.ui.main.MainActivity
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.EmptyMessage
@@ -63,6 +64,7 @@ import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.menu.AppAction
 import io.legado.app.ui.widget.components.menu.AppActionGroup
 import io.legado.app.ui.widget.components.menu.AppActionMenu
+import ui.feice.mochi.basic.MochiTextField
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.progressIndicator.AppCircularProgressIndicator
@@ -307,16 +309,29 @@ fun ChangeSourceSheet(
             }
         }
     ) {
-        AppTextField(
-            value = searchQuery,
-            backgroundColor = LegadoTheme.colorScheme.surface,
-            onValueChange = {
-                searchQuery = it
-                viewModel.screen(it)
-            },
-            label = stringResource(R.string.screen),
-            modifier = Modifier.fillMaxWidth()
-        )
+        if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+            MochiTextField(
+                value = searchQuery,
+                onValueChange = {
+                    searchQuery = it
+                    viewModel.screen(it)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = stringResource(R.string.screen),
+                singleLine = true,
+            )
+        } else {
+            AppTextField(
+                value = searchQuery,
+                backgroundColor = LegadoTheme.colorScheme.surface,
+                onValueChange = {
+                    searchQuery = it
+                    viewModel.screen(it)
+                },
+                label = stringResource(R.string.screen),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         Spacer(modifier = Modifier.height(12.dp))
         if (isSearching) {
             AppLinearProgressIndicator(modifier = Modifier.fillMaxWidth())

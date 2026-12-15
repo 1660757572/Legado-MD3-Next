@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import android.os.SystemClock
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -81,6 +82,7 @@ import io.legado.app.domain.gateway.MangaSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.PlaybackCapsuleGateway
 import io.legado.app.domain.model.PlaybackCapsuleSource
+import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.domain.model.PlaybackCapsuleState
 import io.legado.app.help.LocalNetworkAccess
 import io.legado.app.help.book.BookHelp
@@ -170,6 +172,18 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
 
         /** 播放页收起后等待的时长：期间若重新展开（听书 ⇄ 朗读切换）就不还原本地系统栏状态。 */
         private const val SYSTEM_BARS_RESTORE_DELAY_MILLIS = 200L
+
+        /**
+         * 更新检查弹窗在开屏揭开之后才出现。揭开动画本身约 1.1s，
+         * 提前弹出会让动画期间多一次全屏重绘 + 网络回包。
+         */
+        private const val STARTUP_DIALOG_DELAY_MS = 1_400L
+
+        /**
+         * 启动时的“自动更新书籍目录”延后到首屏稳定之后再跑。
+         * 每本书都要执行书源规则（Rhino）并抓网络，书多时会在冷启动里打满 CPU、引发连续 GC。
+         */
+        private const val STARTUP_TOC_REFRESH_DELAY_MS = 12_000L
 
         private val startupUpdateCheckGate = ProcessStartupUpdateCheckGate()
 
@@ -376,6 +390,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
 
     private val viewModel by viewModel<MainViewModel>()
     private val bookshelfCoverPreloader by inject<BookshelfCoverPreloader>()
+    private val homeCoverPreloader by inject<io.legado.app.ui.main.home.HomeCoverPreloader>()
     private val otherSettingsGateway by inject<OtherSettingsGateway>()
     private val mangaSettingsGateway by inject<MangaSettingsGateway>()
     private val backupSettingsGateway by inject<BackupSettingsGateway>()
@@ -467,18 +482,27 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
             }
         }
 
+        // 开屏遮罩揭开动画要跑满 60fps，启动后的头一两秒不能再往里塞网络和弹窗：
+        // 实测真实数据（50 本书 + 上千条书源）冷启动时，更新检查、备份同步和 50 本书的
+        // 目录刷新一起抢主线程/CPU，Choreographer 连续跳过 30~90 帧，揭开动画直接掉成 PPT。
         lifecycleScope.launch {
+            // 备份同步只读偏好 + 一次网络请求，先做，别被更新弹窗卡住
+            backupSync()
             // 有新版本先提示更新，用户关闭后再走版本更新日志，避免两个弹窗叠在一起
+            delay(STARTUP_DIALOG_DELAY_MS)
             if (shouldAutoCheckUpdate) {
                 checkUpdateOnStart()
             }
             //版本更新
             upVersion()
-            //备份同步
-            backupSync()
-            //自动更新书籍
-            val isAutoRefreshedBook = savedInstanceState?.getBoolean("isAutoRefreshedBook") ?: false
-            if (otherSettingsGateway.currentSettings.autoRefresh && !isAutoRefreshedBook) {
+        }
+        // 自动更新书籍目录：每本书都要跑书源规则（Rhino）+ 抓网络，50 本就是 50 个任务，
+        // 冷启动期间会把 CPU 打满并引发连续 GC（实测 JIT 里能看到 Rhino interpretLoop）。
+        // 挪到首屏稳定之后再做，用户此时才开始浏览书架，网络刷新对体验没有损失。
+        val isAutoRefreshedBook = savedInstanceState?.getBoolean("isAutoRefreshedBook") ?: false
+        if (otherSettingsGateway.currentSettings.autoRefresh && !isAutoRefreshedBook) {
+            lifecycleScope.launch {
+                delay(STARTUP_TOC_REFRESH_DELAY_MS)
                 viewModel.upAllBookToc()
             }
         }
@@ -489,6 +513,10 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         // 预热失败对 UI 无影响（卡片自己的请求会照常决定成功/错误态）。
         lifecycleScope.launch {
             runCatching { bookshelfCoverPreloader.preloadCurrentGroupFirstScreen() }
+        }
+        // 首页首屏封面预热：按上次会话落盘的清单提前解码，开屏揭开时首页第一帧就有封面。
+        lifecycleScope.launch {
+            runCatching { homeCoverPreloader.preloadFromManifest() }
         }
     }
 
@@ -514,7 +542,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                 if (isPlaybackOverlayVisible) toggleSystemBar(true)
             }
         }
-        BookWidgets.refreshAll(applicationContext)
+        BookWidgets.refreshAllOffMain(this, lifecycleScope)
     }
 
     /**
@@ -557,6 +585,10 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
     override fun Content() {
         val configuration = LocalAppUiConfiguration.current
         val navigationAnimationStyle = configuration.appShell.navigationAnimationStyle
+        // 转场速率档位只改时长；下方 transitionSpec / popTransitionSpec / 兜底 tween 共用这一个倍率。
+        val navigationDurationScale = configuration.appShell.navigationAnimationSpeed.durationScale
+        val navSlideMillis = (NAV_SLIDE_DURATION_MILLIS * navigationDurationScale).toInt()
+        val navFadeMillis = (NAV_FADE_DURATION_MILLIS * navigationDurationScale).toInt()
         val navigationLayoutDirection = LocalLayoutDirection.current
         val navigationDisplayLeft = remember { mutableFloatStateOf(0f) }
         val navigationSceneDecorators = remember { listOf(NavigationPageSceneDecorator(navigationDisplayLeft)) }
@@ -702,6 +734,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
             mutableStateOf(if (initialAudioRoute != null) PlaybackCapsuleSource.AudioBook else PlaybackCapsuleSource.ReadAloud)
         }
         val readAloudMorph = rememberReadAloudMorphState()
+        // 胶囊 ⇄ 播放页的形变弹簧跟「动画速率」同源，否则收起时封面早已落位、面板还在动。
+        readAloudMorph.durationScale = navigationDurationScale
         val playbackGateway: PlaybackCapsuleGateway = org.koin.compose.koinInject()
         val playbackCapsuleState by playbackGateway.state.collectAsStateWithLifecycle()
         val playerOpenMutex = remember { Mutex() }
@@ -855,6 +889,29 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                     MainNavigator.onBackStackChanged()
                 }
         }
+        // 打断判定：上一次转场还没跑完就反向时，AnimatedContent 的位移会从 0 重新起算，
+        // 页面先跳回起点再反向飞。窗口内再起一次转场就换成不依赖位移承接的短淡入。
+        val navInterruptGuard = remember { NavigationInterruptGuard() }
+                        // 转场结束时刻（uptimeMillis）。返回键在转场没跑完时按下去，会先等它落定再返回：
+                        // AnimatedContent 被打断时位移通道从 0 重新起算，页面会先跳回起点再反向飞，
+                        // 这是「快速打断错位」的根因；与其事后补偿位移，不如不让转场被中途重置。
+                        val transitionBusyUntil = remember { longArrayOf(0L) }
+                        val pendingBack = remember { mutableStateOf(false) }
+                        LaunchedEffect(pendingBack.value) {
+                            if (!pendingBack.value) return@LaunchedEffect
+                            val deadline = SystemClock.uptimeMillis() + 500L
+                            while (SystemClock.uptimeMillis() < transitionBusyUntil[0] &&
+                                SystemClock.uptimeMillis() < deadline
+                            ) {
+                                delay(16L)
+                            }
+                            pendingBack.value = false
+                            MainNavigator.navigateBack(
+                                this@MainActivity,
+                                backStack,
+                                navRouteTracker,
+                            )
+                        }
         SharedTransitionLayout {
             // 启动验证做成单独的 screen：门槛未过时完全不组合应用界面，
             // 因此验证页背后看不到书架/阅读界面，也没有可交互的入口
@@ -953,9 +1010,33 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                 initialDepth == 0 && targetDepth > 0 -> false
                                 else -> targetDepth >= initialDepth
                             }
-                            navigationPreset(
-                                navigationAnimationStyle, forward, navigationLayoutDirection
-                            ) ?: if (targetState is ListDetailScene) {
+                            // 打断（进入没跑完就返回）：位移通道会从 0 重新起算，页面先跳回起点再反向飞。
+                            // 位移不给当前值，事后补偿只会引入新的错位，所以这里改成不依赖位移承接的
+                            // 短交叉淡入；真正的防线在 onBack：转场没跑完时先等它落定再返回。
+                            transitionBusyUntil[0] = SystemClock.uptimeMillis() + navSlideMillis + 60
+                            val interrupted = navInterruptGuard.begin(
+                                interruptWindowMillis(navigationDurationScale),
+                                forward,
+                                targetState.landingKey(),
+                            )
+                            val preset = navigationPreset(
+                                navigationAnimationStyle, forward, navigationLayoutDirection,
+                                durationScale = navigationDurationScale,
+                            )
+                            if (interrupted) {
+                                navigationInterruptTransform(
+                                    direction = if (forward) 1 else -1,
+                                    durationScale = navigationDurationScale,
+                                )
+                            } else if (navigationAnimationStyle == NavigationAnimationStyle.System) {
+                                systemStyleTransform(
+                                    forward = forward,
+                                    swipeEdge = null,
+                                    durationScale = navigationDurationScale,
+                                )
+                            } else if (preset != null) {
+                                preset
+                            } else if (targetState is ListDetailScene) {
                                 // 双栏自己演形变：左栏从占满窗口收到窗格宽度、右栏从右侧滑进来。
                                 // 场景级再滑一次会让左栏里的首页跟着从头滑入，看起来像换了页面。
                                 EnterTransition.None togetherWith ExitTransition.None
@@ -963,40 +1044,72 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                 (slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(
-                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                        durationMillis = navSlideMillis,
                                         easing = FastOutSlowInEasing
                                     ),
                                     initialOffset = { fullWidth -> fullWidth }
                                 ) + fadeIn(
                                     animationSpec = tween(
-                                        durationMillis = NAV_FADE_DURATION_MILLIS,
+                                        durationMillis = navFadeMillis,
                                         easing = LinearOutSlowInEasing
                                     )
                                 )) togetherWith (slideOutOfContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(
-                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                        durationMillis = navSlideMillis,
                                         easing = FastOutSlowInEasing
                                     ),
                                     targetOffset = { fullWidth -> fullWidth / 4 }
                                 ) + fadeOut(
                                     animationSpec = tween(
-                                        durationMillis = NAV_FADE_DURATION_MILLIS,
+                                        durationMillis = navFadeMillis,
                                         easing = LinearOutSlowInEasing
                                     )
                                 ))
                             }
                         },
                         popTransitionSpec = {
-                            navigationPreset(
-                                navigationAnimationStyle, false, navigationLayoutDirection
-                            ) ?: if (initialState is ListDetailScene) {
+                            // 打断时 nav3 交给哪个 spec 并不总是可靠：进入动画没跑完就返回，
+                            // 或返回动画没跑完又前进，都可能让「前进」落到 pop spec 上。
+                            // 原来这里硬编码 false，于是页面朝反方向飞——这就是「方向错位」。
+                            // 现在和 transitionSpec 用同一套返回栈深度判定，谁更深谁就是前进。
+                            val keys = backStack.toList()
+                            val initialDepth = sceneDepth(initialState, keys)
+                            val targetDepth = sceneDepth(targetState, keys)
+                            val forward = when {
+                                initialDepth == 0 && targetDepth > 0 -> false
+                                else -> targetDepth >= initialDepth
+                            }
+                            transitionBusyUntil[0] = SystemClock.uptimeMillis() + navSlideMillis + 60
+                            val interrupted = navInterruptGuard.begin(
+                                interruptWindowMillis(navigationDurationScale),
+                                forward,
+                                targetState.landingKey(),
+                            )
+                            val preset = navigationPreset(
+                                navigationAnimationStyle, forward, navigationLayoutDirection,
+                                durationScale = navigationDurationScale,
+                            )
+                            if (interrupted) {
+                                navigationInterruptTransform(
+                                    direction = if (forward) 1 else -1,
+                                    durationScale = navigationDurationScale,
+                                )
+                            } else if (navigationAnimationStyle == NavigationAnimationStyle.System) {
+                                systemStyleTransform(
+                                    forward = forward,
+                                    swipeEdge = null,
+                                    durationScale = navigationDurationScale,
+                                )
+                            } else if (preset != null) {
+                                preset
+                            } else if (initialState is ListDetailScene) {
                                 // 返回时双栏要做「右栏滑出、左栏回满」的收拢动画，所以离场场景
                                 // 必须活到动画结束；淡出叠加在收拢之上，下方已经恢复成单栏的同一页面。
                                 EnterTransition.None togetherWith
                                         fadeOut(
                                             animationSpec = tween(
-                                                durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                                durationMillis = navSlideMillis,
                                                 easing = LinearOutSlowInEasing
                                             )
                                         )
@@ -1004,37 +1117,77 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                 (slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(
-                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                        durationMillis = navSlideMillis,
                                         easing = FastOutSlowInEasing
                                     ),
                                     initialOffset = { fullWidth -> -fullWidth / 4 }
                                 ) + fadeIn(
                                     animationSpec = tween(
-                                        durationMillis = NAV_FADE_DURATION_MILLIS,
+                                        durationMillis = navFadeMillis,
                                         easing = LinearOutSlowInEasing
                                     )
                                 )) togetherWith (scaleOut(
                                     targetScale = 0.8f,
                                     animationSpec = tween(
-                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                        durationMillis = navSlideMillis,
                                         easing = FastOutSlowInEasing
                                     )
-                                ) + fadeOut(animationSpec = tween(durationMillis = NAV_FADE_DURATION_MILLIS)))
+                                ) + fadeOut(animationSpec = tween(durationMillis = navFadeMillis)))
                             }
                         },
                         predictivePopTransitionSpec = { swipeEdge ->
-                            navigationPreset(
-                                navigationAnimationStyle, false, navigationLayoutDirection, swipeEdge
-                            ) ?: ((slideIntoContainer(
-                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                animationSpec = tween(easing = FastOutSlowInEasing),
-                                initialOffset = { fullWidth -> -fullWidth / 4 }
-                            ) + fadeIn(animationSpec = tween(easing = LinearOutSlowInEasing))) togetherWith (scaleOut(
-                                targetScale = 0.8f,
-                                animationSpec = tween(easing = FastOutSlowInEasing)
-                            ) + fadeOut(animationSpec = tween())))
+                            // 跟手阶段必须保留位移（否则手指拖动时页面不跟手）；只有真的被打断
+                            // （上一次转场没跑完又反向）才换成不依赖位移承接的淡入。
+                            val interrupted = navInterruptGuard.begin(
+                                interruptWindowMillis(navigationDurationScale),
+                                false,
+                                targetState.landingKey(),
+                            )
+                            if (swipeEdge != null) {
+                                // 跟手阶段统一走原生式的纯位移（线性、不缩放、不淡出）：
+                                // 页面严格跟着手指进度走，方向由进度决定，不会被样式里的缩放/淡出带偏。
+                                systemStyleTransform(
+                                    forward = false,
+                                    swipeEdge = swipeEdge,
+                                    durationScale = navigationDurationScale,
+                                )
+                            } else if (interrupted) {
+                                navigationInterruptTransform(
+                                    direction = -1,
+                                    durationScale = navigationDurationScale,
+                                )
+                            } else if (navigationAnimationStyle == NavigationAnimationStyle.System) {
+                                systemStyleTransform(
+                                    forward = false,
+                                    swipeEdge = null,
+                                    durationScale = navigationDurationScale,
+                                )
+                            } else {
+                                navigationPreset(
+                                    navigationAnimationStyle, false, navigationLayoutDirection, swipeEdge,
+                                    durationScale = navigationDurationScale,
+                                ) ?: ((slideIntoContainer(
+                                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                    animationSpec = tween(easing = FastOutSlowInEasing),
+                                    initialOffset = { fullWidth -> -fullWidth / 4 }
+                                ) + fadeIn(animationSpec = tween(easing = LinearOutSlowInEasing))) togetherWith (scaleOut(
+                                    targetScale = 0.8f,
+                                    animationSpec = tween(easing = FastOutSlowInEasing)
+                                ) + fadeOut(animationSpec = tween())))
+                            }
                         },
-                        onBack = { MainNavigator.navigateBack(this@MainActivity, backStack) },
+                        onBack = {
+                            // 转场还没跑完就返回：先等它落定（最多 500ms）再真正 pop。
+                            // 中途打断会让 AnimatedContent 把位移从 0 重新起算，页面跳回起点后
+                            // 反向飞——这就是「快速打断错位」，而且事后补偿只会引入新的错位。
+                            val remaining =
+                                transitionBusyUntil[0] - SystemClock.uptimeMillis()
+                            if (remaining > 0L && !pendingBack.value) {
+                                pendingBack.value = true
+                            } else {
+                                MainNavigator.navigateBack(this@MainActivity, backStack)
+                            }
+                        },
                         entryProvider = mainProvider,
                     )
                     }
@@ -1156,6 +1309,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
             )
         }
         TextSheetHost()
+        // 与系统 splash 交接：停一小会儿让首页首帧站稳，再用圆形展开把界面揭开。
+        SplashRevealOverlay(background = LegadoTheme.colorScheme.surface)
     }
 
     @Composable

@@ -19,6 +19,7 @@ import io.legado.app.domain.model.BookMatchKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -87,6 +88,28 @@ class ReadRecordRepository(
 
     suspend fun setSkipDeleteConfirm(enabled: Boolean) {
         localPreferencesRepository.putBoolean(LocalPreferencesKeys.READ_RECORD_SKIP_DELETE_CONFIRM.name, enabled)
+    }
+
+    /**
+     * 「阅读分类排行」里被用户排除（不想看）的分类名。
+     *
+     * 排序聚合本身不感知这件事：排除只影响展示，所以放在偏好里持久化，
+     * 下次打开总览页仍然生效。
+     */
+    val excludedCategoryTags: Flow<Set<String>> =
+        localPreferencesRepository
+            .getStringSet(LocalPreferencesKeys.READ_RECORD_EXCLUDED_CATEGORIES.name)
+            .distinctUntilChanged()
+
+    suspend fun setCategoryExcluded(tag: String, excluded: Boolean) {
+        if (tag.isBlank()) return
+        val current = excludedCategoryTags.first()
+        val next = if (excluded) current + tag else current - tag
+        if (next == current) return
+        localPreferencesRepository.putStringSet(
+            LocalPreferencesKeys.READ_RECORD_EXCLUDED_CATEGORIES.name,
+            next,
+        )
     }
 
     /**
@@ -357,10 +380,61 @@ class ReadRecordRepository(
      * 保存一个完整的阅读时段记录.
      */
     suspend fun saveReadSession(newSession: ReadRecordSession) {
-        if (!readRecordEnabled.first()) return
+        writeReadSession(newSession, ignoreRecordSwitch = false)
+    }
+
+    /**
+     * 详情页「补录阅读记录」：按天生成阅读时段。
+     *
+     * 补录是用户主动声明的历史阅读，不应被全局开关或单本书的「停用阅读记录」静默丢弃；
+     * [startMinuteOfDay] 为空时从当天 00:00 起算，避免凭空编造具体阅读时刻。
+     */
+    suspend fun addManualReadRecords(
+        bookUrl: String,
+        bookName: String,
+        bookAuthor: String,
+        dates: List<String>,
+        minutesPerDay: Int,
+        startMinuteOfDay: Int?,
+    ): Int {
+        if (minutesPerDay <= 0) return 0
+        val durationMillis = minutesPerDay.coerceAtMost(24 * 60).toLong() * 60_000L
+        val zoneId = ZoneId.systemDefault()
+        var inserted = 0
+        dates.distinct().sorted().forEach { dateString ->
+            val date = runCatching { LocalDate.parse(dateString) }.getOrNull() ?: return@forEach
+            val dayStart = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+            // 时长必须落在当天内，否则跨午夜的补录会额外生成第二天的记录。
+            val maxStartMinute = ((24 * 60 * 60_000L - durationMillis) / 60_000L).toInt()
+            val startMinute = (startMinuteOfDay ?: 0).coerceIn(0, maxStartMinute)
+            val startTime = dayStart + startMinute * 60_000L
+            val endTime = startTime + durationMillis
+            writeReadSession(
+                ReadRecordSession(
+                    deviceId = getCurrentDeviceId(),
+                    bookUrl = bookUrl,
+                    bookName = bookName,
+                    bookAuthor = bookAuthor,
+                    startTime = startTime,
+                    endTime = endTime,
+                    words = 0,
+                ),
+                ignoreRecordSwitch = true,
+            )
+            inserted++
+        }
+        return inserted
+    }
+
+    private suspend fun writeReadSession(
+        newSession: ReadRecordSession,
+        ignoreRecordSwitch: Boolean,
+    ) {
+        if (!ignoreRecordSwitch && !readRecordEnabled.first()) return
         if (newSession.endTime <= newSession.startTime) return
         // 单独为某本书关掉记录时，只跳过这本书的写入，其他书照常。
-        if (newSession.bookUrl.isNotBlank() &&
+        if (!ignoreRecordSwitch &&
+            newSession.bookUrl.isNotBlank() &&
             withContext(Dispatchers.IO) {
                 database.bookDao.getBook(newSession.bookUrl)?.disableReadRecord == true
             }

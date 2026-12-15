@@ -30,11 +30,13 @@ import io.legado.app.R
 import io.legado.app.domain.gateway.PrivateAccessGateway
 import io.legado.app.domain.model.PrivateAccessState
 import io.legado.app.domain.model.settings.PrivateAccessSettings
+import io.legado.app.domain.model.settings.PrivateVerificationMode
 import io.legado.app.help.security.BiometricUnlockLauncher
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.system.exitProcess
@@ -131,6 +133,9 @@ private fun PrivateAppStartVerifyScreen(gateway: PrivateAccessGateway) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val access by gateway.state.collectAsStateWithLifecycle(PrivateAccessState())
+    val settings by gateway.settings.collectAsStateWithLifecycle(PrivateAccessSettings())
+    val numericMode = settings.verificationMode == PrivateVerificationMode.Numeric
+    val biometricOnly = settings.verificationMode == PrivateVerificationMode.Biometric
 
     // 每次进程启动只主动打扰一次；旋转屏幕后不再重新弹系统验证框
     var autoLaunched by rememberSaveable { mutableStateOf(false) }
@@ -146,7 +151,11 @@ private fun PrivateAppStartVerifyScreen(gateway: PrivateAccessGateway) {
 
     fun launchUnlock() {
         val activity = context.findFragmentActivity()
-        if (activity != null && access.canUseBiometricShortcut) {
+        if (numericMode) {
+            showPasswordDialog = true
+            return
+        }
+        if (activity != null && (biometricOnly || access.canUseBiometricShortcut)) {
             BiometricUnlockLauncher.launch(
                 activity = activity,
                 title = title,
@@ -162,6 +171,28 @@ private fun PrivateAppStartVerifyScreen(gateway: PrivateAccessGateway) {
             )
         } else {
             showPasswordDialog = true
+        }
+    }
+
+    fun submit(input: String) {
+        scope.launch {
+            if (gateway.verifyPassword(input)) {
+                password = ""
+                showPasswordDialog = false
+            } else if (numericMode) {
+                // 数字密码满 6 位即校验；错误后清空，允许直接重输。
+                password = ""
+                context.toastOnUi(passwordErrorText)
+            } else {
+                // 输错属于"还没通过"，不是"放弃"：留在对话框里让用户重试
+                passwordError = true
+            }
+        }
+    }
+
+    LaunchedEffect(password, numericMode) {
+        if (numericMode && password.length == 6) {
+            submit(password)
         }
     }
 
@@ -189,7 +220,7 @@ private fun PrivateAppStartVerifyScreen(gateway: PrivateAccessGateway) {
             title = passwordTitle,
             content = {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    AppTextField(
+                    PrivatePasswordField(
                         value = password,
                         onValueChange = {
                             password = it
@@ -197,8 +228,10 @@ private fun PrivateAppStartVerifyScreen(gateway: PrivateAccessGateway) {
                         },
                         label = passwordTitle,
                         modifier = Modifier.fillMaxWidth(),
+                        numeric = numericMode,
+                        showNumericKeypad = numericMode,
                     )
-                    if (passwordError) {
+                    if (passwordError && !numericMode) {
                         AppText(
                             text = passwordErrorText,
                             color = LegadoTheme.colorScheme.error,
@@ -208,20 +241,15 @@ private fun PrivateAppStartVerifyScreen(gateway: PrivateAccessGateway) {
                 }
             },
             confirmText = stringResource(R.string.ok),
-            onConfirm = {
-                val input = password
-                scope.launch {
-                    if (gateway.verifyPassword(input)) {
-                        password = ""
-                        showPasswordDialog = false
-                    } else {
-                        // 输错属于"还没通过"，不是"放弃"：留在对话框里让用户重试
-                        passwordError = true
-                    }
+            onConfirm = if (numericMode) null else {
+                {
+                    submit(password)
                 }
             },
             dismissText = stringResource(R.string.cancel),
-            onDismiss = { exitApp(context) },
+            onDismiss = if (numericMode) null else {
+                { exitApp(context) }
+            },
         )
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.domain.model.PrivateBiometricStatus
 import io.legado.app.domain.model.PrivateUnlockScope
+import io.legado.app.domain.model.settings.PrivateVerificationMode
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
@@ -31,6 +32,7 @@ import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.DropdownListSettingItem
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
+import io.legado.app.ui.widget.components.privacy.PrivatePasswordField
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
@@ -87,6 +89,28 @@ fun PrivateConfigScreen(
                                 }
                             ),
                             onClick = { onIntent(PrivateConfigIntent.ShowPasswordDialog) }
+                        )
+                    }
+
+                    SearchableSetting("private.private_verification_mode") {
+                        DropdownListSettingItem(
+                            title = stringResource(R.string.private_verification_mode),
+                            description = stringResource(R.string.private_verification_mode_summary),
+                            selectedValue = state.settings.verificationMode.name,
+                            displayEntries = arrayOf(
+                                stringResource(R.string.private_verification_mixed),
+                                stringResource(R.string.private_verification_numeric),
+                                stringResource(R.string.private_verification_biometric),
+                            ),
+                            entryValues = arrayOf(
+                                PrivateVerificationMode.Mixed.name,
+                                PrivateVerificationMode.Numeric.name,
+                                PrivateVerificationMode.Biometric.name,
+                            ),
+                            onValueChange = { value ->
+                                PrivateVerificationMode.entries.firstOrNull { it.name == value }
+                                    ?.let { onIntent(PrivateConfigIntent.SetVerificationMode(it)) }
+                            }
                         )
                     }
 
@@ -248,24 +272,20 @@ fun PrivateConfigScreen(
                     // 已有密码时先要旧密码：本地密码是私密内容的唯一凭据，
                     // 不验旧密码就等于"谁拿到这台手机，谁就能把锁换成自己的"
                     if (state.hasLocalPassword) {
-                        AppTextField(
+                        PrivatePasswordField(
                             value = currentPassword,
                             onValueChange = { currentPassword = it },
                             label = stringResource(R.string.private_current_password_title),
-                            backgroundColor = LegadoTheme.colorScheme.surface,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = passwordKeyboard,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    AppTextField(
+                    PrivatePasswordField(
                         value = password,
                         onValueChange = { password = it },
                         label = stringResource(R.string.private_unlock_password_title),
-                        backgroundColor = LegadoTheme.colorScheme.surface,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = passwordKeyboard,
                         modifier = Modifier.fillMaxWidth(),
+                        numeric = state.settings.verificationMode == PrivateVerificationMode.Numeric,
+                        showNumericKeypad = state.settings.verificationMode == PrivateVerificationMode.Numeric,
                     )
                 }
             },

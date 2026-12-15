@@ -24,7 +24,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.widget.components.image.cover.sharedCoverSourceRadius
+import kotlin.math.roundToInt
 
 /**
  * 阅读页与书架封面之间的 sharedBounds：把正文当成一块**只被裁剪、不缩放**的面，
@@ -50,6 +52,11 @@ fun Modifier.readerSharedBounds(
     }
     val targetRadius = displayCornerRadiusPx / density
     val startRadius = sharedCoverSourceRadius(sharedCoverKey)?.value ?: targetRadius
+    // 共享元素原先不跟「动画速率」档位：它用的是自己的弹簧和淡入淡出时长，
+    // 所以外观设置里调档对封面进出阅读页完全没有影响。这里把倍率接进来，
+    // 并让弹簧刚度按 1/倍率² 缩放（临界阻尼弹簧的响应时间 ∝ 1/√stiffness）。
+    val durationScale = LocalAppUiConfiguration.current.appShell.navigationAnimationSpeed.durationScale
+    val boundsSpring = remember(durationScale) { readerBoundsSpring(durationScale) }
     val radiusState = animatedVisibilityScope.transition.animateFloat(
         label = "reader-clip-corner-radius",
     ) { state ->
@@ -66,12 +73,14 @@ fun Modifier.readerSharedBounds(
             animatedVisibilityScope = animatedVisibilityScope,
             // 进入只留很短的淡入：这块面要读起来是「不透明的板子」，600ms 淡入会一路透出书架，
             // 展开的就成了淡出的一张纸而不是一块板。
-            enter = fadeIn(animationSpec = tween(140)),
+            enter = fadeIn(animationSpec = tween((140 * durationScale).roundToInt())),
             // 返回书架时把正文压在封面之上：封面那一侧的 sharedBounds 用的是库默认 fadeIn()（spring），
             // 几百毫秒就满了，而正文是自己的 600ms 淡出。overlay 里谁在上面谁决定观感——封面在上面
             // 就是「先闪出封面、再看着它缩小」，正文在上面才是打开动画的倒放（边缩小边让正文化掉、露出封面）。
-            exit = fadeOut(animationSpec = tween(600)),
-            boundsTransform = BoundsTransform { _, _ -> readerBoundsSpring },
+            // 3.27.71：淡出压到 380ms。这块面是满屏内容 + 每帧变化的圆角裁剪，overlay 每帧都要重合成，
+            // 600ms 在默认/优雅档等于连续 0.9–1.1s 的满屏合成——「附件条收起还是有点卡」主要就是它的帧数。
+            exit = fadeOut(animationSpec = tween((380 * durationScale).roundToInt())),
+            boundsTransform = BoundsTransform { _, _ -> boundsSpring },
             resizeMode = ResizeMode.scaleToBounds(ContentScale.None, Alignment.TopStart),
             zIndexInOverlay = 1f,
             clipInOverlayDuringTransition = OverlayClip(clipShape),
@@ -96,6 +105,11 @@ private class AnimatedCornerShape(private val radiusDp: () -> Float) : Shape {
     }
 }
 
-/** 与 `ReadAloudMorphState.SETTLE_SPEC` 同一条弹簧（那里是 Float，这里要 Rect，只保留同样的阻尼与刚度）。 */
-private val readerBoundsSpring: FiniteAnimationSpec<Rect> =
-    spring(dampingRatio = 1f, stiffness = 260f)
+/**
+ * 与 `ReadAloudMorphState.SETTLE_SPEC` 同一条弹簧（那里是 Float，这里要 Rect，只保留同样的阻尼与刚度）。
+ *
+ * [durationScale] 为「动画速率」档位倍率：临界阻尼弹簧的响应时间 ∝ 1/√stiffness，
+ * 所以刚度按 1/倍率² 缩放，倍率 1f 时为 300（与封面 sharedBounds、朗读胶囊形变同一条刚度）。
+ */
+private fun readerBoundsSpring(durationScale: Float): FiniteAnimationSpec<Rect> =
+    spring(dampingRatio = 1f, stiffness = 300f / (durationScale * durationScale))

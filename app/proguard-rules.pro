@@ -63,6 +63,11 @@
 -keep class **.data.entities.**{*;}
 # Gson反序列化用的数据传输类
 -keep class io.legado.app.model.translation.**{*;}
+# 沉浸音景组合以 GSON 直接写 SharedPreferences：字段名即 JSON 键，必须保留且跨版本稳定。
+# 不保留时 R8 会把 tracks/sceneId 改名成 e/a，读盘拿到 List<LinkedTreeMap>，
+# sanitize() 强转 AmbienceTrack 抛 ClassCastException（Release 打开环境音效即崩）。
+-keep class io.legado.app.help.ambience.AmbiencePreset{*;}
+-keep class io.legado.app.help.ambience.AmbienceTrack{*;}
 -keep class io.legado.app.domain.model.DictPair{*;}
 -keep class io.legado.app.domain.model.BookDictionary{*;}
 -keep class io.legado.app.domain.model.TextChunk{*;}

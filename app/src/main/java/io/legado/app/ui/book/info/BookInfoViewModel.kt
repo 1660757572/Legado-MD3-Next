@@ -82,6 +82,7 @@ import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.webBook.RelatedBooks
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.main.MainIntent
+import io.legado.app.ui.book.read.ReaderJumpOriginStore
 import io.legado.app.ui.widget.components.image.cover.buildCoverImageRequest
 import io.legado.app.utils.ArchiveUtils
 import io.legado.app.utils.GSON
@@ -96,6 +97,7 @@ import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.CancellationException
@@ -567,6 +569,12 @@ class BookInfoViewModel(
             BookInfoIntent.SaveVariable -> saveVariableDraft()
             BookInfoIntent.DismissDialog -> dismissDialog()
             is BookInfoIntent.MenuAction -> handleMenuAction(intent.action)
+            is BookInfoIntent.SaveMoreActionOrder -> viewModelScope.launch {
+                otherSettingsGateway.update {
+                    it.copy(bookInfoMoreActionOrder = intent.ids.joinToString(","))
+                }
+            }
+            is BookInfoIntent.AddManualReadRecords -> addManualReadRecords(intent)
             is BookInfoIntent.AuthorClick -> onAuthorClick(intent.longClick, intent.author)
             is BookInfoIntent.BookNameClick -> onBookNameClick(intent.longClick)
             BookInfoIntent.OriginClick -> onOriginClick()
@@ -588,7 +596,11 @@ class BookInfoViewModel(
             BookInfoIntent.ShelfClick -> onShelfClick()
             BookInfoIntent.TocClick -> onTocClick()
             is BookInfoIntent.ChapterClick -> onChapterClick(intent.index)
-            is BookInfoIntent.OpenChapterAt -> onChapterClick(intent.index, intent.position)
+            is BookInfoIntent.OpenChapterAt -> onChapterClick(
+                index = intent.index,
+                position = intent.position,
+                rememberJumpOrigin = true,
+            )
             is BookInfoIntent.DownloadChapter -> downloadChapter(intent.index)
             BookInfoIntent.DownloadAllChapters -> downloadAllChapters()
             BookInfoIntent.CoverClick -> setSheet(BookInfoSheet.CoverPicker)
@@ -852,6 +864,26 @@ class BookInfoViewModel(
             )
         }.onError {
             showMessage(context.getString(R.string.save_failed))
+        }
+    }
+
+    private fun addManualReadRecords(intent: BookInfoIntent.AddManualReadRecords) {
+        val book = currentBook ?: return
+        viewModelScope.launch {
+            val count = readRecordRepository.addManualReadRecords(
+                bookUrl = book.bookUrl,
+                bookName = book.name,
+                bookAuthor = book.author,
+                dates = intent.dates,
+                minutesPerDay = intent.minutesPerDay,
+                startMinuteOfDay = intent.startMinuteOfDay,
+            )
+            if (count > 0) {
+                dismissSheet()
+                showMessage("已补录 $count 天阅读记录")
+            } else {
+                showMessage("补录失败，请检查日期和时长")
+            }
         }
     }
 
@@ -1656,9 +1688,25 @@ class BookInfoViewModel(
         }
     }
 
-    private fun onChapterClick(index: Int, position: Int = 0) {
+    private fun onChapterClick(
+        index: Int,
+        position: Int = 0,
+        rememberJumpOrigin: Boolean = false,
+    ) {
         val book = currentBook ?: return
         val chapter = currentChapterList.getOrNull(index) ?: return
+        if (rememberJumpOrigin &&
+            (book.durChapterIndex != index || book.durChapterPos != position)
+        ) {
+            ReaderJumpOriginStore.remember(
+                ReaderJumpOriginStore.Origin(
+                    bookUrl = book.bookUrl,
+                    chapterIndex = book.durChapterIndex,
+                    chapterPos = book.durChapterPos,
+                    chapterTitle = book.durChapterTitle.orEmpty(),
+                )
+            )
+        }
         fun jump() {
             chapterChanged = true
             book.durChapterIndex = index
@@ -1814,6 +1862,7 @@ class BookInfoViewModel(
             BookInfoMenuAction.SyncRemote -> syncFromRemote()
             BookInfoMenuAction.Refresh -> refreshCurrentBook()
             BookInfoMenuAction.ReadRecord -> setSheet(BookInfoSheet.ReadRecord)
+            BookInfoMenuAction.ManualReadRecord -> setSheet(BookInfoSheet.ManualReadRecord)
             BookInfoMenuAction.Login -> bookSource?.let {
                 emitEffect(BookInfoEffect.OpenSourceLogin(it.bookSourceUrl))
             }
@@ -2471,6 +2520,10 @@ internal fun BookInfoUiState.withSettings(
     defaultCover = cover.defaultCover,
     defaultCoverDark = cover.defaultCoverDark,
     showMangaUi = other.showMangaUi,
+    moreActionOrder = other.bookInfoMoreActionOrder
+        .split(',')
+        .filter { it.isNotBlank() }
+        .toPersistentList(),
 )
 
 private val BookInfoWebFile.suffix: String

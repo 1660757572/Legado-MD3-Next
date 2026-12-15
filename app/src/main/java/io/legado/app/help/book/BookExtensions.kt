@@ -518,6 +518,10 @@ fun applyTagGroupRules(
     }
 
     val updatedBooks = mutableListOf<Book>()
+    val privateGroupIds = groupDao.all
+        .filter { it.isPrivate }
+        .map { it.groupId }
+        .toSet()
     for (book in books) {
         val kinds = book.getDisplayTagList()
         var newGroupMask = 0L
@@ -527,9 +531,14 @@ fun applyTagGroupRules(
             }
         }
         // Tag rules only add matching groups; manually assigned groups are preserved.
-        val finalGroup = book.group or newGroupMask
-        if (book.group != finalGroup) {
+        val oldGroup = book.group
+        val finalGroup = oldGroup or newGroupMask
+        if (oldGroup != finalGroup) {
             book.group = finalGroup
+            // 新进入隐私分组的书默认关闭阅读记录。
+            if (privateGroupIds.any { (finalGroup and it) != 0L && (oldGroup and it) == 0L }) {
+                book.disableReadRecord = true
+            }
             updatedBooks.add(book)
         }
     }
@@ -581,7 +590,16 @@ fun applyTagGroupRulesForBook(book: Book) {
     }
     val finalGroup = book.group or newGroupMask
     if (book.group != finalGroup) {
+        val oldGroup = book.group
         book.group = finalGroup
+        // 新进入隐私分组的书默认关闭阅读记录。
+        if (groupDao.all.any {
+                it.isPrivate && (finalGroup and it.groupId) != 0L &&
+                    (oldGroup and it.groupId) == 0L
+            }
+        ) {
+            book.disableReadRecord = true
+        }
     }
 }
 

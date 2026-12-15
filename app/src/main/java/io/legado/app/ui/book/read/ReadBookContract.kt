@@ -1205,6 +1205,10 @@ sealed interface ReadBookIntent {
     data object OnPause : ReadBookIntent
     data object OnDispose : ReadBookIntent
     data class CloseReadBook(val keepReadAloud: Boolean = false) : ReadBookIntent
+    /** 从书签/笔记跳读后，退出时确认回到原阅读进度。 */
+    data object ReturnToJumpOrigin : ReadBookIntent
+    /** 放弃回到原进度，直接退出阅读。 */
+    data object ExitWithoutReturningToOrigin : ReadBookIntent
     data object OpenBooksDirPicker : ReadBookIntent
     data class BooksDirSelected(val uri: Uri) : ReadBookIntent
 }
@@ -1456,6 +1460,7 @@ sealed interface ReadBookDialog {
     data class ConfirmChapterPay(val chapterTitle: String) : ReadBookDialog
     data class ConfirmAddToBookshelf(val bookName: String) : ReadBookDialog
     data class ConfirmOpenExternalUrl(val url: String) : ReadBookDialog
+    data class ConfirmReturnToJumpOrigin(val chapterTitle: String) : ReadBookDialog
     data object ConfirmRetranslate : ReadBookDialog
 }
 

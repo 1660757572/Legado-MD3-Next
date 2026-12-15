@@ -75,17 +75,27 @@ class BaselineProfileGenerator {
             pressHome()
             startActivityAndWait()
             waitForBookshelf()
+            // 开屏圆形揭开期间遮罩会吃掉所有触摸：模拟器上启动慢，书架节点已可见但遮罩还在，
+            // 立刻点书会被消费掉、阅读器永远不出现。等揭开握手的最坏路径走完再点。
+            Thread.sleep(6_000)
             openFirstBook()
 
             // 某些入口先到详情页；以真实正文画布为门禁，不让空/占位阅读页冒充成功。
-            if (!device.wait(Until.hasObject(READER_CONTENT), 5_000)) {
+            // 模拟器/冷 JIT 下首次开书可能远超 5s，门禁放宽到 20s，避免误判为空 journey。
+            if (!device.wait(Until.hasObject(READER_CONTENT), 20_000)) {
                 val readButton =
-                    checkNotNull(device.wait(Until.findObject(By.text("阅读")), 5_000)) {
-                        "Neither reader content nor the book-detail read button appeared"
-                    }
-                readButton.click()
+                    device.wait(
+                        Until.findObject(By.text(Pattern.compile("阅读|Read|继续阅读|Continue Reading"))),
+                        10_000,
+                    )
+                if (readButton != null) {
+                    readButton.click()
+                } else {
+                    // 第一次点按可能被残留遮罩/转场消费：补点一次再门禁。
+                    openFirstBook()
+                }
             }
-            check(device.wait(Until.hasObject(READER_CONTENT), 15_000)) {
+            check(device.wait(Until.hasObject(READER_CONTENT), 30_000)) {
                 "Reader content did not appear; refusing to generate an empty baseline profile"
             }
 
@@ -102,6 +112,31 @@ class BaselineProfileGenerator {
 
             device.pressBack()
             Thread.sleep(1500)
+
+            // 首页与书架快滑热路径（玻璃采样/重建、封面卡片绘制、圆角阴影着色器、Lazy 网格回收）：
+            // 不采进 profile 的话 release 首滑只能主线程内联 JIT，表现为启动后一段时间概率卡顿。
+            val homeTab = device.wait(Until.findObject(By.desc(Pattern.compile("Home|首页"))), 5_000)
+            if (homeTab != null) {
+                device.click(homeTab.visibleBounds.centerX(), homeTab.visibleBounds.centerY())
+                Thread.sleep(2500)
+                repeat(4) {
+                    device.swipe(w / 2, (h * 0.8f).toInt(), w / 2, (h * 0.25f).toInt(), 8)
+                    Thread.sleep(700)
+                }
+                repeat(2) {
+                    device.swipe(w / 2, (h * 0.3f).toInt(), w / 2, (h * 0.85f).toInt(), 8)
+                    Thread.sleep(700)
+                }
+            }
+            val shelfTab = device.wait(Until.findObject(By.desc(Pattern.compile("Bookshelf|书架"))), 5_000)
+            if (shelfTab != null) {
+                device.click(shelfTab.visibleBounds.centerX(), shelfTab.visibleBounds.centerY())
+                Thread.sleep(1500)
+                repeat(5) {
+                    device.swipe(w / 2, (h * 0.8f).toInt(), w / 2, (h * 0.25f).toInt(), 8)
+                    Thread.sleep(600)
+                }
+            }
         }
     }
 

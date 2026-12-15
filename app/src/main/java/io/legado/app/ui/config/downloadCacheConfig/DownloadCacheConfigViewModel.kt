@@ -6,6 +6,8 @@ import io.legado.app.domain.gateway.DownloadCacheSettingsGateway
 import io.legado.app.domain.model.settings.DownloadCacheSettings
 import io.legado.app.domain.usecase.ClearBookCacheUseCase
 import io.legado.app.domain.usecase.ShrinkDatabaseUseCase
+import io.legado.app.help.book.BookHelp
+import io.legado.app.help.fontDir
 import io.legado.app.help.http.HttpCacheType
 import io.legado.app.help.http.clearHttpCache
 import io.legado.app.help.http.getHttpCacheSize
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import splitties.init.appCtx
+import java.io.File
 
 class DownloadCacheConfigViewModel(
     private val clearBookCacheUseCase: ClearBookCacheUseCase,
@@ -77,12 +80,18 @@ class DownloadCacheConfigViewModel(
 
     private fun loadCacheSizes() {
         viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update {
-                it.copy(
-                    coverCacheSizeMb = getHttpCacheSize(HttpCacheType.COVER) / (1024.0 * 1024.0),
-                    mangaCacheSizeMb = getHttpCacheSize(HttpCacheType.MANGA) / (1024.0 * 1024.0),
-                )
-            }
+            refreshCacheSizes()
+        }
+    }
+
+    private fun refreshCacheSizes() {
+        _uiState.update {
+            it.copy(
+                coverCacheSizeMb = getHttpCacheSize(HttpCacheType.COVER) / BYTES_PER_MB,
+                mangaCacheSizeMb = getHttpCacheSize(HttpCacheType.MANGA) / BYTES_PER_MB,
+                bookCacheSizeMb = File(BookHelp.cachePath).directorySizeBytes() / BYTES_PER_MB,
+                fontCacheSizeMb = fontDir(appCtx).directorySizeBytes() / BYTES_PER_MB,
+            )
         }
     }
 
@@ -91,14 +100,8 @@ class DownloadCacheConfigViewModel(
         _uiState.update { it.copy(dialog = null) }
         viewModelScope.launch(Dispatchers.IO) {
             when (dialog) {
-                DownloadCacheConfigDialog.ClearCoverCache -> {
-                    clearHttpCache(HttpCacheType.COVER)
-                    _uiState.update { it.copy(coverCacheSizeMb = 0.0) }
-                }
-                DownloadCacheConfigDialog.ClearMangaCache -> {
-                    clearHttpCache(HttpCacheType.MANGA)
-                    _uiState.update { it.copy(mangaCacheSizeMb = 0.0) }
-                }
+                DownloadCacheConfigDialog.ClearCoverCache -> clearHttpCache(HttpCacheType.COVER)
+                DownloadCacheConfigDialog.ClearMangaCache -> clearHttpCache(HttpCacheType.MANGA)
                 DownloadCacheConfigDialog.ClearBookCache -> {
                     clearBookCacheUseCase.executeAll()
                     FileUtils.delete(appCtx.cacheDir.absolutePath)
@@ -106,6 +109,21 @@ class DownloadCacheConfigViewModel(
                 }
                 DownloadCacheConfigDialog.ShrinkDatabase -> shrinkDatabaseUseCase.execute()
             }
+            refreshCacheSizes()
         }
+    }
+
+    private fun File?.directorySizeBytes(): Double {
+        val root = this ?: return 0.0
+        if (!root.exists()) return 0.0
+        return runCatching {
+            root.walkTopDown()
+                .filter { it.isFile }
+                .sumOf { it.length().toDouble() }
+        }.getOrDefault(0.0)
+    }
+
+    private companion object {
+        const val BYTES_PER_MB = 1024.0 * 1024.0
     }
 }

@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SnackbarHost
+import io.legado.app.ui.widget.components.MochiSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +22,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.domain.model.TranslationConstants
 import io.legado.app.ui.theme.adaptiveContentPadding
+import io.legado.app.ui.theme.ComposeEngine
+import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppFloatingActionButton
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
@@ -36,6 +38,7 @@ import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
+import ui.feice.mochi.basic.MochiTextField
 
 @Composable
 fun AiSummaryConfigRouteScreen(
@@ -94,7 +97,7 @@ fun AiSummaryConfigScreen(
                 tooltipText = stringResource(R.string.action_save)
             )
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        snackbarHost = { MochiSnackbarHost(hostState = snackbarHostState) }
     ) { paddingValues ->
         SearchableSettingsList(
             modifier = Modifier.fillMaxSize(),
@@ -172,16 +175,35 @@ fun AiSummaryConfigScreen(
         onDismiss = { onIntent(AiSummaryConfigIntent.CloseDialog) },
         content = {
             if (editPromptDialog != null) {
-                AppTextField(
-                    value = editPromptDialog.currentPrompt,
-                    onValueChange = { onIntent(AiSummaryConfigIntent.UpdateDialogPrompt(it)) },
-                    singleLine = false,
-                    maxLines = 10,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 160.dp, max = 320.dp)
-                        .imePadding()
-                )
+                if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                    MochiTextField(
+                        value = editPromptDialog.currentPrompt,
+                        onValueChange = {
+                            onIntent(AiSummaryConfigIntent.UpdateDialogPrompt(it))
+                        },
+                        singleLine = false,
+                        maxLines = Int.MAX_VALUE,
+                        maxLength = null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 160.dp)
+                            .imePadding(),
+                        placeholder = stringResource(R.string.ai_custom_prompt),
+                    )
+                } else {
+                    AppTextField(
+                        value = editPromptDialog.currentPrompt,
+                        onValueChange = {
+                            onIntent(AiSummaryConfigIntent.UpdateDialogPrompt(it))
+                        },
+                        singleLine = false,
+                        maxLines = Int.MAX_VALUE,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 160.dp)
+                            .imePadding()
+                    )
+                }
             }
         }
     )

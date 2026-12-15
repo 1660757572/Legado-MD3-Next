@@ -78,6 +78,9 @@ class HomeDashboardUseCase(
     fun observeRecentProgressStyle(): Flow<Int> =
         gateway.observeRecentProgressStyle()
 
+    fun observeRecentBooksLayout(): Flow<Int> =
+        gateway.observeRecentBooksLayout()
+
     fun observeLongPressEditEnabled(): Flow<Boolean> =
         gateway.observeLongPressEditEnabled()
 
@@ -106,6 +109,10 @@ class HomeDashboardUseCase(
 
     suspend fun updateRecentProgressStyle(style: Int) {
         gateway.updateRecentProgressStyle(style)
+    }
+
+    suspend fun updateRecentBooksLayout(layout: Int) {
+        gateway.updateRecentBooksLayout(layout)
     }
 
     suspend fun updateLongPressEditEnabled(enabled: Boolean) {

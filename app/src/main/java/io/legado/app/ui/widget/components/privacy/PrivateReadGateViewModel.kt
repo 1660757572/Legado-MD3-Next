@@ -91,6 +91,8 @@ class PrivateReadGateViewModel(
                         appCtx.getString(R.string.private_unlock_password_error)
                     )
                 )
+            } else {
+                _effects.tryEmit(PrivateReadGateEffect.Unlocked)
             }
         }
     }

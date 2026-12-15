@@ -56,9 +56,13 @@ fun BookshelfCover(
     bookUrl: String? = null,
     onLoadFinish: (() -> Unit)? = null,
     showLoadingPlaceholder: Boolean = true,
+    /** 加载完成时是否做交叉淡入；首页首屏封面预热命中缓存后关掉它，减少并发动画。 */
+    crossfadeOnLoad: Boolean = true,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     sharedCoverKey: String? = null,
+    /** 共享转场期间的起始裁剪圆角；用于封面 → 详情背景等需要圆角连续变化的目标。 */
+    sharedClipRadius: Dp? = null,
     /** 内容模糊：透传给封面组件，作用点在共享元素节点内部，转场时才不会被落下 */
     contentBlur: Dp = 0.dp,
     /** 书脊光影仅在书架页开启。 */
@@ -78,9 +82,11 @@ fun BookshelfCover(
             preferCache = true,
             onLoadFinish = onLoadFinish,
             showLoadingPlaceholder = showLoadingPlaceholder,
+            crossfadeOnLoad = crossfadeOnLoad,
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
             sharedCoverKey = sharedCoverKey,
+            sharedClipRadius = sharedClipRadius,
             contentBlur = contentBlur,
             showSpine = showSpine,
             overlayContent = overlayContent,

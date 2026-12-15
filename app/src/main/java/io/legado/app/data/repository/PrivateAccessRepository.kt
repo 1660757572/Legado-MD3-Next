@@ -8,6 +8,7 @@ import io.legado.app.domain.model.PrivateBiometricStatus
 import io.legado.app.domain.model.PrivateUnlockScope
 import io.legado.app.domain.model.PrivateUnlockTarget
 import io.legado.app.domain.model.settings.PrivateAccessSettings
+import io.legado.app.domain.model.settings.PrivateVerificationMode
 import io.legado.app.help.config.AppConfigStore
 import io.legado.app.help.security.BiometricUnlockLauncher
 import io.legado.app.help.security.PrivatePasswordCipher
@@ -93,6 +94,17 @@ class PrivateAccessRepository(
         }
         .distinctUntilChanged()
 
+    private val verificationModeFlow = settingsRepository
+        .getString(
+            LocalPreferencesKeys.PRIVATE_VERIFICATION_MODE.name,
+            PrivateVerificationMode.Mixed.name
+        )
+        .map { stored ->
+            PrivateVerificationMode.entries.firstOrNull { it.name == stored }
+                ?: PrivateVerificationMode.Mixed
+        }
+        .distinctUntilChanged()
+
     override val settings: Flow<PrivateAccessSettings> = combine(
         verifyOnEnterGroupFlow,
         verifyOnOpenBookFlow,
@@ -109,6 +121,8 @@ class PrivateAccessRepository(
         )
     }.combine(backgroundGraceFlow) { settings, graceSeconds ->
         settings.copy(backgroundGraceSeconds = graceSeconds)
+    }.combine(verificationModeFlow) { settings, mode ->
+        settings.copy(verificationMode = mode)
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     override suspend fun updateSettings(transform: (PrivateAccessSettings) -> PrivateAccessSettings) {
@@ -123,7 +137,9 @@ class PrivateAccessRepository(
                 LocalPreferencesKeys.PRIVATE_UNLOCK_SCOPE.name to next.unlockScope.name,
                 LocalPreferencesKeys.PRIVATE_ENABLED.name to next.enabled,
                 LocalPreferencesKeys.PRIVATE_BACKGROUND_GRACE_SECONDS.name to
-                        next.backgroundGraceSeconds
+                        next.backgroundGraceSeconds,
+                LocalPreferencesKeys.PRIVATE_VERIFICATION_MODE.name to
+                        next.verificationMode.name
             )
         )
     }
@@ -203,6 +219,9 @@ class PrivateAccessRepository(
 
                     is PrivateUnlockTarget.Group ->
                         grantedGroupIdsFlow.value = grantedGroupIdsFlow.value + target.groupId
+
+                    // 只验证身份，不授予内容访问：后续动作由调用方自己执行。
+                    PrivateUnlockTarget.Mutation -> Unit
                 }
             }
         }
@@ -226,6 +245,8 @@ class PrivateAccessRepository(
 
             is PrivateUnlockTarget.Group ->
                 grantedGroupIdsFlow.value = grantedGroupIdsFlow.value - target.groupId
+
+            PrivateUnlockTarget.Mutation -> Unit
         }
     }
 
@@ -314,7 +335,12 @@ class PrivateAccessRepository(
             ?: PrivateUnlockScope.AppSession,
         enabled = AppConfigStore.getBoolean(LocalPreferencesKeys.PRIVATE_ENABLED.name) ?: false,
         backgroundGraceSeconds =
-            AppConfigStore.getInt(LocalPreferencesKeys.PRIVATE_BACKGROUND_GRACE_SECONDS.name) ?: 0
+            AppConfigStore.getInt(LocalPreferencesKeys.PRIVATE_BACKGROUND_GRACE_SECONDS.name) ?: 0,
+        verificationMode = AppConfigStore.getString(
+            LocalPreferencesKeys.PRIVATE_VERIFICATION_MODE.name
+        )?.let { stored ->
+            PrivateVerificationMode.entries.firstOrNull { it.name == stored }
+        } ?: PrivateVerificationMode.Mixed,
     )
 
 }

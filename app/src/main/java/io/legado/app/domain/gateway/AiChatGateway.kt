@@ -10,7 +10,7 @@ interface AiChatGateway {
     fun observeMessages(conversationId: String): Flow<List<AiChatMessage>>
     fun observeSelectedMessages(conversationId: String): Flow<List<AiChatMessage>>
     suspend fun getConversation(id: String): AiChatConversation?
-    suspend fun createConversation(title: String = "New Chat"): AiChatConversation
+    suspend fun createConversation(title: String = "新对话"): AiChatConversation
     suspend fun saveMessage(
         conversationId: String,
         role: String,

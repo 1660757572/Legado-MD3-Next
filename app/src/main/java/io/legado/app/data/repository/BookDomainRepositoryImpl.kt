@@ -48,7 +48,15 @@ class BookDomainRepositoryImpl(
         val groups = assignments.associateBy { it.bookUrl }
         val books = getBooks(groups.keys).mapNotNull { book ->
             groups[book.bookUrl]?.let { assignment ->
-                if (book.group == assignment.group) null else book.copy(group = assignment.group)
+                val nextDisable = assignment.disableReadRecord ?: book.disableReadRecord
+                if (book.group == assignment.group && book.disableReadRecord == nextDisable) {
+                    null
+                } else {
+                    book.copy(
+                        group = assignment.group,
+                        disableReadRecord = nextDisable,
+                    )
+                }
             }
         }
         if (books.isNotEmpty()) {

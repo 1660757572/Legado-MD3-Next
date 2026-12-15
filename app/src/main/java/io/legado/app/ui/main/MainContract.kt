@@ -14,6 +14,7 @@ data class MainUiState(
     val mochiNavAccessory: Boolean = false,
     /** Mochi 底部标签栏胶囊高度（dp，52–72）；附件条内容按同比例缩放。 */
     val mochiNavBarHeight: Int = 64,
+    val mochiSelectedLabelLayout: String = "vertical",
     val recentBook: MainRecentBookUi? = null,
     val useFloatingBottomBarLiquidGlass: Boolean = true,
     val mochiNavCollapseOnScroll: Boolean = false,
@@ -40,7 +41,8 @@ data class MainUiState(
         MainDestination.Explore -> navIconExplore
         MainDestination.Rss -> navIconRss
         MainDestination.My -> navIconMy
-        MainDestination.Statistics, MainDestination.Achievement -> ""
+        MainDestination.Statistics, MainDestination.Achievement,
+        MainDestination.Notes -> ""
     }
 
     fun selectedCustomIconPath(destination: MainDestination): String = when (destination) {
@@ -49,7 +51,8 @@ data class MainUiState(
         MainDestination.Explore -> navIconExploreSelected
         MainDestination.Rss -> navIconRssSelected
         MainDestination.My -> navIconMySelected
-        MainDestination.Statistics, MainDestination.Achievement -> ""
+        MainDestination.Statistics, MainDestination.Achievement,
+        MainDestination.Notes -> ""
     }
 }
 

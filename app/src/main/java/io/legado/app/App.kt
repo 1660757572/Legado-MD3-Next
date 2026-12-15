@@ -81,6 +81,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -183,7 +184,13 @@ class App : Application(), SingletonImageLoader.Factory {
             }
         }
         super.onCreate()
-        FirebaseManager.init(this)
+        // Firebase Analytics 的首次初始化会同步拉起 GMS 侧的后台初始化，主线程要等它放锁：
+        // 启动 trace 里 bindApplication 光这一处就占了 0.7s 以上的等待，冷启动总耗时里它是最大一笔。
+        // 这里只服务统计上报，不影响任何本地功能，所以挪到首屏画完之后在 IO 线程补做。
+        appScope.launch {
+            delay(6_000)
+            FirebaseManager.init(this@App)
+        }
         CrashHandler(this)
         if (isDebuggable) {
             ThreadUtils.setThreadAssertsDisabledForTesting(true)

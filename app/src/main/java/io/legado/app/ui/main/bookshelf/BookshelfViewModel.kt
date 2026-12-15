@@ -125,6 +125,10 @@ class BookshelfViewModel(
     /** 点击脱敏的私密书籍后挂起、等解锁成功再打开的目标书 */
     private val pendingOpenBookUrlFlow = MutableStateFlow<String?>(null)
 
+    /** 选择模式里「取消私密」等操作：验证身份通过后再执行，避免未验证就改动私密状态 */
+    private data class PendingPrivateMutation(val bookUrls: Set<String>, val isPrivate: Boolean)
+    private val pendingPrivateMutationFlow = MutableStateFlow<PendingPrivateMutation?>(null)
+
     private data class BookshelfSortConfig(
         val sort: Int,
         val sortOrder: Int
@@ -850,7 +854,7 @@ class BookshelfViewModel(
                 submitPrivatePassword(intent.target, intent.password)
 
             is BookshelfIntent.SetBooksPrivate ->
-                setBooksPrivate(intent.bookUrls, intent.isPrivate)
+                requestBooksPrivacyChange(intent.bookUrls, intent.isPrivate)
         }
     }
 
@@ -862,6 +866,10 @@ class BookshelfViewModel(
         if (target is PrivateUnlockTarget.Book) {
             // 打开书籍落成状态：解锁后列表才会重新包含这本书，此时再打开才不会丢事件
             pendingOpenBookUrlFlow.value = target.bookUrl
+        }
+        if (target !is PrivateUnlockTarget.Mutation) {
+            // 普通查看目标与「只验证身份」互斥，避免之后某次成功验证误执行旧的私密变更
+            pendingPrivateMutationFlow.value = null
         }
         if (access.isUnlocked) return
         if (!access.hasPassword) {
@@ -882,16 +890,42 @@ class BookshelfViewModel(
         if (password.isEmpty()) return
         viewModelScope.launch {
             if (privateAccessGateway.verifyPassword(password, target)) {
+                val mutation = pendingPrivateMutationFlow.value
+                pendingPrivateMutationFlow.value = null
                 activeOverlayFlow.value = null
+                if (mutation != null) {
+                    setBooksPrivate(mutation.bookUrls, mutation.isPrivate)
+                }
             } else {
-                // 校验失败就把挂起动作一起清掉，避免之后某次成功解锁误打开旧目标
+                // 校验失败就把挂起动作一起清掉，避免之后某次成功解锁误执行旧变更
                 pendingOpenBookUrlFlow.value = null
-                _effects.tryEmit(
-                    BookshelfEffect.ShowSnackbar(
-                        context.getString(R.string.private_unlock_password_error)
-                    )
-                )
+                pendingPrivateMutationFlow.value = null
+                _effects.tryEmit(BookshelfEffect.PrivatePasswordRejected)
             }
+        }
+    }
+
+    /**
+     * 标记私密不需要验证；取消私密属于「减少保护」的敏感变更，
+     * 未解锁时必须先完成身份验证（生物快捷或应用内密码）再执行。
+     */
+    private fun requestBooksPrivacyChange(bookUrls: Set<String>, isPrivate: Boolean) {
+        if (bookUrls.isEmpty()) return
+        val access = privateAccessStateFlow.value
+        if (isPrivate || access.isUnlocked) {
+            setBooksPrivate(bookUrls, isPrivate)
+            return
+        }
+        if (!access.hasPassword) {
+            _effects.tryEmit(BookshelfEffect.NavigateToLocalPasswordSettings)
+            return
+        }
+        pendingPrivateMutationFlow.value = PendingPrivateMutation(bookUrls, isPrivate)
+        pendingOpenBookUrlFlow.value = null
+        if (access.canUseBiometricShortcut) {
+            _effects.tryEmit(BookshelfEffect.RequestBiometricUnlock(PrivateUnlockTarget.Mutation))
+        } else {
+            activeOverlayFlow.value = BookshelfOverlay.PrivatePassword(PrivateUnlockTarget.Mutation)
         }
     }
 
@@ -968,6 +1002,7 @@ class BookshelfViewModel(
             // 切分组即放弃"解锁后打开"的挂起目标：这本书已经不在当前分组里了，
             // 留着它会在以后某次回到该分组时莫名把书弹开
             pendingOpenBookUrlFlow.value = null
+            pendingPrivateMutationFlow.value = null
         }
         // 进入私密分组不在这里申请权限：先呈现锁定页，由用户点"验证并查看"时再申请。
         // 否则左右滑动浏览分组会被连续弹窗打断，而用户此刻可能只是想路过这个分组。
@@ -1164,9 +1199,21 @@ class BookshelfViewModel(
     fun gotoTop() {
         _scrollTrigger.tryEmit(Unit)
     }
+    /** 启动时自动更新目录单次最多处理的书本数，避免几百本书一起刷新把整机拖死。 */
+    private companion object {
+        const val STARTUP_TOC_REFRESH_LIMIT = 12
+    }
+
     fun upAllBookToc() {
         execute {
-            addToWaitUp(bookRepository.getHasUpdateBooks())
+            // 启动时的自动更新只刷一小批：书架有几百本时，原来的“全部更新”会排进几百个书源任务，
+            // 每个都要跑 Rhino 规则 + 抓网络（书源用 WebView 时还会拉起渲染进程），
+            // 冷启动后十几分钟内 CPU、内存和 GC 都被这些后台任务占着，首页和书架一直掉帧，
+            // 模拟器上还能看到 WebView 沙箱进程反复创建、整机内存被吃到 swap。
+            // 这里限制成每次只处理前 [STARTUP_TOC_REFRESH_LIMIT] 本，剩下的留给下次或手动刷新。
+            addToWaitUp(
+                bookRepository.getHasUpdateBooks().take(STARTUP_TOC_REFRESH_LIMIT)
+            )
         }
     }
 

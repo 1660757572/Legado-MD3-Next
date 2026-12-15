@@ -7,11 +7,14 @@ import io.legado.app.data.dao.BookDao
 import io.legado.app.data.dao.GroupBookCount
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.ShelfBookSummary
+import io.legado.app.domain.model.ShelfProgressCounts
 import io.legado.app.ui.main.bookshelf.BookShelfItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.debounce
@@ -130,6 +133,26 @@ class BookRepository(
 
     fun flowAllBookShelfCount(): Flow<Int> {
         return bookDao.flowAllBookShelfCount()
+    }
+
+    /**
+     * 书架「已读 / 在读 / 未读」的系统分组计数。
+     *
+     * 直接复用书架的 SQL 口径（[BookDao.flowSystemGroupCounts]），因此私密分组、
+     * 临时阅读书、弃读书的归属与书架页完全一致，不再用 `getAllBooks()` 在内存里重算。
+     */
+    fun flowShelfProgressCounts(): Flow<ShelfProgressCounts> {
+        return combine(
+            bookDao.flowAllBookShelfCount(),
+            bookDao.flowSystemGroupCounts(),
+        ) { total, groupCounts ->
+            val byGroup = groupCounts.associate { it.groupId to it.count }
+            ShelfProgressCounts(
+                total = total,
+                finished = byGroup[BookGroup.IdReadFinished] ?: 0,
+                reading = byGroup[BookGroup.IdReading] ?: 0,
+            )
+        }
     }
 
     fun flowUserGroupBookCount(groupId: Long): Flow<Int> {

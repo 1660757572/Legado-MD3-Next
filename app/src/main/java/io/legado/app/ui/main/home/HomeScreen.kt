@@ -8,14 +8,11 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -39,6 +36,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -72,6 +70,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -81,9 +80,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -99,6 +100,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -107,6 +109,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -124,6 +128,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.entities.Book
@@ -158,7 +165,11 @@ import io.legado.app.ui.main.bookshelf.dimensional.DimensionalBookshelf
 import io.legado.app.ui.main.bookshelf.dimensional.DimensionalShelfBook
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.extendIntoHorizontalPadding
+import io.legado.app.ui.main.SplashRevealState
+import io.legado.app.ui.main.MainNavRouteTracker
+import io.legado.app.ui.main.MainRouteHome
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.MochiGlow
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.lerp
@@ -166,8 +177,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import coil3.ImageLoader
 import io.legado.app.ui.theme.rememberImageSeedColor
+import io.legado.app.ui.theme.forGlowTint
 import org.koin.compose.koinInject
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.AppThemeMode
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
@@ -180,6 +194,7 @@ import io.legado.app.ui.widget.components.conflict.BookshelfConflictSheet
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.image.cover.BookshelfCover
+import io.legado.app.ui.widget.components.image.cover.rememberSharedCoverSourceRadius
 import io.legado.app.ui.widget.components.menu.AppAction
 import io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout
 import io.legado.app.ui.widget.components.menu.AppActionGroup
@@ -203,7 +218,10 @@ import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
@@ -213,6 +231,7 @@ import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.picker.MochiWheelPicker
+import ui.feice.mochi.theme.MochiGraphics
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
@@ -241,6 +260,7 @@ fun HomeRouteScreen(
     onOpenBackupSettings: () -> Unit,
     onNavigateToReadRecord: () -> Unit,
     onNavigateToReadRecordOverview: () -> Unit,
+    onNavigateToHomeBookList: (HomeBookListKind) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: HomeViewModel = koinViewModel(),
@@ -362,13 +382,18 @@ fun HomeRouteScreen(
             when (effect) {
                 is HomeEffect.OpenBook -> onOpenBook(
                     effect.book,
-                    if (effect.fromContinueButton) {
-                        readerStartButtonSharedElementKey(effect.book.bookUrl)
-                    } else {
-                        null
+                    when {
+                        effect.fromContinueButton ->
+                            readerStartButtonSharedElementKey(effect.book.bookUrl)
+
+                        effect.fromToReadButton ->
+                            readerStartButtonSharedElementKey(effect.book.bookUrl, "home-to-read-list")
+
+                        else -> null
                     },
                 )
                 HomeEffect.OpenBackupSettings -> onOpenBackupSettings()
+                is HomeEffect.OpenBookList -> onNavigateToHomeBookList(effect.kind)
                 is HomeEffect.SelectBackupDirectory -> {
                     pendingBackupDestination = effect.destination
                     runCatching { backupDirectoryLauncher.launch(null) }
@@ -440,7 +465,7 @@ fun HomeRouteScreen(
         onToggleHomepageManage = homepageViewModel::toggleManageMode,
         onNavigateToReadRecord = onNavigateToReadRecord,
         onNavigateToReadRecordOverview = onNavigateToReadRecordOverview,
-        onOpenBookInfo = { book ->
+        onOpenBookInfo = { book, sharedKey ->
             // 与阅读页同一个封面共享元素契约：点轮播进详情，不绕过详情直接开读
             onNavigateToBookInfo(
                 book.name,
@@ -448,7 +473,7 @@ fun HomeRouteScreen(
                 book.bookUrl,
                 book.origin,
                 book.coverPath,
-                homeCarouselCoverKey(book.bookUrl),
+                sharedKey ?: homeCarouselCoverKey(book.bookUrl),
             )
         },
         onHomepageBookLongClick = { book, sharedCoverKey ->
@@ -508,7 +533,7 @@ fun HomeScreen(
     onToggleHomepageManage: () -> Unit,
     onNavigateToReadRecord: () -> Unit = {},
     onNavigateToReadRecordOverview: () -> Unit = {},
-    onOpenBookInfo: (HomeCarouselBookUi) -> Unit = {},
+    onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit = { _, _ -> },
     onHomepageBookLongClick: (SearchBook, String?) -> Unit = { _, _ -> },
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -623,6 +648,135 @@ fun HomeScreen(
     val homeScrollState = rememberScrollState()
     val homeBlurDistancePx = with(LocalDensity.current) { 80.dp.toPx() }
     val homeBlurProgress = { (homeScrollState.value / homeBlurDistancePx).coerceIn(0f, 1f) }
+    // 「正在阅读」的柔光在滑动期间暂停，停手 3s 后继续漂移（详见 RecentBookCard）。
+    val homeScrolling = homeScrollState.isScrollInProgress
+    // 首页是否还在屏幕上：切去书架等分页时首页的速度驱动不能继续写全局玻璃倍数，
+    // 否则会把书架快滑刚调粗的采样又改回去，玻璃小图层反复重建反而更卡。
+    val (homeOnScreenModifier, homeOnScreen) = rememberIsOnScreen()
+
+    // 首页被二级页盖住（栈顶不是首页，如总览/阅读记录/待读清单二级页）时也算「不在屏幕上」：
+    // 转场期间下层页每帧都要重录整页玻璃，柔光若继续推进，首页还在自我重绘抢帧，
+    // 表现就是「只有从首页进二级页会卡一下、从我的进不会」。
+    val navRouteTracker = koinInject<MainNavRouteTracker>()
+    val navRoutes by navRouteTracker.backStack.collectAsStateWithLifecycle()
+    val homeCoveredByRoute = navRoutes.lastOrNull() != MainRouteHome
+    // 揭开（退出二级页）后转场还要跑几百毫秒，这段时间首页既在参与转场、又要每帧重录整页玻璃。
+    // 柔光若立刻恢复，首页会一边转场一边自我重绘，退出动画就会从头卡到尾。
+    // 因此揭开后先等转场落定，再和玻璃解冻同一时刻恢复柔光。
+    //
+    // 注意：这个标记**只在揭开（返回首页）时写**。3.27.67 曾在「被盖住」那一刻也写一次，
+    // 而写状态会让首页（最重的一页）在进入转场的第一帧整页重组，反而把进入也拖卡了。
+    var homeTransitionSettling by remember { mutableStateOf(false) }
+    val homeGlowPaused = homeScrolling ||
+        !SplashRevealState.revealFinished ||
+        homeCoveredByRoute ||
+        homeTransitionSettling
+    // 转场时长随「动画速率」档位变化，解冻/恢复的等待时间跟着同一个倍率走。
+    val navigationDurationScale =
+        LocalAppUiConfiguration.current.appShell.navigationAnimationSpeed.durationScale
+
+    // 快速滑动时把玻璃面色采样分辨率调粗（3→4 倍降采样），停手后调回：
+    // 滑动期间模糊/折射的像素量降到约 56%，静止观感与原来完全一致。
+    // 只在一次滑动的开始/结束各切一次（6 帧滞回）；逐帧调会让所有玻璃不停重建小图层，反而更卡。
+    val fastGlassSpeedPxPerS = with(LocalDensity.current) { 600.dp.toPx() }
+    DisposableEffect(homeScrollState) {
+        onDispose { MochiGraphics.glassDownsample = 3 }
+    }
+    // 首页被二级页盖住的那几百毫秒里，下层页每帧都要重录整页玻璃（首页玻璃卡最多，是入场卡顿的主因）。
+    // 期间把采样放到最粗（3→5，取样像素量约为原来的 36%），转场结束后立刻恢复；
+    // 玻璃只在动的那几帧变糊一点点，静止观感和原来完全一致。
+    LaunchedEffect(homeCoveredByRoute) {
+        if (homeCoveredByRoute) {
+            // 3.27.71：转场期间**只冻结取样，不再改降采样档位**。
+            // 之前从 3 调到 6 会让 finishDown 从 1 变 2，所有玻璃卡在同一帧重录一次；
+            // 转场结束后再调回 3 又整体重录一次——两次都正好压在转场前后，
+            // 就是「进入卡一下 / 退出末尾卡一下」的来源。冻住取样本身就够用：
+            // 首页被盖住时玻璃不绘制，退出转场期间沿用同一份取样，观感完全一致。
+            MochiGraphics.glassBackdropFrozen = true
+        } else {
+            // 揭开/退出转场在真机上约 400–600ms；期间保持冻结，动画完全落定后再解冻。
+            // 基准 620ms 对应「效率」档（倍率 1f）；默认档 1.45× ≈ 900ms，优雅档 1.8× ≈ 1.1s。
+            homeTransitionSettling = true
+            delay((620L * navigationDurationScale).toLong())
+            MochiGraphics.glassBackdropFrozen = false
+            homeTransitionSettling = false
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { MochiGraphics.glassBackdropFrozen = false }
+    }
+    LaunchedEffect(homeScrollState, fastGlassSpeedPxPerS) {
+        var prevValue = homeScrollState.value
+        var prevNanos = 0L
+        var fast = false
+        var calmFrames = 0
+        while (true) {
+            withFrameNanos { now ->
+                val value = homeScrollState.value
+                if (!homeOnScreen) {
+                    if (fast) {
+                        fast = false
+                        MochiGraphics.glassDownsample = 3
+                    }
+                    calmFrames = 0
+                } else if (prevNanos != 0L) {
+                    val dt = (now - prevNanos) / 1_000_000_000f
+                    val speed = if (dt > 0f) kotlin.math.abs(value - prevValue) / dt else 0f
+                    if (speed > fastGlassSpeedPxPerS) {
+                        calmFrames = 0
+                        if (!fast) {
+                            fast = true
+                            MochiGraphics.glassDownsample = 4
+                        }
+                    } else {
+                        calmFrames++
+                        if (fast && calmFrames >= 6) {
+                            fast = false
+                            MochiGraphics.glassDownsample = 3
+                        }
+                    }
+                }
+                prevValue = value
+                prevNanos = now
+            }
+        }
+    }
+
+    // 首页封面清单持续落盘：下次冷启动按它提前解码（等价于「退出前预备下次启动」，
+    // 且不依赖 Android 并不可靠的退出回调）。防抖 1.5s，数据抖动时不频繁写盘。
+    val homeCoverPreloader = koinInject<HomeCoverPreloader>()
+    LaunchedEffect(
+        state.recentBook,
+        state.recentBooks,
+        state.carouselBooks,
+        state.toReadBooks,
+        state.inProgressBooks,
+    ) {
+        delay(1_500L)
+        val entries = buildList {
+            fun offer(slot: String, bookUrl: String?, coverPath: String?, origin: String?) {
+                if (!bookUrl.isNullOrBlank() && !coverPath.isNullOrBlank()) {
+                    add(HomeCoverPreloader.Entry(slot, bookUrl, coverPath, origin))
+                }
+            }
+            state.recentBook?.let {
+                offer(HomeCoverPreloader.SLOT_RECENT, it.bookUrl, it.coverPath, it.origin)
+            }
+            state.recentBooks.forEach {
+                offer(HomeCoverPreloader.SLOT_RECENT, it.bookUrl, it.coverPath, it.origin)
+            }
+            state.carouselBooks.forEach {
+                offer(HomeCoverPreloader.SLOT_CAROUSEL, it.bookUrl, it.coverPath, it.origin)
+            }
+            state.toReadBooks.take(TO_READ_LIST_PREVIEW_COUNT).forEach {
+                offer(HomeCoverPreloader.SLOT_TO_READ, it.bookUrl, it.coverPath, it.origin)
+            }
+            state.inProgressBooks.take(TO_READ_LIST_PREVIEW_COUNT).forEach {
+                offer(HomeCoverPreloader.SLOT_IN_PROGRESS, it.bookUrl, it.coverPath, it.origin)
+            }
+        }
+        homeCoverPreloader.updateManifest(entries)
+    }
 
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -642,7 +796,7 @@ fun HomeScreen(
         },
     ) { paddingValues ->
         // 下拉刷新会和越界回弹抢手势，刷新入口改由右上角更多菜单提供。
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().then(homeOnScreenModifier)) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val dashboardScrollState = homeScrollState
                 LaunchedEffect(scrollToTopRequest) {
@@ -681,6 +835,23 @@ fun HomeScreen(
                 }
                 val viewportHeight = maxHeight
                 val hasDashboard = state.visibleSections.isNotEmpty()
+                // 组件区被全部关掉时没人发 contentWarm，这里兜底置位，
+                // 否则下面的模块流和开屏握手都会一直等不到信号。
+                // 必须等配置真正到达（dashboardSectionsReady）再判断，初始空列表不算「全关」。
+                LaunchedEffect(hasDashboard, state.dashboardSectionsReady) {
+                    if (state.dashboardSectionsReady && !hasDashboard) {
+                        withFrameNanos { }
+                        SplashRevealState.contentWarm = true
+                        SplashRevealState.modulesWarm = true
+                    }
+                }
+                // 模块流关闭时没人发 modulesWarm，这里兜底：组件区暖机完成即视为模块也就绪。
+                LaunchedEffect(state.homepageModulesEnabled, SplashRevealState.contentWarm) {
+                    if (!state.homepageModulesEnabled && SplashRevealState.contentWarm) {
+                        withFrameNanos { }
+                        SplashRevealState.modulesWarm = true
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -697,8 +868,16 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(
-                                if (diagonalLeads) 0.dp
-                                else paddingValues.calculateTopPadding() + 8.dp
+                                when {
+                                    diagonalLeads -> 0.dp
+                                    // 关掉首页大标题后顶栏只剩一条窄栏，正文再按原顶栏高度让位会空一大块，
+                                    // 往上收 24dp 贴回去。
+                                    !state.homeHeaderVisible ->
+                                        (paddingValues.calculateTopPadding() - 24.dp)
+                                            .coerceAtLeast(0.dp) + 8.dp
+
+                                    else -> paddingValues.calculateTopPadding() + 8.dp
+                                }
                             ),
                     )
                     if (hasDashboard) {
@@ -711,16 +890,27 @@ fun HomeScreen(
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
                             modifier = Modifier.padding(horizontal = 16.dp),
+                            // 开屏圆形展开完成前柔光也先停着：揭开动画期间界面保持静止才顺。
+                            glowPaused = homeGlowPaused,
                         )
                     }
 
                     // 「首页模块」关闭时不显示模块流，首页只保留上面的组件区。
-                    if (state.homepageModulesEnabled) {
+                    // 模块流（书源模块 + 整屏 Lazy 列表）也等组件区组合完再上：
+                    // 冷启动时它在开屏遮罩后面组合，不和首屏抢主线程；返回热启动时信号早已置位，立即显示。
+                    if (state.homepageModulesEnabled && SplashRevealState.contentWarm) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(viewportHeight),
                         ) {
+                            // 模块流首帧真正画出来后通知开屏：圆形展开等这个信号再播，
+                            // 整屏 Lazy 列表/Pager 的组合不再和揭开动画叠在一起抢主线程。
+                            LaunchedEffect(Unit) {
+                                withFrameNanos { }
+                                withFrameNanos { }
+                                SplashRevealState.modulesWarm = true
+                            }
                             if (homepageBootstrapping) {
                                 HomepageStartupSkeleton(
                                     modifier = Modifier.fillMaxSize(),
@@ -814,6 +1004,7 @@ fun HomeScreen(
             carouselAutoPlay = state.carouselAutoPlay,
             carouselStyle = state.carouselStyle,
             recentProgressStyle = state.recentProgressStyle,
+            recentBooksLayout = state.recentBooksLayout,
             dashboardLongPressEditEnabled = state.dashboardLongPressEditEnabled,
             homeHeaderVisible = state.homeHeaderVisible,
             onIntent = onIntent,
@@ -850,10 +1041,12 @@ private fun HomeDashboardContent(
     onIntent: (HomeIntent) -> Unit,
     onNavigateToReadRecord: () -> Unit,
     onNavigateToReadRecordOverview: () -> Unit,
-    onOpenBookInfo: (HomeCarouselBookUi) -> Unit,
+    onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
     modifier: Modifier = Modifier,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    /** 首页正在滑动：动态柔光暂停推进。 */
+    glowPaused: Boolean = false,
 ) {
     // 统计卡两张并排，只占一个位置：用第一次出现的统计段代表整行。
     val slots = buildList {
@@ -872,10 +1065,44 @@ private fun HomeDashboardContent(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     var dashboardEditMode by remember(isLandscape) { mutableStateOf(false) }
+    // 冷启动渐进组合：首帧只组合前两个组件，之后每帧再补两个，其余等开屏遮罩还盖着的时候补完。
+    // 十几张卡片一次性组合会同时触发封面解码、液态玻璃采样与着色器编译，开屏几秒明显掉帧；
+    // 每帧只补两张把尖峰摊平，重活都在遮罩后面干，干完给开屏发 contentWarm 信号，圆形展开才开始。
+    // 用 rememberSaveable：从书籍详情返回首页时不能退回「只有两个组件」的矮内容，
+    // 否则滚动位置会被钳到顶部，回不到离开时的地方。
+    var composedSlotCount by rememberSaveable { mutableIntStateOf(DASHBOARD_FIRST_FRAME_SLOT_COUNT) }
+    // rememberSaveable 会在冷启动恢复上次「已补完」的数量，导致首帧又一次性组合十几张卡片——
+    // 渐进削峰就只在安装后第一次启动生效。冷启动（开屏还没消费）回退到首帧数量重走渐进；
+    // 同进程从详情返回（开屏已消费）保留恢复值，滚动位置才不会被钳回顶部。
+    LaunchedEffect(Unit) {
+        if (!SplashRevealState.consumed) {
+            composedSlotCount = minOf(composedSlotCount, DASHBOARD_FIRST_FRAME_SLOT_COUNT)
+        }
+    }
+    LaunchedEffect(slots.size) {
+        withFrameNanos { }
+        while (composedSlotCount < slots.size) {
+            composedSlotCount = minOf(composedSlotCount + DASHBOARD_SLOT_STEP, slots.size)
+            withFrameNanos { }
+        }
+        // 配置还没到（组件清单为空）时不能提前发信号：等清单确定后再补完剩下的组件；
+        // 配置迟迟不到也有兜底超时，开屏握手不会挂死（清单后到由 effect 重跑继续补）。
+        withTimeoutOrNull(1_500L) {
+            snapshotFlow { state.dashboardSectionsReady }.first { it }
+        }
+        while (composedSlotCount < slots.size) {
+            composedSlotCount = minOf(composedSlotCount + DASHBOARD_SLOT_STEP, slots.size)
+            withFrameNanos { }
+        }
+        // 等补完的组件真正画出来两帧，再通知开屏可以揭开。
+        withFrameNanos { }
+        SplashRevealState.contentWarm = true
+    }
+    val visibleSlots = slots.take(composedSlotCount)
 
-    if (isLandscape && slots.size > 1) {
+    if (isLandscape && visibleSlots.size > 1) {
         // 横屏按内容高度贪心分列：每个卡片放进当前较矮的一列，避免左右高度差过大。
-        val columns = remember(slots) { dashboardColumns(slots) }
+        val columns = remember(visibleSlots) { dashboardColumns(visibleSlots) }
         val moveToColumn: (HomeDashboardSection, Boolean) -> Unit = { section, toLeft ->
             dashboardInsertionIndexForColumn(slots, section, toLeft)?.let { target ->
                 val from = slots.indexOf(section)
@@ -938,6 +1165,7 @@ private fun HomeDashboardContent(
                     longPressEditEnabled = state.dashboardLongPressEditEnabled,
                     onEnterEdit = { dashboardEditMode = true },
                     onMoveToColumn = moveToColumn,
+                    glowPaused = glowPaused,
                 )
                 HomeDashboardColumn(
                     slots = columns.second,
@@ -953,6 +1181,7 @@ private fun HomeDashboardContent(
                     longPressEditEnabled = state.dashboardLongPressEditEnabled,
                     onEnterEdit = { dashboardEditMode = true },
                     onMoveToColumn = moveToColumn,
+                    glowPaused = glowPaused,
                 )
             }
         }
@@ -993,7 +1222,7 @@ private fun HomeDashboardContent(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                slots.forEach { section ->
+                visibleSlots.forEach { section ->
                     key(section) {
                         HomeDashboardEditableSlot(
                             section = section,
@@ -1014,6 +1243,7 @@ private fun HomeDashboardContent(
                                 onOpenBookInfo = onOpenBookInfo,
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
+                                glowPaused = glowPaused,
                             )
                         }
                     }
@@ -1030,7 +1260,7 @@ private fun HomeDashboardColumn(
     onIntent: (HomeIntent) -> Unit,
     onNavigateToReadRecord: () -> Unit,
     onNavigateToReadRecordOverview: () -> Unit,
-    onOpenBookInfo: (HomeCarouselBookUi) -> Unit,
+    onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
     modifier: Modifier = Modifier,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -1038,6 +1268,7 @@ private fun HomeDashboardColumn(
     longPressEditEnabled: Boolean = false,
     onEnterEdit: () -> Unit = {},
     onMoveToColumn: (HomeDashboardSection, Boolean) -> Unit = { _, _ -> },
+    glowPaused: Boolean = false,
 ) {
     Column(
         modifier = modifier,
@@ -1064,6 +1295,7 @@ private fun HomeDashboardColumn(
                         onOpenBookInfo = onOpenBookInfo,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        glowPaused = glowPaused,
                     )
                 }
             }
@@ -1106,6 +1338,9 @@ private fun HomeDashboardEditableSlot(
                 scaleX = if (dragging) 1.02f else 1f
                 scaleY = if (dragging) 1.02f else 1f
             }
+            // 滚出可视区（上下各留一屏余量）的卡片不画：首页不是 Lazy 列表，
+            // 不画的话玻璃收尾着色器、阴影和柔光都白跑，滑动时省的是看不见的像素。
+            .drawOnlyWhenNearViewport()
             .pointerInput(longPressEditEnabled, section) {
                 if (!longPressEditEnabled) return@pointerInput
                 detectDragGesturesAfterLongPress(
@@ -1176,9 +1411,10 @@ private fun HomeDashboardSlotContent(
     onIntent: (HomeIntent) -> Unit,
     onNavigateToReadRecord: () -> Unit,
     onNavigateToReadRecordOverview: () -> Unit,
-    onOpenBookInfo: (HomeCarouselBookUi) -> Unit,
+    onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    glowPaused: Boolean = false,
 ) {
     when (section) {
         HomeDashboardSection.DimensionalBookshelf -> if (state.dimensionalShelfBooks.isNotEmpty()) {
@@ -1205,12 +1441,27 @@ private fun HomeDashboardSlotContent(
             onClick = { onIntent(HomeIntent.RecentBookClick) },
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
+            glowPaused = glowPaused,
         )
 
         HomeDashboardSection.ToReadList -> ToReadListCard(
             books = state.toReadBooks,
-            onOpenBook = { url -> onIntent(HomeIntent.RecentHistoryBookClick(url)) },
+            onOpenBook = { url ->
+                onIntent(HomeIntent.RecentHistoryBookClick(url, fromStartButton = true))
+            },
             onOpenBookInfo = onOpenBookInfo,
+            onOpenMore = { onIntent(HomeIntent.OpenBookList(HomeBookListKind.ToRead)) },
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+        )
+
+        HomeDashboardSection.ReadingList -> InProgressListCard(
+            books = state.inProgressBooks,
+            onOpenBook = { url ->
+                onIntent(HomeIntent.RecentHistoryBookClick(url))
+            },
+            onOpenBookInfo = onOpenBookInfo,
+            onOpenMore = { onIntent(HomeIntent.OpenBookList(HomeBookListKind.InProgress)) },
         )
 
         HomeDashboardSection.BookCarousel -> if (state.carouselBooks.isNotEmpty()) {
@@ -1219,7 +1470,9 @@ private fun HomeDashboardSlotContent(
                 autoPlay = state.carouselAutoPlay,
                 style = state.carouselStyle,
                 // 轮播只做发现入口：点书进详情页，不直接跳阅读
-                onBookClick = onOpenBookInfo,
+                onBookClick = { book ->
+                    onOpenBookInfo(book, homeCarouselCoverKey(book.bookUrl))
+                },
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
             )
@@ -1257,6 +1510,7 @@ private fun HomeDashboardSlotContent(
                 onBookClick = { url -> onIntent(HomeIntent.RecentHistoryBookClick(url)) },
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
+                layout = state.recentBooksLayout,
             )
         }
 
@@ -1279,7 +1533,7 @@ private fun HomeDashboardSlotContent(
         HomeDashboardSection.Memory -> state.memory?.let { memory ->
             MemoryCard(
                 memory = memory,
-                onOpenBookInfo = { onOpenBookInfo(memory.toCarouselUi()) },
+                onOpenBookInfo = { onOpenBookInfo(memory.toCarouselUi(), null) },
             )
         }
 
@@ -1406,6 +1660,7 @@ private fun HomeDashboardSection.estimatedDashboardHeight(): Dp = when (this) {
     HomeDashboardSection.DiagonalCovers -> 338.dp
     HomeDashboardSection.RecentBook -> 120.dp
     HomeDashboardSection.ToReadList -> 260.dp
+    HomeDashboardSection.ReadingList -> 260.dp
     HomeDashboardSection.BookCarousel -> 250.dp
     HomeDashboardSection.TotalReadBooks -> 210.dp
     HomeDashboardSection.TotalReadTime,
@@ -1557,11 +1812,12 @@ private fun RandomBooksCarousel(
         data = currentCarouselBook?.coverPath,
         requestKey = currentCarouselBook?.coverPath,
     )
-    val carouselGlowTint = carouselSeed ?: LegadoTheme.colorScheme.secondary
+    val carouselGlowTint = (carouselSeed ?: LegadoTheme.colorScheme.secondary)
+        .forGlowTint(LegadoTheme.isDark)
     val carouselDark = LegadoTheme.isDark
-    val classicGlow = if (style == 0) {
+    val classicGlow = if (style == 0 && MochiGlow.enabled) {
         Modifier.drawBehind {
-            val strength = if (carouselDark) 0.24375f else 0.1495f
+            val strength = if (carouselDark) 0.24375f else 0.192f
             val center = Offset(52.dp.toPx(), 62.dp.toPx())
             val radius = 156.dp.toPx()
             drawCircle(
@@ -1686,6 +1942,7 @@ private fun RandomBooksCarousel(
                                 sourceOrigin = book.origin,
                                 modifier = Modifier.fillMaxSize(),
                                 coverModifier = Modifier.fillMaxSize(),
+                                crossfadeOnLoad = false,
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
                                 sharedCoverKey = homeCarouselCoverKey(book.bookUrl),
@@ -1864,6 +2121,7 @@ private fun CarouselBookStack(
                     bookUrl = book.bookUrl,
                     modifier = Modifier.fillMaxSize(),
                     coverModifier = Modifier.fillMaxSize(),
+                    crossfadeOnLoad = false,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                     sharedCoverKey = homeCarouselCoverKey(book.bookUrl),
@@ -1899,10 +2157,10 @@ private fun StatisticCard(
                 .fillMaxWidth()
                 .padding(
                     start = 16.dp,
-                    // 统计小卡上下各加约 15%，让数字块不贴着卡片边缘。
-                    top = 12.dp,
+                    // 统计小卡上下内边距在上一版基础上再各加 25%。
+                    top = 15.dp,
                     end = 16.dp,
-                    bottom = 10.dp,
+                    bottom = 12.5.dp,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1952,7 +2210,7 @@ private fun StatisticCard(
 private fun HomeDimensionalShelf(
     books: ImmutableList<HomeCarouselBookUi>,
     onOpenBook: (String) -> Unit,
-    onOpenBookInfo: (HomeCarouselBookUi) -> Unit,
+    onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
 ) {
     val shelfBooks = remember(books) {
         books.map { book ->
@@ -1972,7 +2230,7 @@ private fun HomeDimensionalShelf(
             shelfBooks.getOrNull(index)?.let { onOpenBook(it.bookUrl) }
         },
         onPreview = { index ->
-            books.getOrNull(index)?.let(onOpenBookInfo)
+            books.getOrNull(index)?.let { onOpenBookInfo(it, null) }
         },
         // 首页内容整体有 16dp 水平边距；3D 书架要铺到屏幕两侧，
         // 用负边距抵掉，否则两端书脊会被裁掉一截。
@@ -1987,7 +2245,7 @@ private fun HomeDimensionalShelf(
 private fun HomeDiagonalCovers(
     books: ImmutableList<HomeCarouselBookUi>,
     onOpenBook: (String) -> Unit,
-    onOpenBookInfo: (HomeCarouselBookUi) -> Unit,
+    onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
     fadeTopEdge: Boolean = true,
 ) {
     val headerBooks = remember(books) {
@@ -2001,30 +2259,33 @@ private fun HomeDiagonalCovers(
             )
         }.toImmutableList()
     }
-    // 关闭首页标题、斜向封面顶到最上方时，再把整块封面墙往上提 15dp：
+    // 关闭首页标题、斜向封面顶到最上方时，再把整块封面墙往上提 30dp：
     // 容器同步减高，下面的组件才会一起上移，而不是只在原地叠一层空白。
-    val topLift = if (fadeTopEdge) 0.dp else 15.dp
+    val topLift = if (fadeTopEdge) 0.dp else 30.dp
+    // 整块封面墙滚出屏幕后停掉自动滚动：不在屏幕上还在每帧滚一遍纯属白烧电。
+    val (onScreenModifier, isOnScreen) = rememberIsOnScreen()
     Box(
         modifier = Modifier
             .fillMaxWidth()
             // 和立体书架一样铺满屏幕两侧，不受首页 16dp 内容边距影响。
             .extendIntoHorizontalPadding(16.dp)
-            .height(338.dp - topLift),
+            .height(338.dp - topLift)
+            .then(onScreenModifier),
     ) {
         BookshelfHeader(
             style = BookshelfHeaderStyle.Diagonal,
             books = headerBooks,
             diagonalHeight = 338.dp,
-            autoScroll = LocalConfig.homeDiagonalCoversAutoScroll,
+            autoScroll = LocalConfig.homeDiagonalCoversAutoScroll && isOnScreen,
             fadeTopEdge = fadeTopEdge,
             // 顶部不做渐隐时，底部过渡加宽，封面和下方内容衔接更柔和。
             bottomFadeExtra = if (fadeTopEdge) 0.dp else 48.dp,
             onOpen = { index ->
                 // 首页只做发现入口：点封面进详情页，不直接开始阅读。
-                books.getOrNull(index)?.let(onOpenBookInfo)
+                books.getOrNull(index)?.let { onOpenBookInfo(it, null) }
             },
             onPreview = { index ->
-                books.getOrNull(index)?.let(onOpenBookInfo)
+                books.getOrNull(index)?.let { onOpenBookInfo(it, null) }
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -2033,31 +2294,119 @@ private fun HomeDiagonalCovers(
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ToReadListCard(
     books: ImmutableList<HomeToReadBookUi>,
     onOpenBook: (String) -> Unit,
-    onOpenBookInfo: (HomeCarouselBookUi) -> Unit,
+    onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
+    onOpenMore: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
+    HomeBookListCard(
+        books = books,
+        titleRes = R.string.to_read_list,
+        iconName = "list",
+        startTextRes = R.string.start,
+        sharedKeyPrefix = "home-to-read-list",
+        emptyTextRes = R.string.reading_list_empty,
+        onOpenBook = onOpenBook,
+        onOpenBookInfo = onOpenBookInfo,
+        onOpenMore = onOpenMore,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+    )
+}
+
+/** 首页「在读清单」：书架「在读」分组，去掉当前正在阅读的那本。 */
+@Composable
+private fun InProgressListCard(
+    books: ImmutableList<HomeToReadBookUi>,
+    onOpenBook: (String) -> Unit,
+    onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
+    onOpenMore: () -> Unit,
+) {
+    HomeBookListCard(
+        books = books,
+        titleRes = R.string.reading_list_in_progress,
+        iconName = "albums",
+        startTextRes = R.string.continue_read,
+        sharedKeyPrefix = "home-in-progress-list",
+        emptyTextRes = R.string.reading_list_in_progress_empty,
+        onOpenBook = onOpenBook,
+        onOpenBookInfo = onOpenBookInfo,
+        onOpenMore = onOpenMore,
+    )
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun HomeBookListCard(
+    books: ImmutableList<HomeToReadBookUi>,
+    @StringRes titleRes: Int,
+    iconName: String,
+    @StringRes startTextRes: Int,
+    sharedKeyPrefix: String,
+    @StringRes emptyTextRes: Int,
+    onOpenBook: (String) -> Unit,
+    onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
+    onOpenMore: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
+    val imageLoader = koinInject<ImageLoader>()
+    val glowBook = books.firstOrNull()
+    val glowSeed = rememberImageSeedColor(
+        imageLoader = imageLoader,
+        data = glowBook?.coverPath,
+        requestKey = glowBook?.coverPath,
+    ) ?: LegadoTheme.colorScheme.primary
+    val dark = LegadoTheme.isDark
+    val glowTint = glowSeed.forGlowTint(dark)
+    // 卡片正文只列前几本，其余进「查看更多」二级页。
+    val previewBooks = books.take(TO_READ_LIST_PREVIEW_COUNT)
+
     GlassCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // 和「正在阅读」卡片同一套封面取色柔光；这里固定在左上角，
+            // 颜色取待读清单第一本书的封面，让整张卡片和书列有颜色上的归属。
+            Canvas(Modifier.matchParentSize()) {
+                if (!MochiGlow.enabled) return@Canvas
+                // 与「随机推荐」经典横排完全同一套柔光参数，只是颜色固定取第一本待读书的封面。
+                val center = Offset(52.dp.toPx(), 62.dp.toPx())
+                val radius = 156.dp.toPx()
+                val strength = if (dark) 0.24375f else 0.192f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0f to glowTint.copy(alpha = strength),
+                        0.55f to glowTint.copy(alpha = strength * 0.45f),
+                        1f to glowTint.copy(alpha = 0f),
+                        center = center,
+                        radius = radius,
+                    ),
+                    center = center,
+                    radius = radius,
+                )
+            }
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 MochiIonicon(
-                    name = "list",
+                    name = iconName,
                     contentDescription = null,
                     style = MochiIconStyle.Filled,
                     tint = LegadoTheme.colorScheme.primary,
                     size = 22.dp,
                 )
                 AppText(
-                    text = stringResource(R.string.to_read_list),
+                    text = stringResource(titleRes),
                     style = LegadoTheme.typography.titleMediumEmphasized,
                 )
                 Spacer(modifier = Modifier.weight(1f))
@@ -2075,17 +2424,36 @@ private fun ToReadListCard(
 
             if (books.isEmpty()) {
                 AppText(
-                    text = stringResource(R.string.reading_list_empty),
+                    text = stringResource(emptyTextRes),
                     style = LegadoTheme.typography.bodySmall,
                     color = LegadoTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                books.forEachIndexed { index, book ->
+                previewBooks.forEachIndexed { index, book ->
+                    val coverKey = bookCoverSharedElementKey(book.bookUrl, sharedKeyPrefix)
+                    val startKey = readerStartButtonSharedElementKey(
+                        book.bookUrl,
+                        sharedKeyPrefix,
+                    )
+                    // 按钮是胶囊；阅读页据此从 20dp 圆角连续展开到整页屏幕圆角。
+                    rememberSharedCoverSourceRadius(startKey, 20.dp)
+                    val startSharedModifier = if (
+                        sharedTransitionScope != null && animatedVisibilityScope != null
+                    ) {
+                        with(sharedTransitionScope) {
+                            Modifier.sharedBounds(
+                                rememberSharedContentState(startKey),
+                                animatedVisibilityScope,
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpenBookInfo(book.toCarouselUi()) }
+                            .clickable { onOpenBookInfo(book.toCarouselUi(), coverKey) }
                             .padding(horizontal = 2.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2099,18 +2467,22 @@ private fun ToReadListCard(
                         Box(
                             modifier = Modifier
                                 .width(36.dp)
-                                .aspectRatio(5f / 7f)
-                                .clip(RoundedCornerShape(8.dp)),
+                                .aspectRatio(5f / 7f),
                         ) {
                             BookshelfCover(
                                 name = book.name,
                                 author = book.author,
                                 path = book.coverPath,
                                 sourceOrigin = book.origin,
-                                radius = 0.dp,
+                                radius = 8.dp,
                                 modifier = Modifier.fillMaxSize(),
                                 coverModifier = Modifier.fillMaxSize(),
                                 bookUrl = book.bookUrl,
+                                crossfadeOnLoad = false,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                sharedCoverKey = coverKey,
+                                sharedClipRadius = 8.dp,
                             )
                         }
                         Column(
@@ -2135,27 +2507,83 @@ private fun ToReadListCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        SmallTonalButton(
-                            onClick = { onOpenBook(book.bookUrl) },
-                            modifier = Modifier
-                                .width(84.dp)
-                                .height(40.dp),
-                            text = stringResource(R.string.start),
-                            containerColor = if (index == 0) {
-                                LegadoTheme.colorScheme.onSurface
-                            } else null,
-                            contentColor = if (index == 0) {
-                                LegadoTheme.colorScheme.surface
-                            } else {
-                                LegadoTheme.colorScheme.onSurfaceVariant
-                            },
+                        // 只有第一本给主操作按钮；其余行只作为打开入口，
+                        // 一列重复按钮会把卡片挤成按钮墙。
+                        if (index == 0) {
+                            SmallTonalButton(
+                                onClick = { onOpenBook(book.bookUrl) },
+                                modifier = Modifier
+                                    .width(84.dp)
+                                    .height(40.dp)
+                                    .then(startSharedModifier),
+                                text = stringResource(startTextRes),
+                                containerColor = LegadoTheme.colorScheme.onSurface,
+                                contentColor = LegadoTheme.colorScheme.surface,
+                            )
+                        }
+                    }
+                }
+                if (books.size > previewBooks.size) {
+                    // 超过卡片容量时给一条整行长按钮；现代黑白下按底色明暗反色。
+                    val monochrome =
+                        ThemeResolver.resolveThemeMode(
+                            LocalAppUiConfiguration.current.theme.appTheme
+                        ) == AppThemeMode.Monochrome
+                    val lightBackground =
+                        LegadoTheme.colorScheme.background.luminance() > 0.5f
+                    val moreContainer = when {
+                        !monochrome -> LegadoTheme.colorScheme.primary
+                        lightBackground -> Color.Black
+                        else -> Color.White
+                    }
+                    val moreContent = when {
+                        !monochrome -> LegadoTheme.colorScheme.onPrimary
+                        lightBackground -> Color.White
+                        else -> Color.Black
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(moreContainer)
+                            .clickable { onOpenMore() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        AppText(
+                            text = stringResource(R.string.to_read_list_view_more),
+                            style = LegadoTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = moreContent,
                         )
                     }
                 }
             }
+            }
         }
     }
 }
+
+private const val TO_READ_LIST_PREVIEW_COUNT = 5
+
+/** 「正在阅读」柔光在页面停手后多久恢复漂移（滑动期间一律暂停）。 */
+private const val GLOW_RESUME_DELAY_MS = 3_000L
+
+/** 柔光相位推进间隔：慢速漂移不需要逐帧刷新，14Hz 已足够平滑且省掉大半重绘。 */
+private const val GLOW_TICK_MS = 70L
+
+/** 柔光绕一圈的周期。 */
+private const val GLOW_DRIFT_PERIOD_MS = 39_000f
+
+/** 柔光呼吸的半周期（收缩 ↔ 扩张各 4.7s）。 */
+private const val GLOW_BREATHE_HALF_MS = 4_700f
+
+/** 冷启动首帧先组合几个首页组件，其余等首帧上屏后再补，避免开屏掉帧。 */
+private const val DASHBOARD_FIRST_FRAME_SLOT_COUNT = 2
+
+/** 渐进组合每帧补充的组件数：把十几张卡的组合尖峰摊到多帧，开屏遮罩盖着时看不出来。 */
+private const val DASHBOARD_SLOT_STEP = 2
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -2164,6 +2592,8 @@ private fun RecentBookCard(
     onClick: () -> Unit,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    /** 首页正在滑动：柔光停在当前相位，停手 GLOW_RESUME_DELAY_MS 后才继续。 */
+    glowPaused: Boolean = false,
 ) {
     // 「正在阅读」封面与「最近阅读」横向卡片统一：同一宽度常量、同一书架圆角。
     val coverShape = LocalAppUiConfiguration.current.bookshelf.coverCornerShape()
@@ -2173,40 +2603,62 @@ private fun RecentBookCard(
         data = book?.coverPath,
         requestKey = book?.coverPath,
     )
-    val tint = seedColor ?: LegadoTheme.colorScheme.secondary
+    val tint = (seedColor ?: LegadoTheme.colorScheme.secondary)
+        .forGlowTint(LegadoTheme.isDark)
     val dark = LegadoTheme.isDark
+    val (onScreenModifier, isOnScreen) = rememberIsOnScreen()
     GlassCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(onScreenModifier),
         onClick = if (book?.bookUrl != null) onClick else null,
     ) {
         Box(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            // 封面取色柔光：在卡片内随机方向缓慢漂移，不再是固定死在左上角。
-            val glow = rememberInfiniteTransition(label = "recentBookGlow")
+            // 封面取色柔光：覆盖整张卡片缓慢漂移；起始相位和旋转方向都随机，
+            // 不再固定从左半边逆时针绕圈。
+            // 用可停的 Animatable 而不是 rememberInfiniteTransition：卡片滚出屏幕后
+            // 停止推进，回来再接着走，避免看不见的卡片每帧都重绘。
             val phase = remember(book?.bookUrl) { kotlin.random.Random.nextFloat() * 6.2832f }
-            val drift by glow.animateFloat(
-                initialValue = 0f,
-                targetValue = 6.2832f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 39_000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart,
-                ),
-                label = "recentBookGlowAngle",
-            )
+            val clockwise = remember(book?.bookUrl) { kotlin.random.Random.nextBoolean() }
+            val direction = if (clockwise) 1f else -1f
+            // 柔光是极慢的漂移（39s 一圈）和呼吸（4.7s 半周期），没必要按屏幕刷新率逐帧推进：
+            // 每帧重绘会把整张玻璃卡片的面色/模糊/高光链整条重算一遍（模拟器实测 28ms/帧）。
+            // 改成 ~14Hz 的定时器推进相位，肉眼分辨不出，重绘次数降到 1/4~1/6。
+            val drift = remember { mutableFloatStateOf(phase) }
+            val breathe = remember { mutableFloatStateOf(0f) }
+            // isOnScreen = 卡片在可视范围内且应用在前台；任一不满足就停在当前相位，不在看不见时继续跑。
+            // glowPaused = 首页正在滑动：滑动期间同样停在当前相位，停手 3s 后才继续漂移。
+            LaunchedEffect(isOnScreen, glowPaused, book?.bookUrl) {
+                if (!isOnScreen || glowPaused) return@LaunchedEffect
+                // 恢复前先静置 3s：手指停住但还在惯性滚动时不要立刻动起来。
+                delay(GLOW_RESUME_DELAY_MS)
+                val driftBase = drift.floatValue
+                val breatheBase = breathe.floatValue
+                val startNs = System.nanoTime()
+                while (isActive) {
+                    delay(GLOW_TICK_MS)
+                    val elapsedMs = (System.nanoTime() - startNs) / 1_000_000f
+                    drift.floatValue =
+                        driftBase + direction * 6.2832f * (elapsedMs / GLOW_DRIFT_PERIOD_MS)
+                    // 呼吸是 0→1→0 的三角波，按当前值反推出它在半个周期里的位置，暂停再继续时不会跳变。
+                    val half = GLOW_BREATHE_HALF_MS
+                    val t = (breatheBase * half + elapsedMs) % (2f * half)
+                    breathe.floatValue = if (t < half) t / half else 1f - (t - half) / half
+                }
+            }
             Canvas(Modifier.matchParentSize()) {
-                val angle = drift + phase
-                val baseX = 78.dp.toPx()
-                val baseY = 82.dp.toPx()
-                // 轨道只占卡片左侧一小片，避免光团跑到文字上。
-                val orbitX = 52.dp.toPx()
-                val orbitY = 34.dp.toPx()
+                if (!MochiGlow.enabled) return@Canvas
+                val angle = drift.floatValue
+                // 以卡片中心为圆心做椭圆轨道，横向覆盖到左右两侧，纵向覆盖上下大半张卡。
                 val center = Offset(
-                    x = (baseX + cos(angle) * orbitX).coerceIn(0f, size.width),
-                    y = (baseY + sin(angle) * orbitY).coerceIn(0f, size.height),
+                    x = size.width * (0.5f + 0.34f * cos(angle)),
+                    y = size.height * (0.5f + 0.30f * sin(angle)),
                 )
-                val strength = if (dark) 0.24375f else 0.1495f
-                val radius = (156.dp.toPx() * (0.92f + 0.08f * sin(angle * 1.7f)))
+                val strength = if (dark) 0.24375f else 0.192f
+                // 呼吸只改半径，不碰透明度，避免深色下忽明忽暗。
+                val radius = 156.dp.toPx() * (0.92f + 0.16f * breathe.floatValue)
                 drawCircle(
                     brush = Brush.radialGradient(
                         0f to tint.copy(alpha = strength),
@@ -2224,7 +2676,7 @@ private fun RecentBookCard(
                     start = 16.dp,
                     end = 16.dp,
                     top = 16.dp,
-                    bottom = 26.dp,
+                    bottom = 24.7.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -2298,6 +2750,7 @@ private fun RecentBookCard(
                                     .fillMaxSize()
                                     .clip(coverShape),
                                 coverModifier = Modifier.fillMaxSize(),
+                                crossfadeOnLoad = false,
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
                                 sharedCoverKey = book.bookUrl?.let(::bookCoverSharedElementKey),
@@ -2325,9 +2778,11 @@ private fun RecentBookCard(
                             book.chapterTitle?.takeIf { it.isNotBlank() }?.let { chapter ->
                                 AppText(
                                     text = chapter,
+                                    // 跑马灯本身只在文字溢出时才会跑；再叠加可视判断，
+                                    // 卡片滚出屏幕或应用退到后台时立刻停，不再空转。
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .basicMarquee(),
+                                        .then(if (isOnScreen) Modifier.basicMarquee() else Modifier),
                                     style = LegadoTheme.typography.bodySmall,
                                     color = LegadoTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -2396,7 +2851,17 @@ private fun RecentBooksSection(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     modifier: Modifier = Modifier,
+    /** 0 = 横向封面卡片，1 = 竖向列表（和待读清单同一套排版）。 */
+    layout: Int = 0,
 ) {
+    if (layout == 1) {
+        RecentBooksListCard(
+            books = books,
+            onBookClick = onBookClick,
+            modifier = modifier,
+        )
+        return
+    }
     val configuration = LocalConfiguration.current
     val maxItems = if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
         RECENT_BOOKS_LANDSCAPE_LIMIT
@@ -2469,6 +2934,140 @@ private fun RecentBooksSection(
     }
 }
 
+/**
+ * 首页「最近阅读」的列表样式：和待读清单同一套排版——左上角封面取色柔光、行内序号+封面+书名，
+ * 但最多 5 本，右上角不带数量胶囊。
+ */
+@Composable
+private fun RecentBooksListCard(
+    books: List<HomeRecentBookUi>,
+    onBookClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val imageLoader = koinInject<ImageLoader>()
+    val glowBook = books.firstOrNull()
+    val glowSeed = rememberImageSeedColor(
+        imageLoader = imageLoader,
+        data = glowBook?.coverPath,
+        requestKey = glowBook?.coverPath,
+    ) ?: LegadoTheme.colorScheme.primary
+    val dark = LegadoTheme.isDark
+    val glowTint = glowSeed.forGlowTint(dark)
+    val visibleBooks = books.take(TO_READ_LIST_PREVIEW_COUNT)
+
+    GlassCard(modifier = modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Canvas(Modifier.matchParentSize()) {
+                if (!MochiGlow.enabled) return@Canvas
+                val center = Offset(52.dp.toPx(), 62.dp.toPx())
+                val radius = 156.dp.toPx()
+                val strength = if (dark) 0.24375f else 0.192f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0f to glowTint.copy(alpha = strength),
+                        0.55f to glowTint.copy(alpha = strength * 0.45f),
+                        1f to glowTint.copy(alpha = 0f),
+                        center = center,
+                        radius = radius,
+                    ),
+                    center = center,
+                    radius = radius,
+                )
+            }
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AppIcon(
+                        imageVector = Icons.Default.History,
+                        contentDescription = null,
+                        tint = LegadoTheme.colorScheme.primary,
+                    )
+                    AppText(
+                        text = stringResource(R.string.home_recent_books),
+                        style = LegadoTheme.typography.titleMediumEmphasized,
+                    )
+                }
+                if (visibleBooks.isEmpty()) {
+                    AppText(
+                        text = stringResource(R.string.home_no_recent_reading),
+                        style = LegadoTheme.typography.bodySmall,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    visibleBooks.forEachIndexed { index, book ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { book.bookUrl?.let(onBookClick) }
+                                .padding(horizontal = 2.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AppText(
+                                text = "${index + 1}",
+                                style = LegadoTheme.typography.labelMedium,
+                                color = LegadoTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.width(14.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(36.dp)
+                                    .aspectRatio(5f / 7f),
+                            ) {
+                                BookshelfCover(
+                                    name = book.name,
+                                    author = book.author,
+                                    path = book.coverPath,
+                                    sourceOrigin = book.origin,
+                                    radius = 8.dp,
+                                    modifier = Modifier.fillMaxSize(),
+                                    coverModifier = Modifier.fillMaxSize(),
+                                    bookUrl = book.bookUrl,
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                AppText(
+                                    text = book.name,
+                                    style = LegadoTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                AppText(
+                                    text = book.chapterTitle
+                                        ?: book.author.takeIf { it.isNotBlank() }
+                                        ?: "",
+                                    style = LegadoTheme.typography.bodySmall,
+                                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            book.chapterProgress?.let { progress ->
+                                AppText(
+                                    text = "${(progress * 100).roundToInt()}%",
+                                    style = LegadoTheme.typography.labelSmall,
+                                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun RecentHistoryBookCard(
     book: HomeRecentBookUi,
@@ -2499,6 +3098,7 @@ private fun RecentHistoryBookCard(
             sourceOrigin = book.origin,
             modifier = Modifier.fillMaxSize(),
             coverModifier = Modifier.fillMaxSize(),
+            crossfadeOnLoad = false,
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
             sharedCoverKey = book.bookUrl?.let(::bookCoverSharedElementKey),
@@ -2881,6 +3481,7 @@ private fun HomeDashboardSettingsSheet(
     carouselAutoPlay: Boolean,
     carouselStyle: Int,
     recentProgressStyle: Int,
+    recentBooksLayout: Int,
     dashboardLongPressEditEnabled: Boolean,
     homeHeaderVisible: Boolean,
     onSectionVisibilityChanged: (HomeDashboardSection, Boolean) -> Unit,
@@ -2889,6 +3490,7 @@ private fun HomeDashboardSettingsSheet(
     onCarouselAutoPlayChanged: (Boolean) -> Unit,
     onCarouselStyleChanged: (Int) -> Unit,
     onRecentProgressStyleChanged: (Int) -> Unit,
+    onRecentBooksLayoutChanged: (Int) -> Unit,
     onDashboardLongPressEditChanged: (Boolean) -> Unit,
     onHomeHeaderVisibleChanged: (Boolean) -> Unit,
 ) {
@@ -3004,6 +3606,43 @@ private fun HomeDashboardSettingsSheet(
                         },
                     )
                 }
+                // 「最近阅读」布局：横向封面卡片 / 竖向列表（类似待读清单）。
+                if (visible && section == HomeDashboardSection.RecentBooks) {
+                    val cardLayoutLabel = stringResource(R.string.home_recent_books_layout_card)
+                    val listLayoutLabel = stringResource(R.string.home_recent_books_layout_list)
+                    val layoutOptions = remember(cardLayoutLabel, listLayoutLabel) {
+                        persistentListOf(
+                            AppChoiceOption("0", cardLayoutLabel),
+                            AppChoiceOption("1", listLayoutLabel),
+                        )
+                    }
+                    AppChoiceDropdown(
+                        options = layoutOptions,
+                        selectedId = recentBooksLayout.toString(),
+                        onSelect = { id -> onRecentBooksLayoutChanged(id.toIntOrNull() ?: 0) },
+                        title = stringResource(R.string.home_recent_books_layout),
+                        modifier = Modifier.fillMaxWidth(),
+                        compact = true,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppText(
+                                text = stringResource(R.string.home_recent_books_layout),
+                                style = LegadoTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AppText(
+                                text = if (recentBooksLayout == 1) listLayoutLabel else cardLayoutLabel,
+                                style = LegadoTheme.typography.bodyMedium,
+                                color = LegadoTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
                 // 「最近阅读进度样式」已去掉：正在阅读卡片只保留底部横向进度条，
                 // 右侧那个圆形百分比环不再提供。
             }
@@ -3022,6 +3661,12 @@ private fun HomeDashboardSettingsSheet(
                 title = stringResource(R.string.home_dashboard_homepage_modules),
                 checked = homepageModulesEnabled,
                 onCheckedChange = onHomepageModulesEnabledChanged,
+            )
+            // 全局柔光总开关：关掉后首页各组件、书列二级页、阅读记录等处不再画封面取色光晕。
+            TinySwitchSettingItem(
+                title = stringResource(R.string.home_dashboard_glow_effect),
+                checked = MochiGlow.enabled,
+                onCheckedChange = { MochiGlow.setGlowEnabled(it) },
             )
         }
     }
@@ -3125,6 +3770,8 @@ private fun ReadingGoalSheet(
         show = dialog != null,
         onDismissRequest = onDismiss,
         title = stringResource(R.string.home_set_reading_goal),
+        // 滚轮 sheet 固定半屏：允许上拉全屏会把滚轮拉高、标题和按钮跟着飘。
+        mochiLargeAllowed = false,
         // 取消 / 确认改成标题左右两侧的圆形按钮，和标签库快速添加 sheet 一致。
         startAction = {
             MochiIconButton(
@@ -3190,6 +3837,7 @@ private fun HomeSheets(
     carouselAutoPlay: Boolean,
     carouselStyle: Int,
     recentProgressStyle: Int,
+    recentBooksLayout: Int,
     dashboardLongPressEditEnabled: Boolean,
     homeHeaderVisible: Boolean,
     onIntent: (HomeIntent) -> Unit,
@@ -3202,6 +3850,7 @@ private fun HomeSheets(
         carouselAutoPlay = carouselAutoPlay,
         carouselStyle = carouselStyle,
         recentProgressStyle = recentProgressStyle,
+        recentBooksLayout = recentBooksLayout,
         dashboardLongPressEditEnabled = dashboardLongPressEditEnabled,
         homeHeaderVisible = homeHeaderVisible,
         onSectionVisibilityChanged = { section, visible ->
@@ -3221,6 +3870,9 @@ private fun HomeSheets(
         },
         onRecentProgressStyleChanged = { style ->
             onIntent(HomeIntent.SetRecentProgressStyle(style))
+        },
+        onRecentBooksLayoutChanged = { layout ->
+            onIntent(HomeIntent.SetRecentBooksLayout(layout))
         },
         onDashboardLongPressEditChanged = { enabled ->
             onIntent(HomeIntent.SetDashboardLongPressEditEnabled(enabled))
@@ -3263,6 +3915,8 @@ private fun AppModalBottomSheet(
     title: String? = null,
     mochiLayout: io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout =
         io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout.HalfScreen,
+    /** Mochi 下是否允许上拉到全屏；false 时最高停在半屏。 */
+    mochiLargeAllowed: Boolean = true,
     startAction: (@Composable () -> Unit)? = null,
     endAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -3272,11 +3926,47 @@ private fun AppModalBottomSheet(
         onDismissRequest = onDismissRequest,
         title = title,
         mochiLayout = mochiLayout,
+        mochiLargeAllowed = mochiLargeAllowed,
         startAction = startAction,
         endAction = endAction,
     ) {
         content()
     }
+}
+
+/**
+ * 观察某个节点是否还落在屏幕可视范围内、且应用在前台，用来暂停看不见的动画。
+ *
+ * 返回的 Modifier 要挂在被观察的根节点上；位置随滚动变化会重新回调，所以能及时发现离屏。
+ * 退到后台时即使节点还在可视范围里也算「不可见」，否则看不见的卡片仍会逐帧重绘。
+ */
+@Composable
+private fun rememberIsOnScreen(): Pair<Modifier, Boolean> {
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    var onScreen by remember { mutableStateOf(true) }
+    var foreground by remember { mutableStateOf(true) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        foreground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> foreground = true
+                Lifecycle.Event.ON_PAUSE -> foreground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val modifier = Modifier.onGloballyPositioned { coordinates ->
+        val top = coordinates.positionInWindow().y
+        val bottom = top + coordinates.size.height
+        val visible = bottom > 0f && top < screenHeightPx
+        if (onScreen != visible) onScreen = visible
+    }
+    return modifier to (onScreen && foreground)
 }
 
 @StringRes
@@ -3285,6 +3975,7 @@ private fun HomeDashboardSection.labelRes(): Int = when (this) {
     HomeDashboardSection.DiagonalCovers -> R.string.bookshelf_header_diagonal
     HomeDashboardSection.RecentBook -> R.string.home_recent_reading
     HomeDashboardSection.ToReadList -> R.string.to_read_list
+    HomeDashboardSection.ReadingList -> R.string.reading_list_in_progress
     HomeDashboardSection.BookCarousel -> R.string.home_random_recommend
     HomeDashboardSection.TotalReadBooks -> R.string.home_total_read_books
     HomeDashboardSection.TotalReadTime -> R.string.home_total_reading_time

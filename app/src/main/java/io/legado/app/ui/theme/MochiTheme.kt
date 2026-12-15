@@ -42,7 +42,16 @@ internal fun ProvideMochiTheme(
     val typography = MaterialTheme.typography
     val settings = LocalAppUiConfiguration.current
     val registry = LocalMochiBackdropRegistry.current ?: remember { MochiBackdropRegistry() }
-    val colors = remember(colorScheme, isDark) { colorScheme.toMochiColorScheme(isDark) }
+    // 外观设置里的「容器不透明度」以前只乘在自家 Material 卡片的底色上，Mochi 自己的容器
+    // （卡片、对话框、下拉面板、输入框、标签栏）读的是 surfaceContainer*，完全不看这个值，
+    // 所以自定义背景会被这些实色容器挡住。这里把不透明度折进 Mochi 的容器色角色，
+    // 页面底色（background/surface）保持不透明，只让「容器」透出背景。
+    val containerAlpha = (settings.theme.containerOpacity / 100f).coerceIn(0.05f, 1f)
+    val colors = remember(colorScheme, isDark, containerAlpha) {
+        colorScheme.toMochiColorScheme(isDark).let { base ->
+            if (containerAlpha >= 1f) base else base.withContainerAlpha(containerAlpha)
+        }
+    }
     val controlPalette = remember(colorScheme, isDark, monochrome) {
         if (!monochrome) {
             null
@@ -95,6 +104,22 @@ internal fun ProvideMochiTheme(
         },
     )
 }
+
+/**
+ * 把「容器不透明度」折进 Mochi 的容器色角色。
+ *
+ * 只动 surfaceVariant / surfaceContainer* 这一组（卡片、对话框、下拉面板、输入框、标签栏读的就是它们），
+ * background / surface / surfaceBright / surfaceDim 保持不透明：那是页面底色，跟着变会让整页
+ * 都透出壁纸，文字对比度也会一起崩。
+ */
+private fun MochiColorScheme.withContainerAlpha(alpha: Float): MochiColorScheme = copy(
+    surfaceVariant = surfaceVariant.copy(alpha = alpha),
+    surfaceContainerLowest = surfaceContainerLowest.copy(alpha = alpha),
+    surfaceContainerLow = surfaceContainerLow.copy(alpha = alpha),
+    surfaceContainer = surfaceContainer.copy(alpha = alpha),
+    surfaceContainerHigh = surfaceContainerHigh.copy(alpha = alpha),
+    surfaceContainerHighest = surfaceContainerHighest.copy(alpha = alpha),
+)
 
 /**
  * 给非 Mochi 引擎兜底的 Mochi 风格 Toast 宿主。

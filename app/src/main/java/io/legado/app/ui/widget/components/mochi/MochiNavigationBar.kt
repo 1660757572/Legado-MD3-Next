@@ -26,6 +26,8 @@ internal fun AppMochiNavigationBar(
     modifier: Modifier = Modifier,
     showLabel: Boolean = true,
     alwaysShowLabel: Boolean = true,
+    /** 「选中时显示」的排版：vertical = 图标下方，horizontal = 图标右侧。 */
+    selectedLabelLayout: String = "vertical",
     floating: Boolean = false,
     glass: Boolean = true,
     /** MochiTabBar 自带的 bottomAccessory：固定贴在标签栏上方，和标签栏共用同一块玻璃。 */
@@ -57,13 +59,19 @@ internal fun AppMochiNavigationBar(
             .focusable(),
         // 只有图标时走库里的 iconOnlyBehavior：项宽收窄、选中块接近圆形，
         // 不再走「behavior(showLabels=false)」那种「高度不变、只藏字」的假仅图标。
-        behavior = if (!showLabel) {
-            MochiTabBarDefaults.iconOnlyBehavior(
+        behavior = when {
+            !showLabel -> MochiTabBarDefaults.iconOnlyBehavior(
                 height = height,
                 itemWidth = if (floating) 56.dp else 60.dp,
             )
-        } else {
-            MochiTabBarDefaults.behavior(
+            // 「选中时显示」横排：沿用 iconOnly 的圆形选中块，只让选中项在图标右侧长出标签。
+            !alwaysShowLabel && selectedLabelLayout == "horizontal" ->
+                MochiTabBarDefaults.iconOnlyBehavior(
+                    height = height,
+                    itemWidth = if (floating) 56.dp else 60.dp,
+                    selectedLabelOnly = true,
+                )
+            else -> MochiTabBarDefaults.behavior(
                 height = height,
                 itemWidth = if (floating) 76.dp else 92.dp,
                 showLabels = true,

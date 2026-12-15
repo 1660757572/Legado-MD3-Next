@@ -10,11 +10,15 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -37,6 +41,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowLeft
 import androidx.compose.material.icons.automirrored.filled.ArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +55,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -78,11 +86,19 @@ import io.legado.app.ui.book.readRecord.component.StatItem
 import io.legado.app.ui.book.readRecord.component.ShelfProgressCard
 import io.legado.app.ui.book.readRecord.component.StatsGridCard
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.MochiGlow
 import io.legado.app.ui.theme.adaptiveContentPaddingOnlyVertical
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
+import io.legado.app.ui.theme.forGlowTint
+import ui.feice.mochi.picker.MochiDate
+import ui.feice.mochi.picker.MochiDatePicker
+import ui.feice.mochi.picker.toLocalDate
+import io.legado.app.ui.theme.rememberImageSeedColor
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.widget.components.button.series.MediumPlainButton
+import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
+import io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.heatmap.HeatmapMode
 import io.legado.app.ui.widget.components.image.cover.CoilBookCover
@@ -94,13 +110,20 @@ import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
+import coil3.ImageLoader
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import io.legado.app.ui.widget.components.icon.AppIcon
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSkeleton
+import ui.feice.mochi.shape.MochiRoundedRectangle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,9 +182,9 @@ fun ReadRecordOverviewScreen(
         listState.scrollToItem(0)
         gridState.scrollToItem(0)
     }
-    // 切换日/周/月/年/总以及前后翻日期时，卡片数量与高度都会变，旧的滚动位置会把
-    // 新周期的开头顶到屏幕外（只剩半张图）。每次周期或参考日期变化都回到顶部。
-    LaunchedEffect(state.period, state.referenceDate) {
+    // 切换日/周/月/年周期时卡片结构会变，回到顶部；同一周期内前后翻日期保留当前位置，
+    // 方便在榜单/日历同一屏位置对照前后两天的数据。
+    LaunchedEffect(state.period) {
         listState.scrollToItem(0)
         gridState.scrollToItem(0)
     }
@@ -196,7 +219,11 @@ fun ReadRecordOverviewScreen(
                         period = state.period,
                         referenceDate = state.referenceDate,
                         onPrevClick = { onIntent(ReadRecordOverviewIntent.PreviousDate) },
-                        onNextClick = { onIntent(ReadRecordOverviewIntent.NextDate) }
+                        onNextClick = { onIntent(ReadRecordOverviewIntent.NextDate) },
+                        onDateSelected = {
+                            onIntent(ReadRecordOverviewIntent.SetReferenceDate(it))
+                        },
+                        onJumpToToday = { onIntent(ReadRecordOverviewIntent.JumpToToday) },
                     )
                 }
             )
@@ -233,7 +260,14 @@ fun ReadRecordOverviewScreen(
             add(OverviewCardType.Calendar)
         }
 
-        if (isLandscape) {
+        if (state.isLoading) {
+            ReadRecordOverviewSkeleton(
+                isLandscape = isLandscape,
+                padding = padding,
+                navigationBottom = navigationBottom,
+                bottomOverlay = bottomOverlay,
+            )
+        } else if (isLandscape) {
             // 横屏总览改双列瀑布流：各卡片高度天然不齐，固定网格会在短卡下方留大片空白。
             // 卡片自身在双列里不再保留整页边距，改由网格统一给 16dp 外边距 + 8dp 列间距，
             // 否则两侧 12/16dp 内边距会把中间缝扩大到 30dp 以上。
@@ -261,6 +295,7 @@ fun ReadRecordOverviewScreen(
                     OverviewCardContent(
                         type = cards[index],
                         state = state,
+                        onIntent = onIntent,
                         loadBookCover = loadBookCover,
                         onBookClick = onBookClick,
                         horizontalPadding = 0.dp,
@@ -288,11 +323,104 @@ fun ReadRecordOverviewScreen(
                     OverviewCardContent(
                         type = cards[index],
                         state = state,
+                        onIntent = onIntent,
                         loadBookCover = loadBookCover,
                         onBookClick = onBookClick,
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReadRecordOverviewSkeleton(
+    isLandscape: Boolean,
+    padding: PaddingValues,
+    navigationBottom: Dp,
+    bottomOverlay: Dp,
+) {
+    val contentPadding = adaptiveContentPaddingOnlyVertical(
+        top = padding.calculateTopPadding(),
+        bottom = maxOf(
+            padding.calculateBottomPadding(),
+            navigationBottom,
+            bottomOverlay,
+            120.dp,
+        ) + 24.dp
+    )
+    val heights = remember { listOf(188.dp, 224.dp, 176.dp, 208.dp) }
+
+    if (isLandscape) {
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(2),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = contentPadding,
+        ) {
+            items(heights.size) { index ->
+                OverviewSkeletonCard(heights[index])
+            }
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
+        ) {
+            items(heights.size) { index ->
+                OverviewSkeletonCard(heights[index])
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewSkeletonCard(height: Dp) {
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .adaptiveHorizontalPadding(vertical = 8.dp)
+            .height(height)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MochiSkeleton(
+                    loading = true,
+                    modifier = Modifier.size(22.dp),
+                    shape = MochiRoundedRectangle(7.dp),
+                ) {}
+                MochiSkeleton(
+                    loading = true,
+                    modifier = Modifier
+                        .width(112.dp)
+                        .height(18.dp),
+                    shape = MochiRoundedRectangle(6.dp),
+                ) {}
+            }
+            MochiSkeleton(
+                loading = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                shape = MochiRoundedRectangle(16.dp),
+            ) {}
+            MochiSkeleton(
+                loading = true,
+                modifier = Modifier
+                    .fillMaxWidth(0.62f)
+                    .height(12.dp),
+                shape = MochiRoundedRectangle(6.dp),
+            ) {}
         }
     }
 }
@@ -331,17 +459,21 @@ fun PeriodSelector(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DateNavigator(
     period: ReadPeriod,
     referenceDate: LocalDate,
     onPrevClick: () -> Unit,
-    onNextClick: () -> Unit
+    onNextClick: () -> Unit,
+    onDateSelected: (LocalDate) -> Unit = {},
+    onJumpToToday: () -> Unit = {},
 ) {
     if (period == ReadPeriod.ALL) return
 
     // 年视图下分段选择器和下面的年份/卡片贴得太紧，单独放大 20% 的上下间距。
     val verticalPadding = if (period == ReadPeriod.YEAR) 10.dp else 8.dp
+    var showDatePicker by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
@@ -382,10 +514,20 @@ fun DateNavigator(
                 ReadPeriod.YEAR -> targetDate.format(DateTimeFormatter.ofPattern("yyyy年"))
                 ReadPeriod.ALL -> ""
             }
+            // 单击弹出日期滚筒，双击回今天：日期标签本身就成了快速跳转入口。
             AppText(
                 text = text,
                 style = LegadoTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .combinedClickable(
+                        onClickLabel = stringResource(R.string.select_date),
+                        onLongClickLabel = null,
+                        onLongClick = null,
+                        onClick = { showDatePicker = true },
+                        onDoubleClick = onJumpToToday,
+                    )
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
             )
         }
         MediumPlainButton(
@@ -393,6 +535,67 @@ fun DateNavigator(
             icon = Icons.AutoMirrored.Filled.ArrowRight,
             contentDescription = stringResource(R.string.next)
         )
+    }
+
+    if (showDatePicker) {
+        // 表单式日期选择：和 Mochi 其它表单里的日期一致，用三列滚筒而不是月历网格。
+        var picked by remember(referenceDate) {
+            mutableStateOf(MochiDate.fromLocalDate(referenceDate))
+        }
+        AppModalBottomSheet(
+            show = true,
+            onDismissRequest = { showDatePicker = false },
+            title = stringResource(R.string.select_date),
+            mochiLayout = MochiSheetLayout.FitContent,
+            // 日期滚筒固定半屏：不给上拉全屏，避免拖到全屏后滚筒被拉长、按钮跑位。
+            mochiLargeAllowed = false,
+            // 取消 / 确认和「设定阅读目标」sheet 一致：标题左右两端的圆形按钮，不再占底部一整行。
+            startAction = {
+                MochiIconButton(
+                    onClick = { showDatePicker = false },
+                    style = MochiButtonStyle.Tonal,
+                    colors = MochiButtonDefaults.barColors(),
+                    size = 44.dp,
+                ) {
+                    AppIcon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.cancel),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            },
+            endAction = {
+                MochiIconButton(
+                    onClick = {
+                        onDateSelected(picked.toLocalDate())
+                        showDatePicker = false
+                    },
+                    style = MochiButtonStyle.Filled,
+                    size = 44.dp,
+                ) {
+                    AppIcon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = stringResource(R.string.ok),
+                        tint = LegadoTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MochiDatePicker(
+                    date = picked,
+                    onDateChange = { picked = it },
+                    max = MochiDate.fromLocalDate(LocalDate.now()),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 
@@ -412,6 +615,7 @@ private enum class OverviewCardType {
 private fun OverviewCardContent(
     type: OverviewCardType,
     state: ReadRecordOverviewUiState,
+    onIntent: (ReadRecordOverviewIntent) -> Unit,
     loadBookCover: suspend (String, String) -> String?,
     onBookClick: (String, String) -> Unit,
     horizontalPadding: Dp? = null,
@@ -486,23 +690,11 @@ private fun OverviewCardContent(
                         stringResource(R.string.books_format, state.finishedBooks),
                     )
                 )
-                add(
-                    StatItem(
-                        stringResource(R.string.reading_books),
-                        stringResource(R.string.books_format, state.readingBooks),
-                    )
-                )
                 if (state.period != ReadPeriod.DAY) {
                     add(
                         StatItem(
                             stringResource(R.string.goal_days),
                             stringResource(R.string.days_format, state.goalDays),
-                        )
-                    )
-                    add(
-                        StatItem(
-                            stringResource(R.string.goal_streak),
-                            stringResource(R.string.days_format, state.goalStreak),
                         )
                     )
                 }
@@ -532,6 +724,10 @@ private fun OverviewCardContent(
             items = state.categoryRankings,
             totalTime = state.totalTime,
             horizontalPadding = horizontalPadding,
+            allItems = state.allCategoryRankings,
+            onCategoryExcludedChange = { tag, excluded ->
+                onIntent(ReadRecordOverviewIntent.SetCategoryExcluded(tag, excluded))
+            },
         )
 
         OverviewCardType.Calendar -> ReadingCalendarCard(
@@ -551,6 +747,8 @@ fun HeatmapCard(
         dailyReadCounts = state.allReadCounts,
         dailyReadTimes = state.allReadTimes,
         horizontalPadding = horizontalPadding,
+        // 和首页「阅读热力图」组件保持同一张卡片高度：底部留白收一档。
+        denseBottom = true,
     )
 }
 
@@ -617,110 +815,146 @@ fun TopReadingListCard(
     onBookClick: (String, String) -> Unit,
     horizontalPadding: Dp? = null,
 ) {
+    val firstBook = topBooks.firstOrNull()
+    var glowCoverPath by remember(firstBook?.bookName, firstBook?.bookAuthor) {
+        mutableStateOf<String?>(null)
+    }
+    LaunchedEffect(firstBook?.bookName, firstBook?.bookAuthor) {
+        glowCoverPath = firstBook?.let { loadBookCover(it.bookName, it.bookAuthor) }
+    }
+    val imageLoader = koinInject<ImageLoader>()
+    val glowSeed = rememberImageSeedColor(
+        imageLoader = imageLoader,
+        data = glowCoverPath,
+        requestKey = glowCoverPath,
+    ) ?: LegadoTheme.colorScheme.primary
+    val glowTint = glowSeed.forGlowTint(LegadoTheme.isDark)
+    val dark = LegadoTheme.isDark
+
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .adaptiveHorizontalPadding(vertical = 8.dp, horizontal = horizontalPadding)
     ) {
-        Column(modifier = Modifier.padding(vertical = 16.dp)) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AppIcon(
-                    imageVector = Icons.Default.Leaderboard,
-                    contentDescription = null,
-                    tint = LegadoTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                AppText(
-                    text = stringResource(R.string.reading_time_ranking),
-                    style = LegadoTheme.typography.titleMedium
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // 与首页「待读清单」同一套左上角柔光，颜色取榜单第一本书的封面。
+            Canvas(Modifier.matchParentSize()) {
+                if (!MochiGlow.enabled) return@Canvas
+                val center = Offset(52.dp.toPx(), 62.dp.toPx())
+                val radius = 156.dp.toPx()
+                val strength = if (dark) 0.24375f else 0.192f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0f to glowTint.copy(alpha = strength),
+                        0.55f to glowTint.copy(alpha = strength * 0.45f),
+                        1f to glowTint.copy(alpha = 0f),
+                        center = center,
+                        radius = radius,
+                    ),
+                    center = center,
+                    radius = radius,
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            topBooks.forEachIndexed { index, book ->
-                var coverPath by remember { mutableStateOf<String?>(null) }
-                LaunchedEffect(book.bookName, book.bookAuthor) {
-                    coverPath = loadBookCover(book.bookName, book.bookAuthor)
-                }
-                // 私密且未获准：封面走模糊、文字一律不渲染，读屏描述同样不给
-                val overviewKey = PrivateRecordKey(book.bookName, book.bookAuthor)
-                val overviewLocked =
-                    overviewKey in rememberPrivateLockedRecords(listOf(overviewKey))
-                val rankingDescription = stringResource(
-                    R.string.a11y_reading_ranking_item,
-                    index + 1,
-                    book.bookName,
-                    book.bookAuthor,
-                    ReadRecordFormatter.formatDuration(book.readTime)
-                )
-
+            Column(modifier = Modifier.padding(vertical = 16.dp)) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onBookClick(book.bookName, book.bookAuthor) }
-                        .semantics(mergeDescendants = true) {
-                            contentDescription =
-                                if (overviewLocked) "" else rankingDescription
-                            role = Role.Button
-                        }
-                        .padding(vertical = 8.dp, horizontal = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier.width(30.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AppText(
-                            text = "${index + 1}",
-                            style = LegadoTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                            color = if (index < 3) LegadoTheme.colorScheme.primary else LegadoTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    AppIcon(
+                        imageVector = Icons.Default.Leaderboard,
+                        contentDescription = null,
+                        tint = LegadoTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
-                    if (overviewLocked) {
-                        PrivateLockedCover(
-                            name = book.bookName,
-                            author = book.bookAuthor,
-                            path = coverPath,
-                            modifier = Modifier
-                                .width(40.dp)
-                                .aspectRatio(5f / 7f),
-                        )
-                    } else {
-                        CoilBookCover(
-                            name = book.bookName,
-                            author = book.bookAuthor,
-                            path = coverPath,
-                            modifier = Modifier.width(40.dp)
-                        )
+                    AppText(
+                        text = stringResource(R.string.reading_time_ranking),
+                        style = LegadoTheme.typography.titleMedium
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                topBooks.forEachIndexed { index, book ->
+                    var coverPath by remember { mutableStateOf<String?>(null) }
+                    LaunchedEffect(book.bookName, book.bookAuthor) {
+                        coverPath = loadBookCover(book.bookName, book.bookAuthor)
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        AppText(
-                            modifier = Modifier.padding(end = 8.dp),
-                            text = if (overviewLocked) "" else {
-                                ReadRecordFormatter.formatDuration(book.readTime)
-                            },
-                            style = LegadoTheme.typography.bodySmall,
-                            color = LegadoTheme.colorScheme.primary
-                        )
-                        AppText(
-                            text = if (overviewLocked) "" else book.bookName,
-                            style = LegadoTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        AppText(
-                            text = if (overviewLocked) "" else book.bookAuthor,
-                            style = LegadoTheme.typography.labelSmall,
-                            color = LegadoTheme.colorScheme.onSurfaceVariant
-                        )
+                    // 私密且未获准：封面走模糊、文字一律不渲染，读屏描述同样不给
+                    val overviewKey = PrivateRecordKey(book.bookName, book.bookAuthor)
+                    val overviewLocked =
+                        overviewKey in rememberPrivateLockedRecords(listOf(overviewKey))
+                    val rankingDescription = stringResource(
+                        R.string.a11y_reading_ranking_item,
+                        index + 1,
+                        book.bookName,
+                        book.bookAuthor,
+                        ReadRecordFormatter.formatDuration(book.readTime)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onBookClick(book.bookName, book.bookAuthor) }
+                            .semantics(mergeDescendants = true) {
+                                contentDescription =
+                                    if (overviewLocked) "" else rankingDescription
+                                role = Role.Button
+                            }
+                            .padding(vertical = 8.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.width(30.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppText(
+                                text = "${index + 1}",
+                                style = LegadoTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center,
+                                color = if (index < 3) LegadoTheme.colorScheme.primary else LegadoTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (overviewLocked) {
+                            PrivateLockedCover(
+                                name = book.bookName,
+                                author = book.bookAuthor,
+                                path = coverPath,
+                                modifier = Modifier
+                                    .width(40.dp)
+                                    .aspectRatio(5f / 7f),
+                            )
+                        } else {
+                            CoilBookCover(
+                                name = book.bookName,
+                                author = book.bookAuthor,
+                                path = coverPath,
+                                modifier = Modifier.width(40.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            AppText(
+                                modifier = Modifier.padding(end = 8.dp),
+                                text = if (overviewLocked) "" else {
+                                    ReadRecordFormatter.formatDuration(book.readTime)
+                                },
+                                style = LegadoTheme.typography.bodySmall,
+                                color = LegadoTheme.colorScheme.primary
+                            )
+                            AppText(
+                                text = if (overviewLocked) "" else book.bookName,
+                                style = LegadoTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            AppText(
+                                text = if (overviewLocked) "" else book.bookAuthor,
+                                style = LegadoTheme.typography.labelSmall,
+                                color = LegadoTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

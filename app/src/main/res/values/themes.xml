@@ -17,7 +17,8 @@
 
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">?attr/colorSurface</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_round</item>
+        <!-- 与自绘遮罩层同尺寸（88dp）：inset 把 288dp 画布里的图标缩到遮罩层口径，交接不跳变 -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_screen_icon</item>
         <item name="postSplashScreenTheme">@style/Base.AppTheme</item>
     </style>
 

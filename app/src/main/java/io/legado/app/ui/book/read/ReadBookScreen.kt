@@ -163,6 +163,7 @@ fun ReadBookScreen(
     val retranslateDialog = state.activeDialog as? ReadBookDialog.ConfirmRetranslate
     val readRecordAliasDialog = state.activeDialog as? ReadBookDialog.ReadRecordAliasConflict
     val externalUrlDialog = state.activeDialog as? ReadBookDialog.ConfirmOpenExternalUrl
+    val returnToJumpOriginDialog = state.activeDialog as? ReadBookDialog.ConfirmReturnToJumpOrigin
     val context = LocalContext.current
     var rememberAliasChoice by remember(readRecordAliasDialog) { mutableStateOf(false) }
 
@@ -268,6 +269,19 @@ fun ReadBookScreen(
         onConfirm = { onIntent(ReadBookIntent.ConfirmAddCurrentBookToBookshelf) },
         dismissText = stringResource(R.string.cancel),
         onDismiss = { onIntent(ReadBookIntent.ExitWithoutAddingCurrentBookToBookshelf) },
+    )
+    AppAlertDialog(
+        show = returnToJumpOriginDialog != null,
+        onDismissRequest = { onIntent(ReadBookIntent.DismissDialog) },
+        title = stringResource(R.string.return_to_reading_progress),
+        text = stringResource(
+            R.string.return_to_reading_progress_message,
+            returnToJumpOriginDialog?.chapterTitle.orEmpty(),
+        ),
+        confirmText = stringResource(R.string.return_to_reading_progress_confirm),
+        onConfirm = { onIntent(ReadBookIntent.ReturnToJumpOrigin) },
+        dismissText = stringResource(R.string.exit_without_returning),
+        onDismiss = { onIntent(ReadBookIntent.ExitWithoutReturningToOrigin) },
     )
     AppAlertDialog(
         show = externalUrlDialog != null,

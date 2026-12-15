@@ -96,6 +96,9 @@ class PrivateConfigViewModel(
             is PrivateConfigIntent.SetBackgroundGraceSeconds ->
                 updateSettings { it.copy(backgroundGraceSeconds = intent.seconds) }
 
+            is PrivateConfigIntent.SetVerificationMode ->
+                updateSettings { it.copy(verificationMode = intent.mode) }
+
             PrivateConfigIntent.RequestNotificationPermission ->
                 _effects.tryEmit(PrivateConfigEffect.RequestNotificationPermission)
 

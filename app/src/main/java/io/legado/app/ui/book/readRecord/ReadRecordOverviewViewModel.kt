@@ -11,20 +11,26 @@ import io.legado.app.data.repository.BookRepository
 import io.legado.app.data.repository.ReadRecordRepository
 import io.legado.app.domain.gateway.HomeDashboardGateway
 import io.legado.app.domain.model.DEFAULT_DAILY_READING_GOAL_MINUTES
+import io.legado.app.domain.model.ShelfProgressCounts
 import io.legado.app.domain.usecase.readRecord.GetReadRecordOverviewUseCase
 import io.legado.app.ui.book.readRecord.component.ShelfProgressStat
 import io.legado.app.ui.book.readRecord.component.toShelfProgressStat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @Stable
 data class ReadRecordOverviewUiState(
     val period: ReadPeriod = ReadPeriod.DAY,
     val referenceDate: LocalDate = LocalDate.now(),
+    /** 首次聚合尚未返回时为 true，用于展示占位骨架而不是全 0 卡片。 */
+    val isLoading: Boolean = false,
     val totalTime: Long = 0,
     val readingDays: Int = 0,
     val totalBooks: Int = 0,
@@ -48,6 +54,8 @@ data class ReadRecordOverviewUiState(
     val goalDays: Int = 0,
     val goalStreak: Int = 0,
     val categoryRankings: List<ReadCategoryRanking> = emptyList(),
+    /** 未按「排除分类」过滤的完整排行，供编辑面板列出所有分类。 */
+    val allCategoryRankings: List<ReadCategoryRanking> = emptyList(),
     val dailyGoalMinutes: Int = DEFAULT_DAILY_READING_GOAL_MINUTES,
 ) {
     val hasTimeOfDayData: Boolean
@@ -115,9 +123,13 @@ class ReadRecordOverviewViewModel(
     val uiState: StateFlow<ReadRecordOverviewUiState> = combine(
         _period,
         _referenceDate,
-        source,
-    ) { period, refDate, data ->
-        getReadRecordOverviewUseCase(
+        combine(
+            source,
+            bookRepository.flowShelfProgressCounts(),
+            repository.excludedCategoryTags,
+        ) { data, shelfCounts, excludedTags -> Triple(data, shelfCounts, excludedTags) },
+    ) { period, refDate, (data, shelfCounts, excludedTags) ->
+        val overview = getReadRecordOverviewUseCase(
             period = period,
             refDate = refDate,
             details = data.details,
@@ -125,11 +137,24 @@ class ReadRecordOverviewViewModel(
             allBooks = data.allBooks,
             sessions = data.sessions,
             dailyGoalMinutes = data.dailyGoalMinutes,
-        ).copy(shelfProgress = data.allBooks.toShelfProgressStat())
-    }.stateIn(
+            shelfFinishedBooks = shelfCounts.finished,
+            shelfReadingBooks = shelfCounts.reading,
+        )
+        overview.copy(
+            isLoading = false,
+            shelfProgress = shelfCounts.toShelfProgressStat(),
+            allCategoryRankings = overview.categoryRankings,
+            // 「其他」是 tag 为 null 的兜底分类，不允许被排除。
+            categoryRankings = overview.categoryRankings.filterNot { it.tag in excludedTags },
+        )
+    }
+        // 总览聚合要遍历全部阅读会话和整架书：默认跑在 viewModelScope（主线程）上，
+        // 进页面时会压住主线程造成「卡一下」。挪到 Default 计算，UI 只收结果。
+        .flowOn(Dispatchers.Default)
+        .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = ReadRecordOverviewUiState()
+        initialValue = ReadRecordOverviewUiState(isLoading = true)
     )
 
     fun onIntent(intent: ReadRecordOverviewIntent) {
@@ -137,6 +162,19 @@ class ReadRecordOverviewViewModel(
             is ReadRecordOverviewIntent.SetPeriod -> setPeriod(intent.period)
             ReadRecordOverviewIntent.NextDate -> nextDate()
             ReadRecordOverviewIntent.PreviousDate -> prevDate()
+            is ReadRecordOverviewIntent.SetReferenceDate -> {
+                _referenceDate.value = intent.date
+            }
+
+            ReadRecordOverviewIntent.JumpToToday -> {
+                _referenceDate.value = LocalDate.now()
+            }
+
+            is ReadRecordOverviewIntent.SetCategoryExcluded -> {
+                viewModelScope.launch {
+                    repository.setCategoryExcluded(intent.tag, intent.excluded)
+                }
+            }
         }
     }
 
@@ -173,6 +211,15 @@ sealed interface ReadRecordOverviewIntent {
     data class SetPeriod(val period: ReadPeriod) : ReadRecordOverviewIntent
     data object NextDate : ReadRecordOverviewIntent
     data object PreviousDate : ReadRecordOverviewIntent
+
+    /** 日期快速选择：直接把参考日期落到用户挑的那一天。 */
+    data class SetReferenceDate(val date: LocalDate) : ReadRecordOverviewIntent
+
+            /** 双击日期标签：回到今天。 */
+            data object JumpToToday : ReadRecordOverviewIntent
+
+    /** 「阅读分类排行」里排除 / 恢复某个分类，立即持久化。 */
+    data class SetCategoryExcluded(val tag: String, val excluded: Boolean) : ReadRecordOverviewIntent
 }
 
 sealed interface ReadRecordOverviewEffect

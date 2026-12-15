@@ -19,11 +19,11 @@ object PageAnim {
     const val googleCurlPageAnim = 7
     const val parallaxPageAnim = 8
 
-    /** 水波纹：以触点/点击位置为圆心做圆形揭示。 */
+    /**
+     * 水波纹：以触点/点击位置为圆心，一圈圈波纹把新页推出来
+     * （像电子阅读器点一下水面那样：圆心扩散 + 多层同心波前 + 波峰微光）。
+     */
     const val waterRipplePageAnim = 9
-
-    /** 海浪：新旧页柔和叠化，用随进度推进的波浪边界揭示目标页。 */
-    const val seaWavePageAnim = 10
 
     @Target(AnnotationTarget.VALUE_PARAMETER)
     @Retention(AnnotationRetention.SOURCE)
@@ -38,7 +38,6 @@ object PageAnim {
         googleCurlPageAnim,
         parallaxPageAnim,
         waterRipplePageAnim,
-        seaWavePageAnim,
     )
     annotation class Anim
 

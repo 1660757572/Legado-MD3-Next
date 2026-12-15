@@ -2,9 +2,9 @@ package io.legado.app.help.ambience
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.google.gson.JsonParser
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonArray
-import io.legado.app.utils.fromJsonObject
 import org.koin.core.context.GlobalContext
 import java.util.UUID
 
@@ -29,7 +29,7 @@ object AmbienceStore {
     /** 上次的组合（含总音量与定时）；没有或读坏了就回 null，界面按「未选择」呈现。 */
     fun lastPreset(): AmbiencePreset? {
         val json = prefs().getString(KEY_LAST, null) ?: return null
-        return GSON.fromJsonObject<AmbiencePreset>(json).getOrNull()?.let { sanitize(it) }
+        return runCatching { parsePreset(json) }.getOrNull()?.let { sanitize(it) }
     }
 
     fun saveLast(preset: AmbiencePreset) {
@@ -50,8 +50,43 @@ object AmbienceStore {
     /** 用户自存组合，按保存时间倒序（最新存的排最前）。 */
     fun userPresets(): List<AmbiencePreset> {
         val json = prefs().getString(KEY_PRESETS, null) ?: return emptyList()
-        val list = GSON.fromJsonArray<AmbiencePreset>(json).getOrNull() ?: return emptyList()
-        return list.mapNotNull { sanitize(it) }.filter { !it.builtIn && it.id.isNotBlank() }
+        val array = runCatching { JsonParser.parseString(json).asJsonArray }.getOrNull()
+            ?: return emptyList()
+        return array.mapNotNull { element ->
+            runCatching { parsePreset(element.toString()) }.getOrNull()
+        }.mapNotNull { sanitize(it) }.filter { !it.builtIn && it.id.isNotBlank() }
+    }
+
+    /**
+     * 显式拆出 `tracks` 再按 `List<AmbienceTrack>` 反序列化。
+     *
+     * R8 全量混淆下，`AmbiencePreset.tracks` 的泛型签名可能保不住，Gson 会把数组
+     * 反序列化成 `List<LinkedTreeMap>`；随后 `sanitize()` 读 `it.sceneId` 时就会
+     * 抛 `ClassCastException`（打开环境音效面板即崩）。这里不依赖字段泛型。
+     */
+    private fun parsePreset(json: String): AmbiencePreset? {
+        val obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull()
+            ?: return null
+        val tracks = runCatching {
+            GSON.fromJsonArray<AmbienceTrack>(obj.get("tracks")?.toString() ?: "[]")
+                .getOrNull()
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        return AmbiencePreset(
+            id = obj.get("id")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty(),
+            name = obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty(),
+            nameRes = obj.get("nameRes")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0,
+            builtIn = obj.get("builtIn")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false,
+            tracks = tracks,
+            masterVolume = obj.get("masterVolume")
+                ?.takeIf { it.isJsonPrimitive }
+                ?.asFloat
+                ?: AmbienceCatalog.DEFAULT_MASTER_VOLUME,
+            timerMinutes = obj.get("timerMinutes")
+                ?.takeIf { it.isJsonPrimitive }
+                ?.asInt
+                ?: 0,
+        )
     }
 
     private fun write(list: List<AmbiencePreset>) {

@@ -149,19 +149,23 @@ class BookCharacterListViewModel(
     private fun loadPersistedCandidates() {
         val bookUrl = _uiState.value.bookUrl
         viewModelScope.launch {
-            val candidates = withContext(Dispatchers.IO) {
-                identifyBookCharacters.loadLatest(bookUrl)
-            }
-            if (candidates.isNotEmpty()) {
-                identifiedCandidates = candidates
-                _uiState.update { state ->
-                    val sheet = state.aiSheet
-                    if (sheet?.loading == true || sheet?.candidates?.isNotEmpty() == true) state else {
-                        state.copy(
-                            aiSheet = sheet?.copy(candidates = candidates.toCandidateUi())
-                                ?: CharacterIdentifySheet(candidates = candidates.toCandidateUi())
-                        )
-                    }
+            // 历史缓存是旧版本写的（可能缺新字段、或被别的版本写坏），解析失败只当没有缓存，
+            // 不能让它把整页带崩。
+            val candidates = runCatching {
+                withContext(Dispatchers.IO) {
+                    identifyBookCharacters.loadLatest(bookUrl)
+                }
+            }.getOrElse { emptyList() }
+            if (candidates.isEmpty()) return@launch
+            identifiedCandidates = candidates
+            val mapped = runCatching { candidates.toCandidateUi() }.getOrElse { return@launch }
+            _uiState.update { state ->
+                val sheet = state.aiSheet
+                if (sheet?.loading == true || sheet?.candidates?.isNotEmpty() == true) state else {
+                    state.copy(
+                        aiSheet = sheet?.copy(candidates = mapped)
+                            ?: CharacterIdentifySheet(candidates = mapped)
+                    )
                 }
             }
         }
@@ -293,5 +297,7 @@ private fun List<IdentifyBookCharactersUseCase.Candidate>.toCandidateUi() =
             summary = listOf(candidate.summary, candidate.evidence)
                 .filter(String::isNotBlank)
                 .joinToString("\n"),
+            tags = candidate.tags.orEmpty().toImmutableList(),
+            relationCount = candidate.relationships?.size ?: 0,
         )
     }.toImmutableList()

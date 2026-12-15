@@ -66,7 +66,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -94,7 +96,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MediumFlexibleTopAppBar
-import androidx.compose.material3.SnackbarHost
+import io.legado.app.ui.widget.components.MochiSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.TopAppBarDefaults
@@ -149,6 +151,10 @@ import coil3.compose.AsyncImage
 import coil3.size.Size
 import io.legado.app.R
 import io.legado.app.constant.BookType
+import io.legado.app.domain.gateway.PrivateAccessGateway
+import io.legado.app.domain.model.settings.PrivateAccessSettings
+import io.legado.app.domain.model.settings.PrivateVerificationMode
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.data.entities.BaseSource
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookGroup
@@ -165,6 +171,8 @@ import io.legado.app.ui.association.OnLineImportActivity
 import io.legado.app.ui.main.homepage.modules.BannerModule
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.main.readerStartButtonSharedElementKey
+import io.legado.app.ui.book.read.ReaderAiChatRequest
+import io.legado.app.ui.book.read.ReaderAiChatSheet
 import io.legado.app.ui.widget.components.book.RatingStars
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
@@ -203,6 +211,7 @@ import io.legado.app.ui.widget.components.image.cover.cachedCoverAspectRatio
 import io.legado.app.ui.widget.components.image.cover.usesDefaultBookCover
 import io.legado.app.ui.widget.components.log.AppLogSheet
 import io.legado.app.ui.widget.components.privacy.PrivateLockedCover
+import io.legado.app.ui.widget.components.privacy.PrivatePasswordField
 import io.legado.app.ui.widget.components.privacy.PrivateLockedHint
 import io.legado.app.ui.widget.components.privacy.PrivateMaskLine
 import io.legado.app.ui.widget.components.progressIndicator.AppCircularProgressIndicator
@@ -238,6 +247,8 @@ import io.legado.app.utils.HtmlFormatter
 import io.legado.app.utils.openUrl
 import kotlinx.collections.immutable.ImmutableList
 import io.legado.app.ui.widget.components.menu.AppAction
+import io.legado.app.ui.widget.components.ConfigListEntry
+import io.legado.app.ui.widget.components.ReorderableConfigList
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.menu.AppActionGroup
 import io.legado.app.ui.widget.components.menu.AppActionMenu
@@ -337,16 +348,23 @@ fun BookInfoScreen(
 
     if (state.showPrivatePasswordDialog) {
         var password by remember { mutableStateOf("") }
+        val privateGateway: PrivateAccessGateway = koinInject()
+        val privateSettings by privateGateway.settings.collectAsStateWithLifecycle(
+            PrivateAccessSettings()
+        )
+        val numericMode = privateSettings.verificationMode == PrivateVerificationMode.Numeric
         AppAlertDialog(
             show = true,
             onDismissRequest = { onIntent(BookInfoIntent.DismissPrivatePassword) },
             title = stringResource(R.string.private_unlock_password_title),
             content = {
-                AppTextField(
+                PrivatePasswordField(
                     value = password,
                     onValueChange = { password = it },
                     label = stringResource(R.string.private_unlock_password_title),
                     modifier = Modifier.fillMaxWidth(),
+                    numeric = numericMode,
+                    showNumericKeypad = numericMode,
                 )
             },
             confirmText = stringResource(R.string.ok),
@@ -489,11 +507,12 @@ private fun BookInfoScreenContent(
             BookInfoTransparentTopAppBar(
                 state = state,
                 onMenuAction = { onIntent(BookInfoIntent.MenuAction(it)) },
+                onSaveMoreActionOrder = { onIntent(BookInfoIntent.SaveMoreActionOrder(it)) },
                 onBackPressed = onBack,
                 scrollBehavior = scrollBehavior,
             )
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { MochiSnackbarHost(hostState = snackbarHostState) },
         alwaysDrawBehindBars = true,
         // 详情页不跟随外观背景图：固定白/黑页面底色，避免封面与正文透出桌面背景。
         backgroundImageEnabled = false,
@@ -1232,6 +1251,20 @@ private fun BookInfoScreenContent(
             timelineDays = state.readRecordTimelineDays,
             onDismissRequest = { onIntent(BookInfoIntent.DismissSheet) },
         )
+        BookInfoSheet.ManualReadRecord -> BookInfoManualReadRecordSheet(
+            show = currentSheet == BookInfoSheet.ManualReadRecord,
+            book = state.book,
+            onDismissRequest = { onIntent(BookInfoIntent.DismissSheet) },
+            onSave = { dates, minutesPerDay, startMinuteOfDay ->
+                onIntent(
+                    BookInfoIntent.AddManualReadRecords(
+                        dates = dates,
+                        minutesPerDay = minutesPerDay,
+                        startMinuteOfDay = startMinuteOfDay,
+                    )
+                )
+            },
+        )
         is BookInfoSheet.WebFiles -> WebFileSheet(
             show = currentSheet is BookInfoSheet.WebFiles,
             files = state.webFiles,
@@ -1394,6 +1427,7 @@ private fun BookInfoLockedContent(
 private fun BookInfoTransparentTopAppBar(
     state: BookInfoUiState,
     onMenuAction: (BookInfoMenuAction) -> Unit,
+    onSaveMoreActionOrder: (List<String>) -> Unit,
     onBackPressed: () -> Unit,
     scrollBehavior: GlassTopAppBarScrollBehavior,
 ) {
@@ -1418,7 +1452,11 @@ private fun BookInfoTransparentTopAppBar(
         val miuixBehavior = (scrollBehavior as? MiuixGlassScrollBehavior)?.miuixBehavior
         val navigationIcon: @Composable () -> Unit = { TopBarNavigationButton(onClick = onBackPressed) }
         val actions: @Composable RowScope.() -> Unit = {
-            BookInfoTopBarActions(state = state, onMenuAction = onMenuAction)
+            BookInfoTopBarActions(
+                state = state,
+                onMenuAction = onMenuAction,
+                onSaveMoreActionOrder = onSaveMoreActionOrder,
+            )
         }
         MiuixNativeTopBar(
             title = "",
@@ -1458,6 +1496,7 @@ private fun BookInfoTransparentTopAppBar(
                             BookInfoTopBarActions(
                                 state = state,
                                 onMenuAction = onMenuAction,
+                                onSaveMoreActionOrder = onSaveMoreActionOrder,
                             )
                         }
                     }
@@ -1560,6 +1599,9 @@ private fun resolveBookInfoBackdropStyle(
 /** 详情页更多菜单的稳定 ID 前缀：`book_` + `BookInfoMenuAction.name`。 */
 private const val MENU_PREFIX = "book_"
 
+/** 「更多」sheet 内置的排列配置入口，不参与用户排序。 */
+private const val BOOK_INFO_CONFIG_ORDER_ID = "book_config_order"
+
 /** 这些动作在「更多」sheet 里执行后保持 sheet 打开。 */
 private val BOOK_INFO_SHEET_KEEP_OPEN_ACTIONS = setOf(
     BookInfoMenuAction.ToggleReadRecordDisabled,
@@ -1577,6 +1619,7 @@ private val BOOK_INFO_SHEET_KEEP_OPEN_ACTIONS = setOf(
 private fun BookInfoTopBarActions(
     state: BookInfoUiState,
     onMenuAction: (BookInfoMenuAction) -> Unit,
+    onSaveMoreActionOrder: (List<String>) -> Unit,
 ) {
     // 未验证时只留返回：编辑/分享/更多都会导出真实书信息
     if (state.privateLocked) return
@@ -1595,6 +1638,7 @@ private fun BookInfoTopBarActions(
     BookInfoOverflowAction(
         state = state,
         onMenuAction = onMenuAction,
+        onSaveMoreActionOrder = onSaveMoreActionOrder,
     )
 }
 
@@ -1602,10 +1646,13 @@ private fun BookInfoTopBarActions(
 private fun BookInfoOverflowAction(
     state: BookInfoUiState,
     onMenuAction: (BookInfoMenuAction) -> Unit,
+    onSaveMoreActionOrder: (List<String>) -> Unit,
 ) {
     val book = state.book
     val source = state.bookSourceUi
     var showSheet by remember { mutableStateOf(false) }
+    var showOrderSheet by remember { mutableStateOf(false) }
+    var showAiChat by remember { mutableStateOf(false) }
     var toReadListVersion by remember { mutableIntStateOf(0) }
     val inToReadList = remember(book?.bookUrl, toReadListVersion) {
         book != null && ToReadList.contains(book.bookUrl, book.name, book.author)
@@ -1613,6 +1660,15 @@ private fun BookInfoOverflowAction(
     // 详情页的更多菜单改成底部 sheet + 三列网格（和阅读界面的「更多」sheet 同一套形态），
     // 不再用会跟随顶栏锚点漂移的下拉菜单。ID = 前缀 + 枚举名，分派时无歧义还原成动作。
     val actions = buildList {
+                    if (book != null) {
+                        add(
+                            AppAction(
+                                id = "${MENU_PREFIX}ai_chat",
+                                label = stringResource(R.string.ai_chat),
+                                icon = Icons.AutoMirrored.Filled.Chat,
+                            )
+                        )
+                    }
                     if (source?.hasCustomButton == true) {
                         add(
                             AppAction(
@@ -1636,6 +1692,12 @@ private fun BookInfoOverflowAction(
                             )
                         )
                     }
+                    add(
+                        AppAction(
+                            id = "$MENU_PREFIX${BookInfoMenuAction.ManualReadRecord.name}",
+                            label = "补录阅读记录",
+                        )
+                    )
                     // 已开始阅读（进度不在开头）或已读完的书不再提供「加入待读清单」。
                     if (state.inBookshelf && book != null &&
                         book.durChapterIndex == 0 && book.durChapterPos == 0 &&
@@ -1777,7 +1839,17 @@ private fun BookInfoOverflowAction(
                             )
                         )
                     }
+                    add(
+                        AppAction(
+                            id = BOOK_INFO_CONFIG_ORDER_ID,
+                            label = stringResource(R.string.book_info_adjust_button_order),
+                            icon = Icons.Default.Tune,
+                        )
+                    )
     }.toImmutableList()
+    val orderedActions = remember(actions, state.moreActionOrder) {
+        orderBookInfoActions(actions, state.moreActionOrder)
+    }
     TopBarActionButton(
         onClick = { showSheet = true },
         imageVector = Icons.Default.MoreVert,
@@ -1785,23 +1857,113 @@ private fun BookInfoOverflowAction(
     )
     if (showSheet) {
         BookInfoMoreActionsSheet(
-            actions = actions,
+            actions = orderedActions,
             onDismiss = { showSheet = false },
             onAction = { id ->
-                val action = BookInfoMenuAction.entries
-                    .firstOrNull { id == "$MENU_PREFIX${it.name}" }
-                if (action != null) {
-                    onMenuAction(action)
-                    if (action == BookInfoMenuAction.ToggleToReadList) {
-                        toReadListVersion++
-                    }
-                    // 开关/清缓存类操作在 sheet 内就地生效，不自动收起；
-                    // 导航、弹窗和分享类动作仍然点击后关闭。
-                    if (action !in BOOK_INFO_SHEET_KEEP_OPEN_ACTIONS) {
+                when {
+                    id == BOOK_INFO_CONFIG_ORDER_ID -> {
                         showSheet = false
+                        showOrderSheet = true
+                    }
+
+                    id == "${MENU_PREFIX}ai_chat" -> {
+                        showSheet = false
+                        showAiChat = true
+                    }
+
+                    else -> {
+                        val action = BookInfoMenuAction.entries
+                            .firstOrNull { id == "$MENU_PREFIX${it.name}" }
+                        if (action != null) {
+                            onMenuAction(action)
+                            if (action == BookInfoMenuAction.ToggleToReadList) {
+                                toReadListVersion++
+                            }
+                            // 开关/清缓存类操作在 sheet 内就地生效，不自动收起；
+                            // 导航、弹窗和分享类动作仍然点击后关闭。
+                            if (action !in BOOK_INFO_SHEET_KEEP_OPEN_ACTIONS) {
+                                showSheet = false
+                            }
+                        }
                     }
                 }
             },
+        )
+    }
+    if (showOrderSheet) {
+        BookInfoMoreActionOrderSheet(
+            actions = orderedActions.filter { it.id != BOOK_INFO_CONFIG_ORDER_ID },
+            onDismiss = { showOrderSheet = false },
+            onSave = { ids ->
+                onSaveMoreActionOrder(ids)
+                showOrderSheet = false
+            },
+        )
+    }
+    if (showAiChat && book != null) {
+        ReaderAiChatSheet(
+            request = ReaderAiChatRequest(
+                bookUrl = book.bookUrl,
+                bookName = book.name,
+                bookAuthor = book.author,
+                chapterIndex = book.durChapterIndex.takeIf { it > 0 },
+                chapterTitle = null,
+            ),
+            onDismiss = { showAiChat = false },
+            onOpenBookInfo = { _, _, _ -> showAiChat = false },
+        )
+    }
+}
+
+/** 按用户保存的顺序排列；没排过的动作保持默认相对顺序，配置入口永远最后。 */
+private fun orderBookInfoActions(
+    actions: ImmutableList<AppAction>,
+    order: List<String>,
+): ImmutableList<AppAction> {
+    val config = actions.firstOrNull { it.id == BOOK_INFO_CONFIG_ORDER_ID }
+    val body = actions.filter { it.id != BOOK_INFO_CONFIG_ORDER_ID }
+    val byId = body.associateBy { it.id }
+    val ordered = buildList {
+        order.forEach { id -> byId[id]?.let { add(it) } }
+        body.forEach { action -> if (action.id !in order) add(action) }
+        config?.let { add(it) }
+    }
+    return ordered.toImmutableList()
+}
+
+/** 详情页「调整按钮排列」：复用阅读菜单的拖拽配置列表。 */
+@Composable
+private fun BookInfoMoreActionOrderSheet(
+    actions: List<AppAction>,
+    onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit,
+) {
+    AppModalBottomSheet(
+        show = true,
+        onDismissRequest = onDismiss,
+        contentPaddingEnabled = false,
+        mochiLargeAllowed = false,
+    ) {
+        AppText(
+            text = stringResource(R.string.book_info_adjust_button_order),
+            style = LegadoTheme.typography.titleMediumEmphasized,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 12.dp),
+        )
+        ReorderableConfigList(
+            initialEntries = actions.map {
+                ConfigListEntry(
+                    id = it.id,
+                    enabled = true,
+                    icon = it.icon ?: AppIcons.Info,
+                    label = it.label,
+                )
+            },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            onDismiss = onDismiss,
+            onConfirm = { confirmed -> onSave(confirmed.map { it.id }) },
         )
     }
 }
@@ -1844,6 +2006,7 @@ private fun BookInfoMoreActionsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height((72 * 2 + 8).dp),
+                pageSpacing = 16.dp,
                 userScrollEnabled = pages.size > 1,
             ) { pageIndex ->
                 Column(
@@ -1963,12 +2126,14 @@ private fun BookInfoMoreActionsSheet(
 private fun bookInfoActionIcon(actionId: String): String =
     when (actionId.removePrefix(MENU_PREFIX)) {
         "CustomButton" -> "options-outline"
+        "ai_chat" -> "chatbubble-ellipses-outline"
         "Edit" -> "create-outline"
         "Share" -> "share-social-outline"
         "Upload" -> "cloud-upload-outline"
         "SyncRemote" -> "cloud-done-outline"
         "Refresh" -> "refresh-outline"
         "ReadRecord" -> "time-outline"
+        "ManualReadRecord" -> "calendar-outline"
         "ToggleReadRecordDisabled" -> "pause-circle-outline"
         "Login" -> "log-in-outline"
         "Top" -> "arrow-up-circle-outline"
@@ -3693,12 +3858,12 @@ private fun BookInfoCharacters(
 
             2 -> BookInfoKnowledgeList(
                 entries = knowledgeEntries,
-                onKnowledgeClick = onKnowledgeClick,
+                onKnowledgeClick = { onKnowledgeClick() },
             )
 
             else -> BookInfoEventList(
                 events = events,
-                onEventsClick = onEventsClick,
+                onEventsClick = { onEventsClick() },
             )
         }
     }
@@ -3717,9 +3882,10 @@ private fun KnowledgeSectionEmpty() {
 }
 
 @Composable
-private fun BookInfoCharacterList(
+internal fun BookInfoCharacterList(
     characters: ImmutableList<BookInfoCharacterUi>,
     onCharacterClick: (String) -> Unit,
+    horizontalPadding: Dp = 16.dp,
 ) {
     if (characters.isEmpty()) {
         KnowledgeSectionEmpty()
@@ -3728,7 +3894,7 @@ private fun BookInfoCharacterList(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = horizontalPadding),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         characters.forEach { character ->
@@ -3858,9 +4024,10 @@ private fun characterRoleDisplayName(role: String): String = when (role) {
 }
 
 @Composable
-private fun BookInfoRelationList(
+internal fun BookInfoRelationList(
     relations: ImmutableList<BookInfoRelationUi>,
     onRelationClick: () -> Unit,
+    horizontalPadding: Dp = 16.dp,
 ) {
     if (relations.isEmpty()) {
         KnowledgeSectionEmpty()
@@ -3869,7 +4036,7 @@ private fun BookInfoRelationList(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = horizontalPadding),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         relations.forEach { relation ->
@@ -3928,9 +4095,10 @@ private fun BookInfoRelationList(
 }
 
 @Composable
-private fun BookInfoKnowledgeList(
+internal fun BookInfoKnowledgeList(
     entries: ImmutableList<BookInfoKnowledgeUi>,
-    onKnowledgeClick: () -> Unit,
+    onKnowledgeClick: (String) -> Unit,
+    horizontalPadding: Dp = 16.dp,
 ) {
     if (entries.isEmpty()) {
         KnowledgeSectionEmpty()
@@ -3939,13 +4107,13 @@ private fun BookInfoKnowledgeList(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = horizontalPadding),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         entries.forEach { entry ->
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = onKnowledgeClick,
+                onClick = { onKnowledgeClick(entry.id) },
                 containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(
@@ -3972,9 +4140,10 @@ private fun BookInfoKnowledgeList(
 }
 
 @Composable
-private fun BookInfoEventList(
+internal fun BookInfoEventList(
     events: ImmutableList<BookInfoEventUi>,
-    onEventsClick: () -> Unit,
+    onEventsClick: (String) -> Unit,
+    horizontalPadding: Dp = 16.dp,
 ) {
     if (events.isEmpty()) {
         KnowledgeSectionEmpty()
@@ -3983,13 +4152,13 @@ private fun BookInfoEventList(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = horizontalPadding),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         events.forEach { event ->
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = onEventsClick,
+                onClick = { onEventsClick(event.id) },
                 containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(

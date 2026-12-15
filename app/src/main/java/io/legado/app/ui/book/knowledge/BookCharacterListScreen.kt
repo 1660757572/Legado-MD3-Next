@@ -299,6 +299,21 @@ private fun CharacterIdentifyCandidateRow(
             checked = candidate.selected,
             onCheckedChange = { onIntent(CharacterListIntent.ToggleAiCandidate(candidate.id)) },
         )
+        if (candidate.tags.isNotEmpty() || candidate.relationCount > 0) {
+            val relationsLabel = stringResource(R.string.character_relations)
+            val tagText = candidate.tags.joinToString(" · ")
+            val relationText = if (candidate.relationCount > 0) {
+                "$relationsLabel ${candidate.relationCount}"
+            } else {
+                ""
+            }
+            AnimatedTextLine(
+                text = listOf(tagText, relationText).filter(String::isNotBlank).joinToString("｜"),
+                color = LegadoTheme.colorScheme.primary,
+                maxLines = 2,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
+        }
         if (candidate.summary.isNotBlank()) {
             Row(
                 modifier = Modifier

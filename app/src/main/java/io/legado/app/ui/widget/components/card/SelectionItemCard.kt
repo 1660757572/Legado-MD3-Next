@@ -111,35 +111,29 @@ fun SelectionItemCard(
         }
     }
 
-    GlassCard(
-        onClick = onToggleSelection,
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (contentDescription != null || inSelectionMode) {
-                    Modifier.semantics {
-                        if (inSelectionMode) {
-                            // 多选行整卡即勾选目标：用 Checkbox 角色承载勾选态，
-                            // TalkBack 才会播报“已勾选/未勾选”；复选框本体已被清空语义，
-                            // 状态与名称合并后只留一个焦点。
-                            role = Role.Checkbox
-                            toggleableState =
-                                if (isSelected) ToggleableState.On else ToggleableState.Off
-                            this.contentDescription = a11yDescription
-                        } else {
-                            contentDescription?.let { this.contentDescription = it }
-                            role = Role.Button
-                        }
+    val cardModifier = modifier
+        .fillMaxWidth()
+        .then(
+            if (contentDescription != null || inSelectionMode) {
+                Modifier.semantics {
+                    if (inSelectionMode) {
+                        // 多选行整卡即勾选目标：用 Checkbox 角色承载勾选态，
+                        // TalkBack 才会播报“已勾选/未勾选”；复选框本体已被清空语义，
+                        // 状态与名称合并后只留一个焦点。
+                        role = Role.Checkbox
+                        toggleableState =
+                            if (isSelected) ToggleableState.On else ToggleableState.Off
+                        this.contentDescription = a11yDescription
+                    } else {
+                        contentDescription?.let { this.contentDescription = it }
+                        role = Role.Button
                     }
-                } else {
-                    Modifier
                 }
-            ),
-        cornerRadius = cornerRadius,
-        containerColor = animatedContainerColor,
-        contentColor = resolvedContentColor,
-        elevation = elevation
-    ) {
+            } else {
+                Modifier
+            }
+        )
+    val cardContent: @Composable ColumnScope.() -> Unit = {
         SelectionItemCardContent(
             title = title,
             subtitle = subtitle,
@@ -156,6 +150,30 @@ fun SelectionItemCard(
             enableSwitchContentDescription = enableSwitchContentDescription,
             editContentDescription = editContentDescription,
             moreContentDescription = moreContentDescription
+        )
+    }
+
+    if (isSelected) {
+        // 选中态必须是实色黑/白，才能和白色文字形成真正的反色。
+        // GlassCard 会按主题的容器透明度把黑色底洗成灰色，只剩文字是白的。
+        NormalCard(
+            onClick = onToggleSelection,
+            modifier = cardModifier,
+            cornerRadius = cornerRadius,
+            containerColor = animatedContainerColor,
+            contentColor = resolvedContentColor,
+            elevation = elevation,
+            content = cardContent,
+        )
+    } else {
+        GlassCard(
+            onClick = onToggleSelection,
+            modifier = cardModifier,
+            cornerRadius = cornerRadius,
+            containerColor = animatedContainerColor,
+            contentColor = resolvedContentColor,
+            elevation = elevation,
+            content = cardContent,
         )
     }
 }
@@ -411,6 +429,7 @@ fun LazyItemScope.ReorderableSelectionItem(
             dropdownContent = dropdownContent,
             containerColor = containerColor,
             selectedContainerColor = selectedContainerColor,
+            cornerRadius = cornerRadius,
             contentDescription = contentDescription,
             enableSwitchContentDescription = enableSwitchContentDescription,
             editContentDescription = editContentDescription,

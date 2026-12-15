@@ -105,6 +105,7 @@ import io.legado.app.R
 import io.legado.app.data.entities.Book
 import io.legado.app.feature.explore.ExploreMainRoute
 import io.legado.app.ui.book.readRecord.ReadRecordOverviewRouteScreen
+import io.legado.app.ui.book.bookmark.AllBookmarkRouteScreen
 import io.legado.app.ui.main.achievement.AchievementRouteScreen
 import io.legado.app.ui.book.readaloud.ReadAloudBarCapsuleEndPadding
 import io.legado.app.ui.book.readaloud.ReadAloudBarCapsuleSize
@@ -231,6 +232,9 @@ fun MainScreen(
     onNavigateToRuleSub: () -> Unit,
     onNavigateToReadRecord: () -> Unit,
     onNavigateToReadRecordOverview: () -> Unit,
+    onNavigateToHomeBookList: (
+        io.legado.app.ui.main.home.HomeBookListKind,
+    ) -> Unit = {},
     onNavigateToHighlightTagRule: () -> Unit,
     onNavigateToTagLibrary: () -> Unit,
     onNavigateToDictRule: () -> Unit,
@@ -335,9 +339,13 @@ fun MainScreen(
         }
         coroutineScope.launch {
             val distance = kotlin.math.abs(index - pagerState.currentPage)
-            // 相邻页（距离 >= 1）也走渐显：整页位移在 Mochi 下会连续重采玻璃背景，
-            // 与其掉帧不如统一「直接落位 + 渐显」，视觉上仍是平滑过渡。
-            if (distance >= 1) {
+            // 跨 3 页及以上「回到首页」不再渐显：首页首帧组合本身最重，再叠一层 260ms 渐显
+            // 反而让人看到「先亮一半再亮完」，观感上更卡。这种情况直接落位、立即全不透明。
+            val jumpHomeWithoutFade = destination == MainDestination.Home && distance >= 3
+            if (jumpHomeWithoutFade) {
+                pageFadeAlpha.snapTo(1f)
+                pagerState.scrollToPage(index)
+            } else if (distance >= 1) {
                 pagerState.scrollToPage(index)
                 pageFadeAlpha.snapTo(0f)
                 try {
@@ -792,6 +800,7 @@ fun MainScreen(
                             Modifier.width(nonFloatingNavigationWidth)
                         } else Modifier,
                         showLabel = showLabel, alwaysShowLabel = alwaysShowLabel,
+                        selectedLabelLayout = mainUiState.mochiSelectedLabelLayout,
                         accessory = mochiAccessory,
                         height = mochiNavBarHeight.dp,
                     ) else {
@@ -930,6 +939,7 @@ fun MainScreen(
                                 onOpenBackupSettings = onNavigateToBackupSettings,
                                 onNavigateToReadRecord = onNavigateToReadRecord,
                                 onNavigateToReadRecordOverview = onNavigateToReadRecordOverview,
+                                onNavigateToHomeBookList = onNavigateToHomeBookList,
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
                             )
@@ -1019,6 +1029,10 @@ fun MainScreen(
                                 onBackClick = {},
                                 showBackButton = false,
                             )
+                            MainDestination.Notes -> AllBookmarkRouteScreen(
+                                onBack = {},
+                                showBackButton = false,
+                            )
                             MainDestination.My -> MyRouteScreen(
                                 onOpenSettings = onOpenSettings,
                                 onNavigateToChat = onNavigateToChat,
@@ -1105,6 +1119,7 @@ fun MainScreen(
                                     Modifier.align(Alignment.BottomStart)
                                         .offset(x = navigationStartInset).width(navigationWidth),
                                     showLabel = showLabel, alwaysShowLabel = alwaysShowLabel,
+                                    selectedLabelLayout = mainUiState.mochiSelectedLabelLayout,
                                     floating = true, glass = useLiquidGlass,
                                     accessory = mochiAccessory,
                                     scrollBehavior = mochiNavScrollBehavior,
@@ -1394,6 +1409,7 @@ private fun NavigationIcon(
             MainDestination.Bookshelf -> "library"
             MainDestination.Explore -> "compass"
             MainDestination.Rss -> "newspaper"
+            MainDestination.Notes -> "bookmark"
             MainDestination.My -> "person"
             MainDestination.Statistics -> "stats-chart"
             MainDestination.Achievement -> "medal"

@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -77,6 +76,7 @@ import org.koin.compose.koinInject
 import java.util.concurrent.ConcurrentHashMap
 import io.legado.app.model.BookCover as BookCoverModel
 import io.legado.app.ui.widget.components.icon.AppIcon
+import kotlin.math.roundToInt
 
 private const val SharedCoverRadiusCacheMaxSize = 256
 private const val CoverAspectRatioCacheMaxSize = 256
@@ -121,6 +121,25 @@ internal fun isDefaultCoverPath(path: String?): Boolean =
 internal fun sharedCoverSourceRadius(sharedCoverKey: String?): Dp? =
     sharedCoverKey?.let { sharedCoverRadiusCache[it] }
 
+/**
+ * 给不是封面的共享元素（如「开始阅读」按钮）登记源圆角。
+ *
+ * 阅读页的 [AnimatedCornerShape] 只能从封面缓存里读起始圆角；按钮本身不经过
+ * [BookCoverImage]，如果不在这里登记，按钮展开时圆角会直接从屏幕圆角开始。
+ */
+@Composable
+internal fun rememberSharedCoverSourceRadius(sharedCoverKey: String?, radius: Dp) {
+    LaunchedEffect(sharedCoverKey, radius) {
+        val key = sharedCoverKey ?: return@LaunchedEffect
+        sharedCoverRadiusCache[key] = radius
+        if (sharedCoverRadiusCache.size > SharedCoverRadiusCacheMaxSize) {
+            sharedCoverRadiusCache.keys
+                .firstOrNull { it != key }
+                ?.let(sharedCoverRadiusCache::remove)
+        }
+    }
+}
+
 @Composable
 internal fun usesDefaultBookCover(path: String?): Boolean {
     return LocalAppUiConfiguration.current.cover.useDefaultCover || isDefaultCoverPath(path)
@@ -140,6 +159,8 @@ fun BookCoverImage(
     preferCache: Boolean = false,
     ignoreUseDefaultCover: Boolean = false,
     showLoadingPlaceholder: Boolean = true,
+    /** 加载完成时是否做交叉淡入。首屏预热命中缓存的封面关掉它，省掉一批并发动画。 */
+    crossfadeOnLoad: Boolean = true,
     contentScale: ContentScale = ContentScale.Crop,
     onLoadFinish: (() -> Unit)? = null,
     onSuccess: (() -> Unit)? = null,
@@ -278,7 +299,7 @@ fun BookCoverImage(
                     data = finalPath,
                     sourceOrigin = sourceOrigin,
                     loadOnlyWifi = coverSettings.loadOnlyOnWifi,
-                    crossfade = showLoadingPlaceholder,
+                    crossfade = showLoadingPlaceholder && crossfadeOnLoad,
                     memoryCacheKey = coverMemoryCacheKey(
                         sharedCoverKey = sharedCoverKey,
                         explicitKey = memoryCacheKey,
@@ -345,9 +366,13 @@ fun CoilBookCover(
     onError: (() -> Unit)? = null,
     ignoreUseDefaultCover: Boolean = false,
     showLoadingPlaceholder: Boolean = true,
+    /** 加载完成时是否做交叉淡入；首屏预热命中缓存的封面关掉它。 */
+    crossfadeOnLoad: Boolean = true,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     sharedCoverKey: String? = null,
+    /** 共享转场期间的裁剪圆角：按封面相对整屏的展开进度从该圆角收到直角。 */
+    sharedClipRadius: Dp? = null,
     /** 共享转场时是否画在 overlay 层；目标为页面底层背景时必须关掉。 */
     renderInOverlayDuringTransition: Boolean = true,
     /** 是否画书脊光影；只有书架页开启。 */
@@ -372,6 +397,9 @@ fun CoilBookCover(
     onImageAspectRatio: ((Float) -> Unit)? = null,
 ) {
     val coverSettings = LocalAppUiConfiguration.current.cover
+    // 封面侧的共享元素也要跟随「动画速率」档位，否则从首页/书架点进阅读时封面那半段
+    // 不会跟着调档变快变慢（阅读页那一侧见 ReaderSharedBounds）。
+    val sharedDurationScale = LocalAppUiConfiguration.current.appShell.navigationAnimationSpeed.durationScale
     val isNight = LegadoTheme.isDark
 
     val useDefault = (!ignoreUseDefaultCover && coverSettings.useDefaultCover) ||
@@ -399,7 +427,19 @@ fun CoilBookCover(
         }
     }
 
-    val effectiveShape = customShape ?: rememberSharedCoverTransitionShape(
+    val coilDensity = LocalDensity.current
+    val screenWidthPx = with(coilDensity) {
+        LocalConfiguration.current.screenWidthDp.dp.toPx()
+    }
+    val effectiveShape = customShape ?: sharedClipRadius?.let { clipRadius ->
+        remember(clipRadius, screenWidthPx, coilDensity) {
+            ShrinkingCoverShape(
+                fullWidthPx = screenWidthPx,
+                targetRadiusDp = clipRadius.value,
+                densityValue = coilDensity.density,
+            )
+        }
+    } ?: rememberSharedCoverTransitionShape(
         sharedCoverKey = sharedCoverKey,
         radius = radius,
         animatedVisibilityScope = animatedVisibilityScope
@@ -409,11 +449,6 @@ fun CoilBookCover(
     } else {
         Modifier
     }
-
-    val coilDensity = LocalDensity.current
-    val screenWidthPx = with(coilDensity) {
-        LocalConfiguration.current.screenWidthDp.dp.toPx()
-    }
     Box(
         modifier = modifier
             .aspectRatio(5f / 7f)
@@ -422,9 +457,10 @@ fun CoilBookCover(
             }
             .onGloballyPositioned { coordinates ->
                 if (sharedCoverKey != null) {
+                    // 只交坐标引用：bounds 由 morph 开始时按需算，滑动期每帧零遍历零分配。
                     BookCoverMorphAnchors.report(
                         key = sharedCoverKey,
-                        bounds = coordinates.boundsInRoot(),
+                        coordinates = coordinates,
                         cornerRadiusPx = with(coilDensity) { radius.toPx() },
                         bookName = name,
                         author = author,
@@ -446,9 +482,9 @@ fun CoilBookCover(
                             // 与阅读页的容器式转场统一：临界阻尼弹簧一次到位、不回弹，
                             // 封面用短淡入淡出遮住两端图片解码差异，视觉上是一块连续的板子，
                             // 而不是两张图交叉淡化。
-                            boundsTransform = BoundsTransform { _, _ -> sharedCoverBoundsSpring },
-                            enter = fadeIn(animationSpec = tween(110)),
-                            exit = fadeOut(animationSpec = tween(220)),
+                            boundsTransform = BoundsTransform { _, _ -> sharedCoverBoundsSpring(sharedDurationScale) },
+                            enter = fadeIn(animationSpec = tween((110 * sharedDurationScale).roundToInt())),
+                            exit = fadeOut(animationSpec = tween((220 * sharedDurationScale).roundToInt())),
                             resizeMode = ResizeMode.scaleToBounds(ContentScale.Crop),
                             clipInOverlayDuringTransition = OverlayClip(effectiveShape),
                             renderInOverlayDuringTransition = renderInOverlayDuringTransition,
@@ -481,6 +517,7 @@ fun CoilBookCover(
             preferCache = preferCache,
             ignoreUseDefaultCover = ignoreUseDefaultCover,
             showLoadingPlaceholder = showLoadingPlaceholder,
+            crossfadeOnLoad = crossfadeOnLoad,
             onImageAspectRatio = onImageAspectRatio,
             onSuccess = {
                 isOnlineCoverLoaded = true
@@ -630,8 +667,17 @@ internal fun rememberSharedCoverTransitionShape(
     return remember(animatedRadius, radius) { SharedCoverTransitionShape(animatedRadius) }
 }
 
-/** 与 ReaderSharedBounds 同一条临界阻尼弹簧：封面展开/收拢一次到位，不出现回弹。 */
-private val sharedCoverBoundsSpring = spring<Rect>(dampingRatio = 1f, stiffness = 380f)
+/**
+ * 与 ReaderSharedBounds 同一条临界阻尼弹簧：封面展开/收拢一次到位，不出现回弹。
+ *
+ * [durationScale] 为「动画速率」档位倍率：临界阻尼弹簧的响应时间 ∝ 1/√stiffness，
+ * 所以刚度按 1/倍率² 缩放，倍率 1f 时仍是原来的 380。
+ */
+private fun sharedCoverBoundsSpring(durationScale: Float) =
+    // 300 与阅读页容器（ReaderSharedBounds 的 readerBoundsSpring）和朗读胶囊形变
+    // （ReadAloudMorphState.settleSpec）保持一致：三处刚度不同会让封面先到、容器后到，
+    // 收起附件条时看起来就是「封面已经落位、面板还在动」的那一下卡顿。
+    spring<Rect>(dampingRatio = 1f, stiffness = 300f / (durationScale * durationScale))
 
 /**
  * 共享封面在 overlay 里飞行时的裁剪：圆角按「当前宽度相对整屏收了多少」插值。

@@ -27,7 +27,9 @@ fun MediumTonalButton(
     icon: ImageVector? = null,
     leadingContent: (@Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null,
     text: String? = null,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    /** 图标尺寸覆盖；默认按 Medium 规格，朗读面板的播放键略小一档。 */
+    iconSize: androidx.compose.ui.unit.Dp = MediumSeriesIconSize,
 ) {
     SeriesButton(
         onClick = onClick,
@@ -43,7 +45,7 @@ fun MediumTonalButton(
             icon = icon,
             text = text,
             contentDescription = contentDescription,
-            iconSize = MediumSeriesIconSize,
+            iconSize = iconSize,
             textStyle = LegadoTheme.typography.labelMedium,
             contentColor = contentColor,
             leadingContent = leadingContent,

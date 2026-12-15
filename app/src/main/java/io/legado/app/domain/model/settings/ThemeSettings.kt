@@ -71,6 +71,8 @@ data class ThemeSettings(
     val bookInfoInputColor: Int = 0,
     val backgroundImageLight: String? = null,
     val backgroundImageDark: String? = null,
+    /** 开屏遮罩的自定义背景图；为空时开屏只用主题底色。 */
+    val splashMaskImage: String? = null,
     /** 侧栏按当前背景图取色，形成半透明沉浸底色；关闭时沿用主题 surface。 */
     val navRailTintFromBackground: Boolean = false,
     val backgroundImageBlurring: Int = 0,

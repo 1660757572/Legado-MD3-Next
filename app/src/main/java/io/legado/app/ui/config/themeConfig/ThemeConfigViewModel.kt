@@ -104,6 +104,9 @@ class ThemeConfigViewModel(
             is ThemeConfigIntent.SetNavigationAnimationStyle -> updateAppShell {
                 it.copy(navigationAnimationStyle = intent.style)
             }
+            is ThemeConfigIntent.SetNavigationAnimationSpeed -> updateAppShell {
+                it.copy(navigationAnimationSpeed = intent.speed)
+            }
             is ThemeConfigIntent.SetTextAnimationLevel -> updateAppShell {
                 it.copy(textAnimationLevel = intent.level)
             }
@@ -156,6 +159,13 @@ class ThemeConfigViewModel(
             is ThemeConfigIntent.SetLabelVisibilityMode -> updateAppShell {
                 it.copy(labelVisibilityMode = intent.value)
             }
+            is ThemeConfigIntent.SetMochiSelectedLabelLayout -> updateAppShell {
+                it.copy(
+                    mochiSelectedLabelLayout = intent.value
+                        .takeIf { value -> value == "horizontal" || value == "vertical" }
+                        ?: "vertical"
+                )
+            }
             is ThemeConfigIntent.SetMochiNavBarHeight -> updateAppShell {
                 it.copy(mochiNavBarHeight = intent.value.coerceIn(52, 72))
             }
@@ -183,6 +193,11 @@ class ThemeConfigViewModel(
             is ThemeConfigIntent.RequestBackgroundImage -> _effects.tryEmit(
                 ThemeConfigEffect.OpenBackgroundImage(intent.dark)
             )
+            is ThemeConfigIntent.RequestSplashMaskImage -> _effects.tryEmit(
+                ThemeConfigEffect.OpenSplashMaskImage
+            )
+            is ThemeConfigIntent.SelectSplashMaskImage -> setSplashMaskImage(intent.uri)
+            is ThemeConfigIntent.RemoveSplashMaskImage -> removeSplashMaskImage()
             is ThemeConfigIntent.SelectBackground -> setBackground(intent.uri, intent.dark)
             is ThemeConfigIntent.RemoveBackground -> removeBackground(intent.dark)
             is ThemeConfigIntent.RequestContainerBackgroundImage -> _effects.tryEmit(ThemeConfigEffect.OpenContainerBackgroundImage(intent.target, intent.dark))
@@ -244,6 +259,7 @@ class ThemeConfigViewModel(
                 currentTheme.largeContainerBackgroundImageDark,
                 currentTheme.itemBackgroundImageLight,
                 currentTheme.itemBackgroundImageDark,
+                currentTheme.splashMaskImage,
             )
                 .filterNotNull()
                 .map(::File)
@@ -338,6 +354,12 @@ class ThemeConfigViewModel(
             MainDestination.Rss.route -> { current ->
                 current.copy(
                     showRss = intent.visible,
+                    defaultHomePage = current.fallbackHomePage(intent),
+                )
+            }
+            MainDestination.Notes.route -> { current ->
+                current.copy(
+                    showNotes = intent.visible,
                     defaultHomePage = current.fallbackHomePage(intent),
                 )
             }
@@ -576,6 +598,26 @@ class ThemeConfigViewModel(
 
     private fun removeBackground(dark: Boolean) {
         viewModelScope.launch(Dispatchers.IO) { updateBackgroundPath(dark, null) }
+    }
+
+    /** 开屏遮罩背景图：拷进私有目录后只存路径，和背景图同一套命名规则。 */
+    private fun setSplashMaskImage(uriString: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { copyBackgroundImage(uriString, "splash_mask") }
+                .onSuccess { newPath ->
+                    deleteOwnedBackground(_uiState.value.theme.splashMaskImage, newPath)
+                    themeSettingsGateway.update { it.copy(splashMaskImage = newPath) }
+                }
+                .onFailure(Throwable::printStackTrace)
+        }
+    }
+
+    private fun removeSplashMaskImage() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val oldPath = _uiState.value.theme.splashMaskImage
+            deleteOwnedBackground(oldPath, null)
+            themeSettingsGateway.update { it.copy(splashMaskImage = null) }
+        }
     }
 
     private suspend fun updateBackgroundPath(dark: Boolean, newPath: String?) {

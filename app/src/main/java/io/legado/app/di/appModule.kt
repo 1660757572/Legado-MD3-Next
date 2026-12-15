@@ -282,6 +282,7 @@ import io.legado.app.ui.book.manage.BookshelfManageScreenViewModel
 import io.legado.app.ui.book.manga.MangaReaderViewModel
 import io.legado.app.ui.book.read.ReadBookViewModel
 import io.legado.app.ui.book.read.ReaderSessionViewModel
+import io.legado.app.ui.book.read.sheet.ReaderBookKnowledgeViewModel
 import io.legado.app.ui.book.readRecord.ReadRecordOverviewViewModel
 import io.legado.app.ui.book.readRecord.ReadRecordViewModel
 import io.legado.app.ui.book.readaloud.cache.TtsCacheViewModel
@@ -337,6 +338,7 @@ import io.legado.app.ui.main.bookshelf.BookshelfCoverPreloader
 import io.legado.app.ui.main.bookshelf.BookshelfViewModel
 import io.legado.app.ui.main.bookshelf.autoGroup.AiAutoGroupViewModel
 import io.legado.app.ui.main.explore.ExploreViewModel
+import io.legado.app.ui.main.home.HomeCoverPreloader
 import io.legado.app.ui.main.home.HomeViewModel
 import io.legado.app.ui.main.homepage.HomepageViewModel
 import io.legado.app.ui.main.my.MyViewModel
@@ -614,6 +616,8 @@ val appModule = module {
     }
     // 书架首屏封面预热：依赖上面的 ImageLoader 单例，进程内复用已缓存封面
     singleOf(::BookshelfCoverPreloader)
+    // 首页首屏封面预热：按上次会话落盘的清单在 onCreate 提前解码
+    singleOf(::HomeCoverPreloader)
 
     viewModelOf(::DictRuleViewModel)
     viewModelOf(::ImportDictRuleViewModel)
@@ -709,6 +713,7 @@ val appModule = module {
         )
     }
     viewModelOf(::TocViewModel)
+    viewModelOf(::ReaderBookKnowledgeViewModel)
     viewModelOf(::ImportBookViewModel)
     viewModelOf(::RemoteBookViewModel)
     viewModelOf(::ServerConfigViewModel)

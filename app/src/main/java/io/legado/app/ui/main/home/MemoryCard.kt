@@ -122,8 +122,19 @@ fun MemoryCard(
                 label = "MemoryQuoteFont",
             ) { targetContent ->
                 // 打字机：按字推进，整体 0.8s 左右收完，短句更快。
-                val typed = remember(targetContent) { Animatable(0f) }
+                // 同一句只在进程内第一次出现时打字；从其他页面切回首页、组合被重建时直接给全文，
+                // 避免每次回来都重播一遍，页面也就不会因为动画重新起跑而顿一下。
+                val alreadyTyped = remember(targetContent) {
+                    MemoryQuotePlayback.hasTyped(targetContent)
+                }
+                val typed = remember(targetContent) {
+                    Animatable(if (alreadyTyped) targetContent.length.toFloat() else 0f)
+                }
                 LaunchedEffect(targetContent) {
+                    if (alreadyTyped) {
+                        typed.snapTo(targetContent.length.toFloat())
+                        return@LaunchedEffect
+                    }
                     typed.snapTo(0f)
                     typed.animateTo(
                         targetValue = targetContent.length.toFloat(),
@@ -132,6 +143,7 @@ fun MemoryCard(
                             easing = LinearEasing,
                         ),
                     )
+                    MemoryQuotePlayback.markTyped(targetContent)
                 }
                 Text(
                     text = targetContent.take(typed.value.toInt()),
@@ -188,5 +200,26 @@ fun MemoryCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * 进程内记住哪些回忆句子已经打过字。
+ *
+ * 首页在切页、进详情再返回时会重建组合，`remember` 会丢；用进程级集合兜住，
+ * 只要内容没换就直接显示全文，不重播打字机动画。按出现顺序保留最近几条，避免无限增长。
+ */
+private object MemoryQuotePlayback {
+    private const val MAX_ENTRIES = 16
+    private val played = ArrayDeque<String>()
+
+    fun hasTyped(content: String): Boolean = played.contains(content)
+
+    fun markTyped(content: String) {
+        if (played.contains(content)) return
+        played.addLast(content)
+        while (played.size > MAX_ENTRIES) {
+            played.removeFirst()
+        }
     }
 }

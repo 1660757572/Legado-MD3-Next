@@ -21,7 +21,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.SnackbarHost
+import io.legado.app.ui.widget.components.MochiSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,10 +44,12 @@ import io.legado.app.R
 import io.legado.app.domain.model.AiProtocol
 import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppFloatingActionButton
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
+import ui.feice.mochi.basic.MochiTextField
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
@@ -140,7 +142,7 @@ fun AiProviderEditScreen(
 
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { MochiSnackbarHost(snackbarHostState) },
         topBar = {
             GlassMediumFlexibleTopAppBar(
                 title = stringResource(R.string.ai_provider_edit),
@@ -271,10 +273,12 @@ fun AiProviderEditScreen(
 
             if (state.providerId != null) {
                 item {
-                    ClickableSettingItem(
-                        title = stringResource(R.string.ai_delete_provider),
-                        onClick = { showDeleteProviderDialog = true }
-                    )
+                    SplicedColumnGroup {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.ai_delete_provider),
+                            onClick = { showDeleteProviderDialog = true }
+                        )
+                    }
                 }
             }
         }
@@ -286,26 +290,37 @@ fun AiProviderEditScreen(
         title = stringResource(R.string.ai_api_key),
         content = {
             Column {
-                AppTextField(
-                    value = apiKeyDraft,
-                    onValueChange = { apiKeyDraft = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    backgroundColor = LegadoTheme.colorScheme.surface,
-                    label = stringResource(R.string.ai_api_key),
-                    visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    trailingIcon = {
-                        val image = if (apiKeyVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff
-                        val description = if (apiKeyVisible) {
-                            stringResource(R.string.hide_password)
-                        } else {
-                            stringResource(R.string.show_password)
+                if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                    MochiTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(R.string.ai_api_key),
+                        secure = true,
+                        singleLine = true,
+                    )
+                } else {
+                    AppTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        backgroundColor = LegadoTheme.colorScheme.surface,
+                        label = stringResource(R.string.ai_api_key),
+                        visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            val image = if (apiKeyVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff
+                            val description = if (apiKeyVisible) {
+                                stringResource(R.string.hide_password)
+                            } else {
+                                stringResource(R.string.show_password)
+                            }
+                            IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
+                                AppIcon(imageVector = image, contentDescription = description)
+                            }
                         }
-                        IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
-                            AppIcon(imageVector = image, contentDescription = description)
-                        }
-                    }
-                )
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
         },
@@ -441,28 +456,52 @@ internal fun AiProviderModelDialog(
 }
 
 @Composable
+internal fun AiProviderField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+        MochiTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier.fillMaxWidth(),
+            placeholder = label,
+            singleLine = true,
+            keyboardOptions = keyboardOptions,
+        )
+    } else {
+        AppTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            modifier = modifier.fillMaxWidth(),
+            backgroundColor = LegadoTheme.colorScheme.surface,
+            label = label,
+            keyboardOptions = keyboardOptions,
+        )
+    }
+}
+
+@Composable
 internal fun AiProviderModelFields(
     model: AiProviderModelEditorUi,
     onIntent: (AiProviderEditIntent) -> Unit,
     onDeleteModel: (String) -> Unit,
 ) {
     Column {
-        AppTextField(
+        AiProviderField(
             value = model.modelName,
             onValueChange = { onIntent(AiProviderEditIntent.UpdateEditingModelName(it)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            backgroundColor = LegadoTheme.colorScheme.surface,
-            label = stringResource(R.string.ai_model_name)
+            label = stringResource(R.string.ai_model_name),
         )
         Spacer(modifier = Modifier.height(8.dp))
-        AppTextField(
+        AiProviderField(
             value = model.modelId,
             onValueChange = { onIntent(AiProviderEditIntent.UpdateEditingModelId(it)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            backgroundColor = LegadoTheme.colorScheme.surface,
-            label = stringResource(R.string.ai_model_id)
+            label = stringResource(R.string.ai_model_id),
         )
         Spacer(modifier = Modifier.height(8.dp))
         TinySwitchSettingItem(
@@ -485,31 +524,25 @@ internal fun AiProviderModelFields(
         }
         if (!model.imageGeneration && !model.imageEditing) {
             Spacer(modifier = Modifier.height(4.dp))
-            AppTextField(
+            AiProviderField(
                 value = model.contextWindow,
                 onValueChange = { onIntent(AiProviderEditIntent.UpdateEditingContextWindow(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                backgroundColor = LegadoTheme.colorScheme.surface,
                 label = stringResource(R.string.ai_context_window),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
             Spacer(modifier = Modifier.height(8.dp))
-            AppTextField(
+            AiProviderField(
                 value = model.maxOutputTokens,
                 onValueChange = { onIntent(AiProviderEditIntent.UpdateEditingMaxOutputTokens(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                backgroundColor = LegadoTheme.colorScheme.surface,
                 label = stringResource(R.string.ai_max_output_tokens),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
             Spacer(modifier = Modifier.height(8.dp))
-            AppTextField(
+            AiProviderField(
                 value = model.temperature,
                 onValueChange = { onIntent(AiProviderEditIntent.UpdateEditingTemperature(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                backgroundColor = LegadoTheme.colorScheme.surface,
                 label = stringResource(R.string.ai_temperature),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
             Spacer(modifier = Modifier.height(4.dp))
             TinyDropdownSettingItem(

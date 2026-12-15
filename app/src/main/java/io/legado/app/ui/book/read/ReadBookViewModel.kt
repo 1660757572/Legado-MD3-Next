@@ -1647,6 +1647,11 @@ class ReadBookViewModel(
             is ReadBookIntent.OnPause -> handleOnPause()
             is ReadBookIntent.OnDispose -> handleOnDispose()
             is ReadBookIntent.CloseReadBook -> closeReadBook(intent.keepReadAloud)
+            ReadBookIntent.ReturnToJumpOrigin -> returnToJumpOrigin()
+            ReadBookIntent.ExitWithoutReturningToOrigin -> {
+                ReaderJumpOriginStore.clear()
+                closeReadBook(closeReadBookKeepReadAloud, skipReturnPrompt = true)
+            }
             is ReadBookIntent.OpenBooksDirPicker -> requestBooksDirPicker(reloadChapterList = false)
             is ReadBookIntent.BooksDirSelected -> onBooksDirSelected(intent.uri)
 
@@ -2324,9 +2329,23 @@ class ReadBookViewModel(
         viewModelScope.launch { emitEffectWhenSubscribed(ReadBookEffect.Finish) }
     }
 
-    private fun closeReadBook(keepReadAloud: Boolean = false) {
+    private fun closeReadBook(
+        keepReadAloud: Boolean = false,
+        skipReturnPrompt: Boolean = false,
+    ) {
         closeReadBookKeepReadAloud = keepReadAloud
         val book = ReadBook.book
+        val jumpOrigin = book?.let { ReaderJumpOriginStore.peek(it.bookUrl) }
+        if (!skipReturnPrompt && jumpOrigin != null) {
+            _uiState.update {
+                it.copy(
+                    activeDialog = ReadBookDialog.ConfirmReturnToJumpOrigin(
+                        jumpOrigin.chapterTitle
+                    )
+                )
+            }
+            return
+        }
         // “加入书架”只提示一次。否则用户连续按返回时，每次都重新弹同一个提示，
         // 看起来像阅读页退不出去。提示过之后再退出就直接清理未收藏书籍。
         if (!ReadBook.inBookshelf && book != null &&
@@ -2345,6 +2364,22 @@ class ReadBookViewModel(
             runCatching { stopReadAloudForClose() }
                 .onFailure { AppLog.put("退出阅读时停止朗读失败", it) }
             emitFinish()
+        }
+    }
+
+    private fun returnToJumpOrigin() {
+        val origin = ReaderJumpOriginStore.peek() ?: return
+        val book = ReadBook.book ?: return
+        ReaderJumpOriginStore.clear()
+        _uiState.update { it.copy(activeDialog = null) }
+        book.durChapterIndex = origin.chapterIndex
+        book.durChapterPos = origin.chapterPos
+        book.durChapterTitle = origin.chapterTitle
+        execute {
+            bookRepository.update(book)
+        }.onSuccess {
+            // 恢复原进度后直接退出；下次打开会从原阅读位置继续。
+            closeReadBook(closeReadBookKeepReadAloud, skipReturnPrompt = true)
         }
     }
 

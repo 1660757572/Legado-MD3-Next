@@ -18,6 +18,7 @@ import io.legado.app.domain.model.settings.CoverSettings
 import io.legado.app.domain.model.settings.DownloadCacheSettings
 import io.legado.app.domain.model.settings.LabSettings
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
+import io.legado.app.domain.model.settings.NavigationAnimationSpeed
 import io.legado.app.domain.model.settings.TextAnimationLevel
 import io.legado.app.domain.model.settings.OtherSettings
 import io.legado.app.domain.model.settings.ThemeSettings
@@ -309,6 +310,7 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     showHome = compatDsBoolean(PreferKey.showHome) ?: true,
     showDiscovery = compatDsBoolean(PreferKey.showDiscovery) ?: true,
     showRss = compatDsBoolean(PreferKey.showRss) ?: true,
+    showNotes = compatDsBoolean(PreferKey.showNotes) ?: true,
     showStatistics = compatDsBoolean(PreferKey.showStatistics) ?: false,
     showAchievement = compatDsBoolean(PreferKey.showAchievement) ?: false,
     // 大屏首次启动默认收起系统状态栏和手势条，把整块屏幕留给内容；
@@ -320,12 +322,17 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     navigationAnimationStyle = NavigationAnimationStyle.fromStoredValue(
         compatDsString(PreferKey.navigationAnimationStyle)
     ),
+    navigationAnimationSpeed = NavigationAnimationSpeed.fromStoredValue(
+        compatDsString(PreferKey.navigationAnimationSpeed)
+    ),
     textAnimationLevel = TextAnimationLevel.fromStoredValue(compatDsString(PreferKey.textAnimationLevel)),
     readerSharedElementEnabled = compatDsBoolean(PreferKey.readerSharedElementEnabled) ?: true,
     showBottomView = compatDsBoolean(PreferKey.showBottomView) ?: true,
     useFloatingBottomBar = compatDsBoolean(PreferKey.useFloatingBottomBar) ?: true,
     mochiNavAccessory = compatDsBoolean(PreferKey.mochiNavAccessory) ?: false,
     mochiNavBarHeight = (compatDsInt(PreferKey.mochiNavBarHeight) ?: 64).coerceIn(52, 72),
+    mochiSelectedLabelLayout = compatDsString(PreferKey.mochiSelectedLabelLayout)
+        ?.takeIf { it == "horizontal" || it == "vertical" } ?: "vertical",
     useFloatingBottomBarLiquidGlass =
         compatDsBoolean(PreferKey.useFloatingBottomBarLiquidGlass) ?: true,
     mochiNavCollapseOnScroll =
@@ -360,6 +367,7 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.showHome to showHome,
     PreferKey.showDiscovery to showDiscovery,
     PreferKey.showRss to showRss,
+    PreferKey.showNotes to showNotes,
     PreferKey.showStatistics to showStatistics,
     PreferKey.showAchievement to showAchievement,
     PreferKey.showStatusBar to showStatusBar,
@@ -367,12 +375,14 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.swipeAnimation to swipeAnimation,
     PreferKey.isPredictiveBackEnabled to predictiveBackEnabled,
     PreferKey.navigationAnimationStyle to navigationAnimationStyle.storedValue,
+    PreferKey.navigationAnimationSpeed to navigationAnimationSpeed.storedValue,
     PreferKey.textAnimationLevel to textAnimationLevel.storedValue,
     PreferKey.readerSharedElementEnabled to readerSharedElementEnabled,
     PreferKey.showBottomView to showBottomView,
     PreferKey.useFloatingBottomBar to useFloatingBottomBar,
     PreferKey.mochiNavAccessory to mochiNavAccessory,
     PreferKey.mochiNavBarHeight to mochiNavBarHeight,
+    PreferKey.mochiSelectedLabelLayout to mochiSelectedLabelLayout,
     PreferKey.useFloatingBottomBarLiquidGlass to useFloatingBottomBarLiquidGlass,
     PreferKey.mochiNavCollapseOnScroll to mochiNavCollapseOnScroll,
     PreferKey.pagerSwipeEnabled to pagerSwipeEnabled,
@@ -475,6 +485,7 @@ internal fun Preferences.toThemeSettings(): ThemeSettings = ThemeSettings(
     bookInfoInputColor = compatDsInt(PreferKey.bookInfoInputColor) ?: 0,
     backgroundImageLight = compatDsString(PreferKey.bgImage),
     backgroundImageDark = compatDsString(PreferKey.bgImageN),
+    splashMaskImage = compatDsString(PreferKey.splashMaskImage),
     navRailTintFromBackground =
         compatDsBoolean(PreferKey.navRailTintFromBackground) ?: false,
     backgroundImageBlurring = compatDsInt(PreferKey.bgImageBlurring) ?: 0,
@@ -578,6 +589,7 @@ internal fun ThemeSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.bookInfoCoverCornerBottomStart to bookInfoCoverCornerBottomStart,
     PreferKey.bgImage to backgroundImageLight,
     PreferKey.bgImageN to backgroundImageDark,
+    PreferKey.splashMaskImage to splashMaskImage,
     PreferKey.navRailTintFromBackground to navRailTintFromBackground,
     PreferKey.bgImageBlurring to backgroundImageBlurring,
     PreferKey.bgImageNBlurring to backgroundImageDarkBlurring,
@@ -643,6 +655,7 @@ internal fun Preferences.toOtherSettings(): OtherSettings {
         importKeepEnable = compatDsBoolean(PreferKey.importKeepEnable) ?: false,
         fontSort = compatDsInt(PreferKey.fontSort) ?: 0,
         blockSourceBrowser = compatDsBoolean(PreferKey.blockSourceBrowser) ?: false,
+        bookInfoMoreActionOrder = compatDsString(PreferKey.bookInfoMoreActionOrder).orEmpty(),
     )
 }
 
@@ -674,6 +687,7 @@ internal fun OtherSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.importKeepEnable to importKeepEnable,
     PreferKey.fontSort to fontSort,
     PreferKey.blockSourceBrowser to blockSourceBrowser,
+    PreferKey.bookInfoMoreActionOrder to bookInfoMoreActionOrder,
 )
 
 class OtherSettingsRepository : OtherSettingsGateway {

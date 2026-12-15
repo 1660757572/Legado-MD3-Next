@@ -52,7 +52,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.SnackbarHost
+import io.legado.app.ui.widget.components.MochiSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -246,7 +246,7 @@ fun AiChatScreen(
     }
     val chatPane: @Composable () -> Unit = {
         AppScaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = { MochiSnackbarHost(snackbarHostState) },
             alwaysDrawBehindBars = true,
             contentWindowInsets = WindowInsets(0),
             backgroundColorOverride = aiChatBackground,

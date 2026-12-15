@@ -77,11 +77,13 @@ import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.SnackbarHost
+import io.legado.app.ui.widget.components.MochiSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -100,6 +102,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -111,6 +114,10 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.domain.gateway.PrivateAccessGateway
+import io.legado.app.domain.model.settings.PrivateAccessSettings
+import io.legado.app.domain.model.settings.PrivateVerificationMode
+import org.koin.compose.koinInject
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.ui.main.bookshelf.dimensional.DimensionalBookshelf
 import io.legado.app.ui.main.bookshelf.dimensional.DimensionalShelfBook
@@ -146,6 +153,7 @@ import io.legado.app.ui.widget.components.lazylist.FastScrollLazyVerticalGrid
 import io.legado.app.ui.widget.components.list.TopFloatingStickyItem
 import io.legado.app.ui.widget.components.log.AppLogSheet
 import io.legado.app.ui.widget.components.privacy.PrivateLockedPage
+import io.legado.app.ui.widget.components.privacy.PrivatePasswordField
 import io.legado.app.ui.widget.components.privacy.findFragmentActivity
 import io.legado.app.ui.widget.components.progressIndicator.AppCircularProgressIndicator
 import io.legado.app.ui.widget.components.reorderAccessibility
@@ -161,7 +169,9 @@ import io.legado.app.ui.widget.components.menu.AppActionMenu
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
+import io.legado.app.utils.toastOnUi
 import ui.feice.mochi.list.MochiIndexBar
+import ui.feice.mochi.theme.MochiGraphics
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
@@ -265,6 +275,10 @@ fun BookshelfScreen(
     val unlockTitle = stringResource(R.string.private_unlock_title)
     val unlockSubtitle = stringResource(R.string.private_unlock_subtitle)
     val unlockUsePassword = stringResource(R.string.private_unlock_use_password)
+    val privatePasswordErrorText = stringResource(R.string.private_unlock_password_error)
+    // 提到错误层之所以要放在 Screen 根作用域：校验由 ViewModel 异步返回，
+    // 失败事件必须能清空弹窗里已经输入的 6 位数字。
+    var privatePassword by remember { mutableStateOf("") }
 
     /** 系统生物验证框必须由 FragmentActivity 承载；拿不到宿主就直接用应用内密码 */
     fun launchBiometricUnlock(target: PrivateUnlockTarget) {
@@ -334,6 +348,11 @@ fun BookshelfScreen(
 
                 is BookshelfEffect.RequestBiometricUnlock -> launchBiometricUnlock(effect.target)
 
+                BookshelfEffect.PrivatePasswordRejected -> {
+                    privatePassword = ""
+                    context.toastOnUi(privatePasswordErrorText)
+                }
+
                 BookshelfEffect.NavigateToLocalPasswordSettings -> onNavigateToSettings()
             }
         }
@@ -396,6 +415,10 @@ fun BookshelfScreen(
     )
 
     val activeOverlay = uiState.activeOverlay
+    // 解锁成功或弹窗关闭后立刻丢弃旧密码，避免下次打开私密内容时残留的 6 位数字被自动提交。
+    LaunchedEffect(activeOverlay) {
+        if (activeOverlay !is BookshelfOverlay.PrivatePassword) privatePassword = ""
+    }
     val showGroupMenu = activeOverlay == BookshelfOverlay.GroupMenu
     val isEditMode = uiState.isEditMode
     val selectedBookUrls = uiState.selectedBookUrls
@@ -604,7 +627,7 @@ fun BookshelfScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0),
         snackbarHost = {
-            SnackbarHost(
+            MochiSnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
@@ -1235,6 +1258,8 @@ fun BookshelfScreen(
         selectedBookUrls = selectedBookUrls,
         importLauncher = importLauncher,
         exportLauncher = exportLauncher,
+        privatePassword = privatePassword,
+        onPrivatePasswordChange = { privatePassword = it },
         clearSelection = clearSelection
     )
 }
@@ -1381,6 +1406,7 @@ private fun BookshelfTopBar(
                     query = uiState.searchKey,
                     onQueryChange = onSearchQueryChange,
                     onSearch = onSearchSubmit,
+                    placeholder = stringResource(R.string.search),
                     // 是否随搜索栏展开一起拉起键盘，由书架布局设置控制。
                     autoFocus = uiState.settings.bookshelfSearchShowKeyboard,
                     trailingIcon = {
@@ -1409,6 +1435,8 @@ private fun BookshelfOverlays(
     selectedBookUrls: Set<String>,
     importLauncher: ManagedActivityResultLauncher<Array<String>, Uri?>,
     exportLauncher: ManagedActivityResultLauncher<String, Uri?>,
+    privatePassword: String,
+    onPrivatePasswordChange: (String) -> Unit,
     clearSelection: () -> Unit
 ) {
     BookshelfConfigSheet(
@@ -1435,26 +1463,43 @@ private fun BookshelfOverlays(
     // 应用内密码解锁：生物不可用、用户点了"使用密码"，或设备不支持时的统一兜底
     if (activeOverlay is BookshelfOverlay.PrivatePassword) {
         val target = activeOverlay.target
-        var password by remember(target) { mutableStateOf("") }
+        LaunchedEffect(target) { onPrivatePasswordChange("") }
+        val privateGateway: PrivateAccessGateway = koinInject()
+        val privateSettings by privateGateway.settings.collectAsStateWithLifecycle(
+            PrivateAccessSettings()
+        )
+        val numericMode = privateSettings.verificationMode == PrivateVerificationMode.Numeric
+        // 数字密码输入满 6 位即校验，不再需要确认键；失败由 PrivatePasswordRejected
+        // 清空输入并用 Mochi Toast 提示，用户可以直接重输。
+        LaunchedEffect(privatePassword, numericMode) {
+            if (numericMode && privatePassword.length == 6) {
+                onIntent(BookshelfIntent.SubmitPrivatePassword(target, privatePassword))
+            }
+        }
         AppAlertDialog(
             show = true,
             onDismissRequest = { onIntent(BookshelfIntent.DismissOverlay) },
             title = stringResource(R.string.private_unlock_password_title),
             content = {
-                AppTextField(
-                    value = password,
-                    onValueChange = { password = it },
+                PrivatePasswordField(
+                    value = privatePassword,
+                    onValueChange = onPrivatePasswordChange,
                     label = stringResource(R.string.private_unlock_password_title),
-                    backgroundColor = LegadoTheme.colorScheme.surface,
                     modifier = Modifier.fillMaxWidth(),
+                    numeric = numericMode,
+                    showNumericKeypad = numericMode,
                 )
             },
             confirmText = stringResource(R.string.ok),
-            onConfirm = {
-                onIntent(BookshelfIntent.SubmitPrivatePassword(target, password))
+            onConfirm = if (numericMode) null else {
+                {
+                    onIntent(BookshelfIntent.SubmitPrivatePassword(target, privatePassword))
+                }
             },
             dismissText = stringResource(R.string.cancel),
-            onDismiss = { onIntent(BookshelfIntent.DismissOverlay) },
+            onDismiss = if (numericMode) null else {
+                { onIntent(BookshelfIntent.DismissOverlay) }
+            },
         )
     }
 
@@ -1738,6 +1783,54 @@ fun BookshelfPage(
         GridCells.Fixed(columns.coerceAtLeast(1))
     }
     val bookItemIsCompact = uiState.settings.bookshelfLayoutCompact
+    // 与首页同一套手势级玻璃降采样：快滑（>600dp/s）时面色采样 3→4 倍降采样，停手 6 帧后回 3。
+    // 书架网格没有自管 ScrollState，用「首项索引×行高+项内偏移」近似累计像素位置算速度。
+    // 只在当前分页生效：非当前页不写全局倍数，避免和首页的速度驱动互相覆盖导致玻璃反复重建。
+    val shelfOnPage by rememberUpdatedState(isCurrentPage)
+    val shelfFastGlassSpeedPxPerS = with(LocalDensity.current) { 600.dp.toPx() }
+    DisposableEffect(gridState) {
+        onDispose { MochiGraphics.glassDownsample = 3 }
+    }
+    LaunchedEffect(gridState, shelfFastGlassSpeedPxPerS) {
+        var prevPos = 0f
+        var prevNanos = 0L
+        var fast = false
+        var calmFrames = 0
+        while (true) {
+            withFrameNanos { now ->
+                val info = gridState.layoutInfo
+                val rowHeight = info.visibleItemsInfo.firstOrNull()?.size?.height ?: 0
+                val pos = gridState.firstVisibleItemIndex *
+                    (rowHeight + info.mainAxisItemSpacing) +
+                    gridState.firstVisibleItemScrollOffset.toFloat()
+                if (!shelfOnPage) {
+                    if (fast) {
+                        fast = false
+                        MochiGraphics.glassDownsample = 3
+                    }
+                    calmFrames = 0
+                } else if (prevNanos != 0L && rowHeight > 0) {
+                    val dt = (now - prevNanos) / 1_000_000_000f
+                    val speed = if (dt > 0f) kotlin.math.abs(pos - prevPos) / dt else 0f
+                    if (speed > shelfFastGlassSpeedPxPerS) {
+                        calmFrames = 0
+                        if (!fast) {
+                            fast = true
+                            MochiGraphics.glassDownsample = 4
+                        }
+                    } else {
+                        calmFrames++
+                        if (fast && calmFrames >= 6) {
+                            fast = false
+                            MochiGraphics.glassDownsample = 3
+                        }
+                    }
+                }
+                prevPos = pos
+                prevNanos = now
+            }
+        }
+    }
     val bookItemTitleSmallFont = uiState.settings.bookshelfTitleSmallFont
     val bookItemTitleCenter = uiState.settings.bookshelfTitleCenter
     val bookItemTitleMaxLines = uiState.settings.bookshelfTitleMaxLines

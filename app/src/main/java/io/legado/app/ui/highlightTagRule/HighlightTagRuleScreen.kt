@@ -330,6 +330,7 @@ fun HighlightTagRuleScreen(
                         onMoveItem = { from, to ->
                             onIntent(HighlightTagRuleIntent.MoveItem(from, to))
                         },
+                        cornerRadius = 20.dp,
                         title = item.displayName,
                         subtitle = item.pattern,
                         isEnabled = item.isEnabled,

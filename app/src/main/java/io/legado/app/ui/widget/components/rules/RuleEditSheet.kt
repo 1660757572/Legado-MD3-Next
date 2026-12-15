@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppFloatingActionButton
 import io.legado.app.ui.widget.components.AppTextField
@@ -44,6 +45,7 @@ import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiTextField
 
 /**
  * 通用编辑数据包装，用于适配不同的规则
@@ -205,7 +207,7 @@ fun <T> RuleEditSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AppTextField(
+                RuleInputField(
                     modifier = Modifier.fillMaxWidth(),
                     value = name,
                     onValueChange = { name = it },
@@ -213,23 +215,22 @@ fun <T> RuleEditSheet(
                     label = stringResource(R.string.name),
                     singleLine = true
                 )
-                AppTextField(
+                RuleInputField(
                     modifier = Modifier.fillMaxWidth(),
                     value = rule1,
                     onValueChange = { rule1 = it },
                     backgroundColor = LegadoTheme.colorScheme.surface,
                     label = label1
                 )
-                AppTextField(
+                RuleInputField(
                     modifier = Modifier.fillMaxWidth(),
                     value = rule2,
                     onValueChange = { rule2 = it },
                     backgroundColor = LegadoTheme.colorScheme.surface,
-                    label = label2,
-                    minLines = 3
+                    label = label2
                 )
                 label3?.let { label ->
-                    AppTextField(
+                    RuleInputField(
                         modifier = Modifier.fillMaxWidth(),
                         value = rule3,
                         onValueChange = { rule3 = it },
@@ -316,5 +317,49 @@ fun <T> RuleEditSheet(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RuleInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    backgroundColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    singleLine: Boolean = false,
+) {
+    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AppText(
+                text = label,
+                style = LegadoTheme.typography.labelMedium,
+                color = LegadoTheme.colorScheme.onSurfaceVariant,
+            )
+            MochiTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = label,
+                singleLine = singleLine,
+                maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                // 规则/示例/正则都可能很长：不设字数与行数上限。
+                maxLength = null,
+                clearButton = true,
+            )
+        }
+    } else {
+        AppTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            label = label,
+            backgroundColor = backgroundColor,
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+        )
     }
 }

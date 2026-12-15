@@ -12,6 +12,14 @@ import io.legado.app.data.entities.readRecord.ReadRecordDetail
 import io.legado.app.data.entities.readRecord.ReadRecordSession
 import kotlinx.coroutines.flow.Flow
 
+private const val EXCLUDE_PRIVATE_BOOKS = """
+    NOT EXISTS (
+        SELECT 1 FROM books b
+        WHERE b.name = r.bookName AND b.author = r.bookAuthor
+          AND (b.disableReadRecord = 1 OR b.isPrivate = 1)
+    )
+"""
+
 @Dao
 interface ReadRecordDao {
 
@@ -24,21 +32,32 @@ interface ReadRecordDao {
     @get:Query("select * from readRecordSession")
     val allSession: List<ReadRecordSession>
 
-    @Query("SELECT sum(readTime) FROM readRecord")
+    @Query("SELECT SUM(r.readTime) FROM readRecord r WHERE $EXCLUDE_PRIVATE_BOOKS")
     fun getTotalReadTime(): Flow<Long?>
 
     @Query(
         """
         SELECT COUNT(*) FROM (
             SELECT 1
-            FROM readRecord
-            GROUP BY bookName, bookAuthor
+            FROM readRecord r
+            WHERE $EXCLUDE_PRIVATE_BOOKS
+            GROUP BY r.bookName, r.bookAuthor
         )
         """
     )
     fun observeTotalReadBookCount(): Flow<Int>
 
-    @Query("SELECT SUM(readTime) FROM readRecordDetail WHERE date = :date")
+    @Query(
+        """
+        SELECT SUM(d.readTime) FROM readRecordDetail d
+        WHERE d.date = :date
+          AND NOT EXISTS (
+              SELECT 1 FROM books b
+              WHERE b.name = d.bookName AND b.author = d.bookAuthor
+                AND (b.disableReadRecord = 1 OR b.isPrivate = 1)
+          )
+        """
+    )
     fun observeReadTimeByDate(date: String): Flow<Long?>
 
     @Query(

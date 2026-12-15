@@ -24,6 +24,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
 import io.legado.app.ui.widget.components.card.NormalCard
 import io.legado.app.ui.widget.components.icon.AppIcon
+import ui.feice.mochi.basic.MochiChip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -100,7 +101,29 @@ fun ToggleChip(
                 }
             }
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Mochi -> {
+            MochiChip(
+                label = label,
+                selected = selected,
+                onClick = onToggle,
+                modifier = modifier.semantics {
+                    toggleableState = if (selected) {
+                        ToggleableState.On
+                    } else {
+                        ToggleableState.Off
+                    }
+                    stateDescription = if (selected) {
+                        checkedContentDescription
+                    } else {
+                        uncheckedContentDescription
+                    }
+                    if (!enabled) disabled()
+                },
+                enabled = enabled,
+                showCheck = false,
+            )
+        }
+        ComposeEngine.Material, ComposeEngine.Coui -> {
             FilterChip(
                 selected = selected,
                 onClick = onToggle,

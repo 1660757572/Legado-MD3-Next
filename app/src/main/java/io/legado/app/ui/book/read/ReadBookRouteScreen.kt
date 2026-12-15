@@ -36,7 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.graphicsLayer
 import io.legado.app.ui.widget.components.image.cover.BookCoverImage
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
+import io.legado.app.ui.widget.components.MochiSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -175,6 +175,11 @@ fun ReadBookRouteScreen(
     onEffectsReady: () -> Unit = {},
     onOpenSearch: (word: String?, bookUrl: String, autoFocus: Boolean) -> Unit = { _, _, _ -> },
     onOpenBookInfo: (name: String, author: String, bookUrl: String) -> Unit,
+    /** 阅读菜单「知识」页下钻到人物 / 关系网 / 知识条目 / 剧情事件详情页；null 时退回书籍详情页。 */
+    onOpenBookCharacter: ((bookUrl: String, characterId: String) -> Unit)? = null,
+    onOpenBookCharacterNetwork: ((bookUrl: String) -> Unit)? = null,
+    onOpenBookKnowledge: ((bookUrl: String, entryId: String) -> Unit)? = null,
+    onOpenBookEvent: ((bookUrl: String, eventId: String) -> Unit)? = null,
     onOpenToc: (bookUrl: String, initialPage: Int) -> Unit,
     /** 「本地目录规则」：菜单入口打开规则预览页；应用结果由宿主的书页结果通道回灌。 */
     onOpenTocRulePreview: (bookUrl: String, tocRegex: String?) -> Unit = { _, _ -> },
@@ -310,6 +315,7 @@ fun ReadBookRouteScreen(
     val canPredictiveExit = canHandleBack &&
             allowPredictiveExit &&
             state.inBookshelf &&
+            !ReaderJumpOriginStore.hasPending(state.book?.bookUrl) &&
             state.activeDialog == null &&
             state.activeSheet == null &&
             !state.isShowingSearchResult &&
@@ -805,20 +811,6 @@ fun ReadBookRouteScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                // 弹层打开时给正文做真实高斯模糊（弹层在独立窗口里，仍是清晰的）：
-                // 开关与半径在阅读设置「系统」页，API 31 以下自动不模糊。
-                .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                        LocalConfig.readSheetBlur &&
-                        state.activeSheet != null
-                    ) {
-                        Modifier.blur(
-                            radius = LocalConfig.readSheetBlurRadius.coerceIn(1, 40).dp,
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
                 .onSizeChanged { size ->
                     controller.onComposeReaderViewportChanged(
                         widthPx = size.width,
@@ -977,7 +969,7 @@ fun ReadBookRouteScreen(
             // 触边界提示：Mochi 主题走根部的 MochiToastHost；其他主题保留 Snackbar。
             // 重复由控制器侧 1.5s 抑制窗口挡掉。
             if (!useMochiToast) {
-                SnackbarHost(
+                MochiSnackbarHost(
                     hostState = readerSnackbarHostState,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
@@ -1095,6 +1087,22 @@ fun ReadBookRouteScreen(
                                         onOpenFullToc = { page ->
                                             dismissSheet()
                                             state.book?.bookUrl?.let { onOpenToc(it, page) }
+                                        },
+                                        onOpenBookCharacter = { bookUrl, characterId ->
+                                            dismissSheet()
+                                            onOpenBookCharacter?.invoke(bookUrl, characterId)
+                                        },
+                                        onOpenBookCharacterNetwork = { bookUrl ->
+                                            dismissSheet()
+                                            onOpenBookCharacterNetwork?.invoke(bookUrl)
+                                        },
+                                        onOpenBookKnowledge = { bookUrl, entryId ->
+                                            dismissSheet()
+                                            onOpenBookKnowledge?.invoke(bookUrl, entryId)
+                                        },
+                                        onOpenBookEvent = { bookUrl, eventId ->
+                                            dismissSheet()
+                                            onOpenBookEvent?.invoke(bookUrl, eventId)
                                         },
                                         bookSource = state.bookSource,
                                         onOpenChapterUrl = { viewModel.onIntent(ReadBookIntent.OpenChapterUrl) },

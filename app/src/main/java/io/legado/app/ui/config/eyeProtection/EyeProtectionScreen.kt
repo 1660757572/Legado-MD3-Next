@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.domain.model.settings.ThemeSettings
+import io.legado.app.ui.book.read.EyeProtection
 import io.legado.app.ui.config.themeConfig.ThemeConfigIntent
 import io.legado.app.ui.config.themeConfig.ThemeConfigViewModel
 import io.legado.app.ui.theme.ComposeEngine
@@ -379,16 +380,20 @@ private fun TemperatureCard(
             )
             if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
                 MochiSlider(
-                    value = temperature.toFloat(),
-                    onValueChange = { onTemperatureChange(it.toInt().coerceIn(0, 100)) },
+                    value = EyeProtection.colorTemperatureToSliderPosition(temperature),
+                    onValueChange = {
+                        onTemperatureChange(EyeProtection.sliderPositionToColorTemperature(it))
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     valueRange = 0f..100f,
                     origin = 50f,
                 )
             } else {
                 AppSlider(
-                    value = temperature.toFloat(),
-                    onValueChange = { onTemperatureChange(it.toInt().coerceIn(0, 100)) },
+                    value = EyeProtection.colorTemperatureToSliderPosition(temperature),
+                    onValueChange = {
+                        onTemperatureChange(EyeProtection.sliderPositionToColorTemperature(it))
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     valueRange = 0f..100f,
                 )

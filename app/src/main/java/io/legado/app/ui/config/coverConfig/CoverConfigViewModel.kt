@@ -90,8 +90,12 @@ class CoverConfigViewModel(
             }
             CoverConfigIntent.DismissSheet ->
                 _uiState.update { it.copy(activeSheet = null) }
-            is CoverConfigIntent.SelectAlbum -> viewModelScope.launch(Dispatchers.IO) {
-                coverAlbumUseCase.selectAlbum(intent.id)
+            is CoverConfigIntent.SelectAlbum -> {
+                // 选择即关闭：持久化放后台，不能等 IO 完成才收 sheet。
+                _uiState.update { it.copy(activeSheet = null) }
+                viewModelScope.launch(Dispatchers.IO) {
+                    coverAlbumUseCase.selectAlbum(intent.id)
+                }
             }
             is CoverConfigIntent.SetRuleEnabled ->
                 _uiState.update { it.copy(rule = it.rule.copy(enabled = intent.value)) }

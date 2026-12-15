@@ -2166,8 +2166,7 @@
     <string name="opt_animation">優化從書架進入閲讀介面時的動畫效果。</string>
     <string name="or">或</string>
     <string name="page_anim_fade">淡入淡出</string>
-    <string name="page_anim_water_ripple">漣漪</string>
-    <string name="page_anim_sea_wave">海浪</string>
+    <string name="page_anim_water_ripple">水波紋</string>
     <string name="page_control">翻頁控制</string>
     <string name="palette_style">調色板樣式</string>
     <string name="paragraph_typeface">段落樣式</string>
@@ -3161,7 +3160,7 @@
     <string name="ai_auto_group_result">已建立 %1$d 個分組，沿用 %2$d 個分組，更新 %3$d 本書，略過 %4$d 本書。</string>
     <string name="feature_bookmarks_search_notes">搜尋筆記內容</string>
     <string name="feature_bookmarks_search_current">搜尋目前%1$s</string>
-    <string name="feature_bookmarks_counts">%1$d 個書籤 · %2$d 個筆記</string>
+    <string name="feature_bookmarks_counts">%1$d 個筆記 · %2$d 個書籤</string>
     <string name="feature_bookmarks_match_hint">包含相符筆記，點擊查看</string>
     <string name="feature_bookmarks_no_matching_notes">找不到相關筆記</string>
     <string name="feature_bookmarks_no_notes">暫無筆記</string>

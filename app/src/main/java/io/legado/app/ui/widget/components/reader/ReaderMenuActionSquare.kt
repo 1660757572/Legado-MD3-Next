@@ -45,6 +45,8 @@ fun ReaderMenuActionSquare(
     onClick: () -> Unit,
     onMoreClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    /** 宽高比（宽/高）；大于 1 时格子更扁，阅读更多菜单用它压低按钮高度。 */
+    cellAspectRatio: Float = 1f,
 ) {
     // 「已启用」用 secondaryContainer 铺底时必须显式换成 onSecondaryContainer 前景：
     // 现代黑白主题里 secondaryContainer 与 onSurface 同为白色，靠默认 tint 会白底白图标。
@@ -56,7 +58,7 @@ fun ReaderMenuActionSquare(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
+            .aspectRatio(cellAspectRatio)
             .alpha(if (enabled) 1f else 0.38f)
             .clip(RoundedCornerShape(16.dp))
             .background(

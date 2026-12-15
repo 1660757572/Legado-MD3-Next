@@ -7,6 +7,8 @@ data class AppShellSettings(
     val showHome: Boolean = true,
     val showDiscovery: Boolean = true,
     val showRss: Boolean = true,
+    /** 「笔记」一级页；允许在「首页与导航」里关掉，默认保留（沿用既有行为）。 */
+    val showNotes: Boolean = true,
     /** 阅读统计（总览）与成就作为可选一级页；默认关闭，避免挤占手机底栏。 */
     val showStatistics: Boolean = false,
     val showAchievement: Boolean = false,
@@ -29,6 +31,8 @@ data class AppShellSettings(
     val labelVisibilityMode: String = "auto",
     /** Mochi 底部标签栏胶囊高度，单位 dp；52–72，默认 64。 */
     val mochiNavBarHeight: Int = 64,
+    /** 「选中时显示」标签的排版：vertical = 图标下方，horizontal = 图标右侧。 */
+    val mochiSelectedLabelLayout: String = "vertical",
     val defaultHomePage: String = "bookshelf",
     val mainNavigationOrder: String = "home,bookshelf,explore,rss,my",
     val navExtended: Boolean = false,
@@ -44,6 +48,8 @@ data class AppShellSettings(
     val navIconMySelected: String = "",
     val launcherIcon: String = "ic_launcher",
     val navigationAnimationStyle: NavigationAnimationStyle = NavigationAnimationStyle.Default,
+    /** 进入/返回转场的快慢档位；只缩放时长，不改曲线与位移比例。 */
+    val navigationAnimationSpeed: NavigationAnimationSpeed = NavigationAnimationSpeed.Default,
     val textAnimationLevel: TextAnimationLevel = TextAnimationLevel.Slide,
     /** Mochi 分类 chip 之间以及内容左右的间距，单位 dp。 */
     val categoryChipSpacing: Int = 12,
@@ -81,5 +87,24 @@ enum class NavigationAnimationStyle(val storedValue: String) {
             "aosp" -> Scale
             else -> entries.firstOrNull { it.storedValue == value } ?: Default
         }
+    }
+}
+
+/**
+ * 转场速率档位。
+ *
+ * [durationScale] 直接乘在转场时长上（弹簧 response、tween 时长、预测性返回 seek 时长），
+ * 位移比例、缩放比例与缓动曲线都不动，所以三档只是「快/慢」，观感形状完全一致。
+ * 1f 即 3.27.64 及以前的手感（用户反馈「一闪而过」），默认档在此基础上放慢到 1.45 倍，
+ * 优雅档 1.8 倍。
+ */
+enum class NavigationAnimationSpeed(val storedValue: String, val durationScale: Float) {
+    Elegant("elegant", 1.8f),
+    Default("default", 1.45f),
+    Efficient("efficient", 1.0f);
+
+    companion object {
+        fun fromStoredValue(value: String?): NavigationAnimationSpeed =
+            entries.firstOrNull { it.storedValue == value } ?: Default
     }
 }

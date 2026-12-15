@@ -8,6 +8,8 @@ data class DownloadCacheConfigUiState(
     val settings: DownloadCacheSettings = DownloadCacheSettings(),
     val coverCacheSizeMb: Double = 0.0,
     val mangaCacheSizeMb: Double = 0.0,
+    val bookCacheSizeMb: Double = 0.0,
+    val fontCacheSizeMb: Double = 0.0,
     val dialog: DownloadCacheConfigDialog? = null,
 )
 

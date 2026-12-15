@@ -24,6 +24,7 @@ import io.legado.app.domain.model.PrivateAccessState
 import io.legado.app.domain.model.PrivateBookFacts
 import io.legado.app.domain.model.PrivateUnlockTarget
 import io.legado.app.domain.model.settings.PrivateAccessSettings
+import io.legado.app.domain.model.settings.PrivateVerificationMode
 import io.legado.app.help.security.BiometricUnlockLauncher
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppTextField
@@ -55,6 +56,7 @@ data class PrivateReadGateUiState(
 
 sealed interface PrivateReadGateEffect {
     data class ShowMessage(val message: String) : PrivateReadGateEffect
+    data object Unlocked : PrivateReadGateEffect
     data object NavigateToLocalPasswordSettings : PrivateReadGateEffect
 }
 
@@ -79,6 +81,7 @@ fun PrivateReadGate(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showPasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
 
     val unlockTitle = stringResource(R.string.private_unlock_title)
     val unlockSubtitle = stringResource(R.string.private_unlock_subtitle)
@@ -89,7 +92,16 @@ fun PrivateReadGate(
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is PrivateReadGateEffect.ShowMessage -> context.toastOnUi(effect.message)
+                is PrivateReadGateEffect.ShowMessage -> {
+                    password = ""
+                    context.toastOnUi(effect.message)
+                }
+
+                PrivateReadGateEffect.Unlocked -> {
+                    password = ""
+                    showPasswordDialog = false
+                }
+
                 PrivateReadGateEffect.NavigateToLocalPasswordSettings -> {
                     showPasswordDialog = false
                     onOpenLocalPasswordSettings()
@@ -171,29 +183,40 @@ fun PrivateReadGate(
     }
 
     if (showPasswordDialog) {
-        var password by remember { mutableStateOf("") }
+        val numericMode = state.settings.verificationMode == PrivateVerificationMode.Numeric
+        LaunchedEffect(showPasswordDialog) {
+            if (showPasswordDialog) password = ""
+        }
+        LaunchedEffect(password, numericMode) {
+            if (numericMode && password.length == 6) {
+                viewModel.submitPassword(password)
+            }
+        }
         AppAlertDialog(
             show = true,
             onDismissRequest = { onExit() },
             title = passwordTitle,
             content = {
-                AppTextField(
+                PrivatePasswordField(
                     value = password,
                     onValueChange = { password = it },
                     label = passwordTitle,
-                    backgroundColor = LegadoTheme.colorScheme.surface,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
+                    numeric = numericMode,
+                    showNumericKeypad = numericMode,
                 )
             },
             confirmText = stringResource(R.string.ok),
-            onConfirm = {
-                showPasswordDialog = false
-                viewModel.submitPassword(password)
+            onConfirm = if (numericMode) null else {
+                {
+                    showPasswordDialog = false
+                    viewModel.submitPassword(password)
+                }
             },
             dismissText = stringResource(R.string.cancel),
-            onDismiss = { onExit() },
+            onDismiss = if (numericMode) null else {
+                { onExit() }
+            },
         )
     }
 }

@@ -45,6 +45,7 @@ fun MainNavigationSettingsSheet(
     onRequestNavigationIcon: (String) -> Unit,
     onClearNavigationIcon: (String) -> Unit,
     onSetLabelVisibilityMode: (String) -> Unit,
+    onSetMochiSelectedLabelLayout: (String) -> Unit,
     onSetMochiNavBarHeight: (Int) -> Unit,
 ) {
     var showNavigationIcons by remember(show) { mutableStateOf(false) }
@@ -69,6 +70,7 @@ fun MainNavigationSettingsSheet(
         MainDestination.Home.route -> settings.showHome
         MainDestination.Explore.route -> settings.showDiscovery
         MainDestination.Rss.route -> settings.showRss
+        MainDestination.Notes.route -> settings.showNotes
         MainDestination.Statistics.route -> settings.showStatistics
         MainDestination.Achievement.route -> settings.showAchievement
         else -> true
@@ -135,6 +137,15 @@ fun MainNavigationSettingsSheet(
                 onValueChange = onSetLabelVisibilityMode,
             )
             if (settings.composeEngine.equals("mochi", ignoreCase = true)) {
+                if (settings.labelVisibilityMode == "selected") {
+                    CompactDropdownSettingItem(
+                        title = stringResource(R.string.mochi_selected_label_layout),
+                        selectedValue = settings.mochiSelectedLabelLayout,
+                        displayEntries = stringArrayResource(R.array.mochi_selected_label_layout_entries),
+                        entryValues = stringArrayResource(R.array.mochi_selected_label_layout_values),
+                        onValueChange = onSetMochiSelectedLabelLayout,
+                    )
+                }
                 // 标签栏高度：附件条内容也按同一比例缩放，见 MainScreen 的 mochiNavScale。
                 SliderSettingItem(
                     title = stringResource(R.string.mochi_nav_bar_height),

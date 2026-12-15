@@ -25,6 +25,7 @@ import io.legado.app.ui.widget.components.SplicedColumnDivider
 import io.legado.app.ui.widget.components.text.AppText
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
+import ui.feice.mochi.basic.MochiTextField
 
 @Composable
 fun InputSettingItem(
@@ -90,7 +91,40 @@ fun InputSettingItem(
                 }
             }
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Mochi -> {
+            SettingItem(
+                title = title,
+                description = description,
+                option = value,
+                expanded = expanded,
+                onExpandChange = { expanded = it },
+                expandContent = {
+                    MochiTextField(
+                        value = state.text.toString(),
+                        onValueChange = { text ->
+                            state.edit { replace(0, length, text) }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(R.string.edit),
+                        singleLine = true,
+                        clearButton = true,
+                    )
+                    ConfirmDismissButtonsRow(
+                        modifier = Modifier.padding(top = 16.dp),
+                        onDismiss = {
+                            state.edit { replace(0, length, defaultValue.toString()) }
+                        },
+                        onConfirm = {
+                            onConfirm(state.text.toString())
+                            expanded = false
+                        },
+                        dismissText = stringResource(R.string.text_default),
+                        confirmText = stringResource(R.string.confirm)
+                    )
+                }
+            )
+        }
+        ComposeEngine.Material, ComposeEngine.Coui -> {
             SettingItem(
                 title = title,
                 description = description,

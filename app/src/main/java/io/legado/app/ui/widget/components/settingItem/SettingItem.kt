@@ -254,8 +254,10 @@ fun SettingItem(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (mochiGrouped) Modifier.mochiListDivider(if (painter != null || imageVector != null) 56.dp else 16.dp)
-                else Modifier
+                if (mochiGrouped) Modifier.mochiListDivider(
+                    if (painter != null || imageVector != null) 56.dp else 16.dp,
+                    end = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.1f).dp,
+                ) else Modifier
             ),
         cornerRadius = cornerRadius,
         colors = CardDefaults.cardColors(

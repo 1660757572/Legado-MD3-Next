@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 
 val Context.localDataStore: DataStore<Preferences> by preferencesDataStore(name = "local_ui_status")
@@ -44,6 +45,7 @@ object LocalPreferencesKeys {
     val PRIVATE_VERIFY_ON_OPEN_BOOK = booleanPreferencesKey("private_verify_on_open_book")
     val PRIVATE_VERIFY_ON_APP_START = booleanPreferencesKey("private_verify_on_app_start")
     val PRIVATE_UNLOCK_SCOPE = stringPreferencesKey("private_unlock_scope")
+    val PRIVATE_VERIFICATION_MODE = stringPreferencesKey("private_verification_mode")
 
     // 私密功能总开关：关掉即整体休眠（不验证、不脱敏、不守卫），密码与标记都留着
     val PRIVATE_ENABLED = booleanPreferencesKey("private_enabled")
@@ -64,6 +66,9 @@ object LocalPreferencesKeys {
     val READ_RECORD_DISPLAY_MODE = stringPreferencesKey("readRecordDisplayMode")
     val READ_RECORD_SKIP_DELETE_CONFIRM = booleanPreferencesKey("readRecordSkipDeleteConfirm")
     val READ_RECORD_ALIAS_DECISIONS = stringPreferencesKey("readRecordAliasDecisions")
+
+    /** 阅读总览「阅读分类排行」里被用户排除掉的分类名。 */
+    val READ_RECORD_EXCLUDED_CATEGORIES = stringSetPreferencesKey("readRecordExcludedCategories")
     val COVER_ALBUM_MIGRATED = booleanPreferencesKey("cover_album_migrated")
     val SELECTED_COVER_ALBUM_ID = stringPreferencesKey("selected_cover_album_id")
     val SELECTED_LIGHT_COVER_ALBUM_ID = stringPreferencesKey("selected_light_cover_album_id")

@@ -114,6 +114,15 @@ class ReadAloudMorphState(
     /** 播放面是否已完全展开（也是「内容可交互」的判据）。 */
     val expanded: Boolean get() = progress.value >= 1f
 
+    /**
+     * 「动画速率」档位的时长倍率。
+     *
+     * 形变弹簧与封面共享元素（[io.legado.app.ui.main.readerSharedBounds] /
+     * CoilBookCover 的 bounds spring）必须用同一个倍率，否则收起时封面已经落回胶囊、面板还在动，
+     * 看起来就是「附件条收起时卡一下」。宿主组合时写这一项，默认 1f 保持原手感。
+     */
+    var durationScale: Float = 1f
+
     private var fadeOnlyOpening by mutableStateOf(false)
 
     var isCoverAnchor by mutableStateOf(false)
@@ -284,7 +293,7 @@ class ReadAloudMorphState(
             targetValue = clamped,
             // 所有入口共用同一动力学，避免 tween 与弹簧切换时节奏断裂。
             // 两端高精度收敛，沿用当前速度处理动画中断与手势接管。
-            animationSpec = SETTLE_SPEC,
+            animationSpec = settleSpec(),
             initialVelocity = computeMorphSettleVelocity(progress.value, clamped, velocity),
         )
         // 弹簧可能有微小残差，收尾对齐，保证 [expanded] 与内容可见度判定稳定。
@@ -292,13 +301,16 @@ class ReadAloudMorphState(
         fadeOnlyOpening = false
     }
 
-    private companion object {
-        /** 临界阻尼，手势结算两端保持相同手感。 */
-        // 默认 0.01 的残差在封面横向路径上仍可达数像素，不能直接当作到位。
-        val SETTLE_SPEC =
-            spring<Float>(dampingRatio = 1f, stiffness = 260f, visibilityThreshold = 0.0001f)
-
-    }
+    /**
+     * 临界阻尼，手势结算两端保持相同手感；
+     * 刚度按档位倍率的平方反向缩放，收敛时长随倍率线性放大，与封面共享元素完全同步。
+     * 默认 0.01 的残差在封面横向路径上仍可达数像素，不能直接当作到位。
+     */
+    private fun settleSpec() = spring<Float>(
+        dampingRatio = 1f,
+        stiffness = 300f / (durationScale * durationScale).coerceAtLeast(0.01f),
+        visibilityThreshold = 0.0001f,
+    )
 }
 
 /** 胶囊/播放页两侧通过它上报锚点、读取形变进度。 */

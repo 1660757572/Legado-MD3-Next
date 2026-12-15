@@ -159,6 +159,7 @@ import io.legado.app.feature.reader.core.transition.ReaderProgrammaticTurnPolicy
 import io.legado.app.feature.reader.core.transition.ReaderScrollCrossing
 import io.legado.app.feature.reader.core.transition.ReaderScrollPolicy
 import io.legado.app.feature.reader.core.transition.ReaderScrollResult
+import io.legado.app.feature.reader.core.transition.ReaderWaterRipplePolicy
 import io.legado.app.feature.reader.core.transition.ReaderTransitionDecision
 import io.legado.app.feature.reader.core.transition.ReaderTransitionMode
 import io.legado.app.feature.reader.core.transition.ReaderTransitionTransforms
@@ -1765,9 +1766,9 @@ fun ReaderCanvasSurface(
                     }
                 } else Modifier
 
-                // 水波纹：目标页盖在源页之上，按「以贴边触点为圆心的圆」逐步揭示。
-                // NEXT 从右边缘向左扩散、PREVIOUS 从左边缘向右扩散，方向与翻页手势一致；
-                // 圆边缘再叠一圈径向渐变，避免出现一圈硬切边。
+                // 水波纹：目标页盖在源页之上，从触点开始一圈圈把新页推出来。
+                // 主波前（大圆）负责揭示目标页，波前后面再跟两圈同心波、波峰一道微光，
+                // 看上去像点了一下水面；没有触点（按键/音量键翻页）时圆心落在进入侧的页缘中点。
                 val rippleClipModifier = if (
                     transitionMode == ReaderTransitionMode.WATER_RIPPLE &&
                     (
@@ -1775,22 +1776,17 @@ fun ReaderCanvasSurface(
                             (role == PagedLayerRole.PREVIOUS && composedTurnDirection == ReaderTurnDirection.PREVIOUS)
                         )
                 ) {
+                    val touchX = curlTouchX
                     val touchY = curlTouchY
                     val fromRight = composedTurnDirection == ReaderTurnDirection.NEXT
                     Modifier.drawWithContent {
                         val progress = (abs(displayOffset) / size.width.coerceAtLeast(1f))
                             .coerceIn(0f, 1f)
                         if (progress <= 0f) return@drawWithContent
-                        // 圆心贴在本回合「进入侧」的边缘：下一页从右往左、上一页从左往右。
-                        val cx = if (fromRight) size.width else 0f
-                        val cy = if (touchY > 0f) touchY else size.height / 2f
-                        val farthest = maxOf(
-                            hypot(cx, cy),
-                            hypot(size.width - cx, cy),
-                            hypot(cx, size.height - cy),
-                            hypot(size.width - cx, size.height - cy),
-                        )
-                        val radius = farthest * progress
+                        val cx = if (touchX > 0f && touchX < size.width) touchX else if (fromRight) size.width else 0f
+                        val cy = if (touchY > 0f && touchY < size.height) touchY else size.height / 2f
+                        val reach = ReaderWaterRipplePolicy.farthestRadius(cx, cy, size.width, size.height)
+                        val radius = reach * progress
                         if (radius <= 0f) return@drawWithContent
                         val path = Path().apply {
                             addOval(
@@ -1803,12 +1799,28 @@ fun ReaderCanvasSurface(
                         clipPath(path) {
                             this@drawWithContent.drawContent()
                         }
-                        // 渐变收边：圆内靠近边界的一圈渐变到页面底色，硬边被柔化。
+                        // 水面质感：深色页压一道浅色水线、浅色页压深色水线，强度都很低，
+                        // 只让波前「有厚度」，不会在正文上留下一圈明显描边。
+                        val waterline = if (backgroundColor.luminance() > 0.5f) Color.Black else Color.White
+                        val fade = ReaderWaterRipplePolicy.trailFade(progress)
+                        if (fade > 0f) {
+                            for (index in ReaderWaterRipplePolicy.trailRings downTo 1) {
+                                drawCircle(
+                                    color = waterline.copy(
+                                        alpha = ReaderWaterRipplePolicy.trailAlpha * fade / index,
+                                    ),
+                                    radius = radius * ReaderWaterRipplePolicy.trailFraction(index),
+                                    center = Offset(cx, cy),
+                                    style = Stroke(width = ReaderWaterRipplePolicy.crestWidthDp.dp.toPx() * index),
+                                )
+                            }
+                        }
+                        // 波前内侧一层很窄的柔化带：硬切边消失在页面底色里。
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colorStops = arrayOf(
                                     0f to Color.Transparent,
-                                    0.86f to Color.Transparent,
+                                    0.9f to Color.Transparent,
                                     1f to backgroundColor.copy(alpha = 0.55f),
                                 ),
                                 center = Offset(cx, cy),
@@ -1816,6 +1828,13 @@ fun ReaderCanvasSurface(
                             ),
                             radius = radius,
                             center = Offset(cx, cy),
+                        )
+                        // 波峰：一道细水线，把新页和旧页的交界勾出来。
+                        drawCircle(
+                            color = waterline.copy(alpha = ReaderWaterRipplePolicy.crestAlpha),
+                            radius = radius,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = ReaderWaterRipplePolicy.crestWidthDp.dp.toPx()),
                         )
                     }
                 } else Modifier
@@ -2607,6 +2626,15 @@ private fun SimulationPageStack(
                 }) {
                     drawPageSnapshot(baseBitmap, baseLayer, widthPx, heightPx)
                 }
+                // 纸背内容比正面淡一层：内容按 backContentAlpha 与纸背底色混合。
+                // 不直接给快照降 alpha（`drawLayer` 没有 alpha 参数，`saveLayer` 又要每帧
+                // 开一张全屏离屏层），而是补一层同底色、alpha = 1 - backContentAlpha 的矩形：
+                // 合成结果与"半透明内容叠在纸背底色上"完全等价，且不产生额外图层。
+                // 底色本身仍是先铺的不透明矩形，所以正文不会与下层当前页重影。
+                val backContentWash = 1f - ReaderCurlVisualPolicy.backContentAlpha
+                if (backContentWash > 0f) {
+                    drawRect(background.copy(alpha = backContentWash))
+                }
                 drawCurlFolderShadow(frame)
             } }
             drawCurlFrontShadows(frame, paths)
@@ -2948,7 +2976,7 @@ private class ReaderCurlRenderPaths {
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCurlBackShadow(frame: PageCurlFrame) {
     val reverse = frame.corner.x == 0f && frame.corner.y == size.height || frame.corner.x == size.width && frame.corner.y == 0f
-    val shadowWidth = frame.touchToCornerDistance / 4f
+    val shadowWidth = frame.touchToCornerDistance / ReaderCurlVisualPolicy.BACK_SHADOW_WIDTH_DIVISOR
     val left = if (reverse) frame.start1.x else frame.start1.x - shadowWidth
     val right = if (reverse) frame.start1.x + shadowWidth else frame.start1.x
     if (right <= left) return

@@ -41,6 +41,8 @@ import java.util.Locale
 @Stable
 data class BookmarkBookKey(val name: String, val author: String)
 
+enum class BookmarkSort { Title, Author, RecentRead }
+
 @Stable
 data class BookmarkBookUi(
     val key: BookmarkBookKey,
@@ -50,6 +52,7 @@ data class BookmarkBookUi(
     val bookmarkCount: Int,
     val markingCount: Int,
     val matchedMarkingId: String? = null,
+    val lastReadTime: Long = 0L,
 )
 
 sealed interface BookmarkDetailItemUi {
@@ -85,12 +88,14 @@ data class BookmarkUiState(
     val selectedBook: BookmarkBookUi? = null,
     val detailItems: ImmutableList<BookmarkDetailItemUi> = persistentListOf(),
     val searchQuery: String = "",
+    val sort: BookmarkSort = BookmarkSort.Title,
     val targetMarkingId: String? = null,
     val error: Throwable? = null,
 )
 
 sealed interface AllBookmarkIntent {
     data class SetSearchQuery(val query: String) : AllBookmarkIntent
+    data class SetSort(val sort: BookmarkSort) : AllBookmarkIntent
     data class OpenBook(val key: BookmarkBookKey, val targetMarkingId: String? = null) :
         AllBookmarkIntent
 
@@ -115,6 +120,7 @@ class AllBookmarkViewModel(
 ) : AndroidViewModel(application) {
 
     private val searchQuery = MutableStateFlow("")
+    private val sort = MutableStateFlow(BookmarkSort.Title)
     private val selectedBook = MutableStateFlow<BookmarkBookKey?>(null)
     private val targetMarkingId = MutableStateFlow<String?>(null)
     private val effectsFlow = MutableSharedFlow<AllBookmarkEffect>(extraBufferCapacity = 16)
@@ -127,9 +133,9 @@ class AllBookmarkViewModel(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<BookmarkUiState> = combine(
-        library, searchQuery, selectedBook, targetMarkingId,
-    ) { (bookmarks, markings), query, selectedKey, targetId ->
-        RawState(bookmarks, markings, query.trim(), selectedKey, targetId)
+        library, searchQuery, selectedBook, targetMarkingId, sort,
+    ) { (bookmarks, markings), query, selectedKey, targetId, sortMode ->
+        RawState(bookmarks, markings, query.trim(), selectedKey, targetId, sortMode)
     }.mapLatest(::buildUiState)
         .catch { emit(BookmarkUiState(isLoading = false, error = it)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BookmarkUiState())
@@ -137,6 +143,7 @@ class AllBookmarkViewModel(
     fun onIntent(intent: AllBookmarkIntent) {
         when (intent) {
             is AllBookmarkIntent.SetSearchQuery -> searchQuery.value = intent.query
+            is AllBookmarkIntent.SetSort -> sort.value = intent.sort
             is AllBookmarkIntent.OpenBook -> {
                 selectedBook.value = intent.key
                 targetMarkingId.value = intent.targetMarkingId
@@ -183,12 +190,23 @@ class AllBookmarkViewModel(
                 bookmarkCount = raw.bookmarks.count { it.matches(key) },
                 markingCount = bookMarkings.size,
                 matchedMarkingId = matchedMarking?.id,
+                lastReadTime = book?.durChapterTime ?: 0L,
             )
         }.filter { ui ->
             (raw.selectedBook != null || raw.query.isBlank() || ui.matchedMarkingId != null) &&
                 !ui.isPrivateBook()
+        }.let { visibleBooks ->
+            when (raw.sort) {
+                BookmarkSort.Title -> visibleBooks.sortedBy { it.key.name }
+                BookmarkSort.Author -> visibleBooks.sortedWith(
+                    compareBy({ it.key.author }, { it.key.name })
+                )
+                BookmarkSort.RecentRead -> visibleBooks.sortedWith(
+                    compareByDescending<BookmarkBookUi> { it.lastReadTime }
+                        .thenBy { it.key.name }
+                )
+            }
         }
-            .sortedBy { it.key.name }
 
         val selected = raw.selectedBook?.let { key ->
             books.firstOrNull { it.key == key } ?: run {
@@ -200,6 +218,7 @@ class AllBookmarkViewModel(
                     bookUrl = book?.bookUrl,
                     bookmarkCount = raw.bookmarks.count { it.matches(key) },
                     markingCount = raw.markings.count { it.matches(key) },
+                    lastReadTime = book?.durChapterTime ?: 0L,
                 )
             }
         }
@@ -225,6 +244,7 @@ class AllBookmarkViewModel(
             selectedBook = selected,
             detailItems = details,
             searchQuery = raw.query,
+            sort = raw.sort,
             targetMarkingId = raw.targetMarkingId,
         )
     }
@@ -282,6 +302,7 @@ class AllBookmarkViewModel(
     private data class RawState(
         val bookmarks: List<Bookmark>, val markings: List<BookMarking>, val query: String,
         val selectedBook: BookmarkBookKey?, val targetMarkingId: String?,
+        val sort: BookmarkSort,
     )
 
     private data class ExportData(val bookmarks: List<Bookmark>, val notes: List<BookMarking>)

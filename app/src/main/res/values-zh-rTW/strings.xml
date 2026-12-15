@@ -2152,8 +2152,7 @@
     <string name="title_bar_mode">選單中的標題模式</string>
     <string name="replace_purify_badge">計算取代淨化規則數</string>
     <string name="page_anim_fade">淡入淡出</string>
-    <string name="page_anim_water_ripple">漣漪</string>
-    <string name="page_anim_sea_wave">海浪</string>
+    <string name="page_anim_water_ripple">水波紋</string>
     <string name="show_bookshelf_tab_menu">顯示更多書架分頁</string>
     <string name="show_unread_new">顯示新章節標記</string>
     <string name="accessory_reading_progress">閱讀進度 %1$d%%</string>
@@ -3168,7 +3167,7 @@
     <string name="ai_auto_group_result">已建立 %1$d 個分組，沿用 %2$d 個分組，更新 %3$d 本書，略過 %4$d 本書。</string>
     <string name="feature_bookmarks_search_notes">搜尋筆記內容</string>
     <string name="feature_bookmarks_search_current">搜尋目前%1$s</string>
-    <string name="feature_bookmarks_counts">%1$d 個書籤 · %2$d 個筆記</string>
+    <string name="feature_bookmarks_counts">%1$d 個筆記 · %2$d 個書籤</string>
     <string name="feature_bookmarks_match_hint">包含相符筆記，點擊查看</string>
     <string name="feature_bookmarks_no_matching_notes">找不到相關筆記</string>
     <string name="feature_bookmarks_no_notes">暫無筆記</string>

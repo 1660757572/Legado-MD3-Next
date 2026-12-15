@@ -23,7 +23,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.SnackbarHost
+import io.legado.app.ui.widget.components.MochiSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +47,7 @@ import io.legado.app.help.storage.BackupProgress
 import io.legado.app.help.storage.ImportOldData
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
@@ -72,6 +73,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
 import io.legado.app.ui.widget.components.icon.AppIcon
+import ui.feice.mochi.basic.MochiTextField
 
 @Composable
 fun BackupConfigRouteScreen(
@@ -154,7 +156,7 @@ fun BackupConfigScreen(
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { MochiSnackbarHost(hostState = snackbarHostState) },
         topBar = {
             GlassMediumFlexibleTopAppBar(
                 title = stringResource(R.string.backup_restore),
@@ -556,46 +558,70 @@ private fun BackupConfigDialogs(
         content = {
             auth?.let {
                 Column {
-                    AppTextField(
-                        value = it.account,
-                        onValueChange = { value ->
-                            onIntent(BackupConfigIntent.EditWebDavAccount(value))
-                        },
-                        backgroundColor = LegadoTheme.colorScheme.surface,
-                        label = stringResource(R.string.web_dav_account),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    AppTextField(
-                        value = it.password,
-                        onValueChange = { value ->
-                            onIntent(BackupConfigIntent.EditWebDavPassword(value))
-                        },
-                        backgroundColor = LegadoTheme.colorScheme.surface,
-                        label = stringResource(R.string.web_dav_pw),
-                        visualTransformation = if (it.passwordVisible) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        trailingIcon = {
-                            IconButton(onClick = {
-                                onIntent(BackupConfigIntent.TogglePasswordVisibility)
-                            }) {
-                                AppIcon(
-                                    imageVector = if (it.passwordVisible) {
-                                        Icons.Filled.Visibility
-                                    } else {
-                                        Icons.Filled.VisibilityOff
-                                    },
-                                    contentDescription = stringResource(
-                                        if (it.passwordVisible) R.string.hide_password
-                                        else R.string.show_password
-                                    ),
-                                )
-                            }
-                        },
-                    )
+                    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                        MochiTextField(
+                            value = it.account,
+                            onValueChange = { value ->
+                                onIntent(BackupConfigIntent.EditWebDavAccount(value))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = stringResource(R.string.web_dav_account),
+                            singleLine = true,
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        MochiTextField(
+                            value = it.password,
+                            onValueChange = { value ->
+                                onIntent(BackupConfigIntent.EditWebDavPassword(value))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = stringResource(R.string.web_dav_pw),
+                            singleLine = true,
+                            secure = true,
+                            clearButton = false,
+                        )
+                    } else {
+                        AppTextField(
+                            value = it.account,
+                            onValueChange = { value ->
+                                onIntent(BackupConfigIntent.EditWebDavAccount(value))
+                            },
+                            backgroundColor = LegadoTheme.colorScheme.surface,
+                            label = stringResource(R.string.web_dav_account),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        AppTextField(
+                            value = it.password,
+                            onValueChange = { value ->
+                                onIntent(BackupConfigIntent.EditWebDavPassword(value))
+                            },
+                            backgroundColor = LegadoTheme.colorScheme.surface,
+                            label = stringResource(R.string.web_dav_pw),
+                            visualTransformation = if (it.passwordVisible) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            trailingIcon = {
+                                IconButton(onClick = {
+                                    onIntent(BackupConfigIntent.TogglePasswordVisibility)
+                                }) {
+                                    AppIcon(
+                                        imageVector = if (it.passwordVisible) {
+                                            Icons.Filled.Visibility
+                                        } else {
+                                            Icons.Filled.VisibilityOff
+                                        },
+                                        contentDescription = stringResource(
+                                            if (it.passwordVisible) R.string.hide_password
+                                            else R.string.show_password
+                                        ),
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
         },

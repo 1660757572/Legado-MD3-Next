@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.compose.ConstraintLayout
 import io.legado.app.R
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
+import io.legado.app.domain.model.settings.NavigationAnimationSpeed
 import io.legado.app.domain.model.settings.TextAnimationLevel
 import io.legado.app.domain.model.settings.ThemeSettings
 import io.legado.app.domain.model.settings.isEyeProtectionConfigured
@@ -407,6 +408,9 @@ fun ThemeConfigScreen(
                                 ))
                             }
                         )
+                    }
+                    NavigationAnimationSpeedSettings(appShell.navigationAnimationSpeed) { speed ->
+                        onIntent(ThemeConfigIntent.SetNavigationAnimationSpeed(speed))
                     }
                     TextAnimationSettings(appShell.textAnimationLevel) { level ->
                         onIntent(ThemeConfigIntent.SetTextAnimationLevel(level))
@@ -786,6 +790,26 @@ fun ThemeConfigScreen(
                                 }
                         )
                     }
+                    SearchableSetting("theme.splash_mask_image") {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.splash_mask_image),
+                            description = if (theme.splashMaskImage.isNullOrBlank()) {
+                                stringResource(R.string.splash_mask_image_none)
+                            } else {
+                                stringResource(R.string.splash_mask_image_selected)
+                            },
+                            onClick = { onIntent(ThemeConfigIntent.RequestSplashMaskImage) }
+                        )
+                    }
+                    AnimatedVisibility(visible = !theme.splashMaskImage.isNullOrBlank()) {
+                        SearchableSetting("theme.splash_mask_image_clear") {
+                            ClickableSettingItem(
+                                title = stringResource(R.string.splash_mask_image_clear),
+                                description = stringResource(R.string.splash_mask_image_clear_summary),
+                                onClick = { onIntent(ThemeConfigIntent.RemoveSplashMaskImage) }
+                            )
+                        }
+                    }
                     SearchableSetting("theme.disable_spliced_group_corner_radius") {
                         SwitchSettingItem(
                             title = stringResource(R.string.disable_spliced_group_corner_radius),
@@ -1112,6 +1136,9 @@ fun ThemeConfigScreen(
         onSetLabelVisibilityMode = {
             onIntent(ThemeConfigIntent.SetLabelVisibilityMode(it))
         },
+        onSetMochiSelectedLabelLayout = {
+            onIntent(ThemeConfigIntent.SetMochiSelectedLabelLayout(it))
+        },
         onSetMochiNavBarHeight = {
             onIntent(ThemeConfigIntent.SetMochiNavBarHeight(it))
         },
@@ -1188,6 +1215,31 @@ fun ThemeConfigScreen(
         emptyText = stringResource(R.string.theme_config_no_font_files),
     )
 
+}
+
+@Composable
+private fun NavigationAnimationSpeedSettings(
+    speed: NavigationAnimationSpeed,
+    onSpeedChange: (NavigationAnimationSpeed) -> Unit,
+) {
+    // 注意：新增 SearchableSetting id 必须同步注册到 SettingsSearchCatalog，否则进入外观设置会崩溃。
+    SearchableSetting("theme.navigation_animation_speed") {
+        DropdownListSettingItem(
+            title = stringResource(R.string.navigation_animation_speed),
+            selectedValue = speed.storedValue,
+            displayEntries = NavigationAnimationSpeed.entries.map {
+                stringResource(
+                    when (it) {
+                        NavigationAnimationSpeed.Elegant -> R.string.navigation_animation_speed_elegant
+                        NavigationAnimationSpeed.Default -> R.string.navigation_animation_speed_default
+                        NavigationAnimationSpeed.Efficient -> R.string.navigation_animation_speed_efficient
+                    }
+                )
+            }.toTypedArray(),
+            entryValues = NavigationAnimationSpeed.entries.map { it.storedValue }.toTypedArray(),
+            onValueChange = { onSpeedChange(NavigationAnimationSpeed.fromStoredValue(it)) },
+        )
+    }
 }
 
 @Composable

@@ -33,6 +33,11 @@ private const val PUBLIC_GROUP_MASK =
 private const val PUBLIC_BOOK_FILTER =
     "(`group` = 0 OR (`group` & $PRIVATE_GROUP_MASK) = 0)"
 
+// 书架口径：排除私密分组，同时排除「未加入书架」的临时阅读书。
+// 计数查询直接走 SQL，不能像 flowByGroup 那样在内存里再 filterNot { isNotShelf }。
+private const val SHELF_BOOK_FILTER =
+    "type & ${BookType.notShelf} = 0 AND isPrivate = 0 AND $PUBLIC_BOOK_FILTER"
+
 // ── 「在读 / 已读」分组的派生条件 ──
 // 弃读（BookType.drop）不进入「未读」「在读」，而是并入「已读」：
 // 它仍是书架成员，只是阅读状态被用户手动结束了。
@@ -43,13 +48,27 @@ private const val MARKED_DROPPED = "type & ${BookType.drop} > 0"
 private const val READ_FINISHED_COND =
     "(totalChapterNum > 0 AND durChapterIndex >= totalChapterNum - 1)"
 
-private const val READ_FINISHED_OR_DROPPED = "($READ_FINISHED_COND OR $MARKED_DROPPED)"
+// 晋江/长佩的「预收」书没有章节（totalChapterNum 为 0 或章节未展开），旧条件会把它们
+// 直接算成读完。已读必须同时存在真实阅读时长；弃读不受这个限制，仍是用户手动结束。
+private const val HAS_READ_RECORD =
+    "EXISTS (SELECT 1 FROM readRecord WHERE readRecord.bookName = books.name " +
+        "AND readRecord.bookAuthor = books.author AND readRecord.readTime > 0)"
+
+private const val READ_FINISHED_WITH_RECORD =
+    "($READ_FINISHED_COND AND $HAS_READ_RECORD)"
+
+private const val READ_FINISHED_OR_DROPPED =
+    "($READ_FINISHED_WITH_RECORD OR $MARKED_DROPPED)"
 
 @Dao
 interface BookDao {
 
     @Query("UPDATE books SET disableReadRecord = :disabled WHERE bookUrl = :bookUrl")
     fun setReadRecordDisabled(bookUrl: String, disabled: Boolean)
+
+    /** 隐私分组整体切换时，批量重置组内书籍的阅读记录开关。 */
+    @Query("UPDATE books SET disableReadRecord = :disabled WHERE `group` = :groupId")
+    fun setGroupReadRecordDisabled(groupId: Long, disabled: Boolean)
 
     /** 只改「弃读」这一位，不动阅读进度和其他类型位。 */
     @Query(
@@ -564,7 +583,7 @@ interface BookDao {
     fun flowBookShelfReadFinished(): Flow<List<BookShelfItem>>
 
     @Query(
-        """SELECT * FROM books WHERE (($READ_FINISHED_COND) OR $MARKED_DROPPED) AND canUpdate = 1"""
+        """SELECT * FROM books WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 1"""
     )
     fun flowReadFinishedUpdate(): Flow<List<Book>>
 
@@ -602,7 +621,7 @@ interface BookDao {
     fun flowBookShelfReadFinishedUpdate(): Flow<List<BookShelfItem>>
 
     @Query(
-        """SELECT * FROM books WHERE (($READ_FINISHED_COND) OR $MARKED_DROPPED) AND canUpdate = 0"""
+        """SELECT * FROM books WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 0"""
     )
     fun flowReadFinishedComplete(): Flow<List<Book>>
 
@@ -996,36 +1015,36 @@ interface BookDao {
 
     // ── Group preview / count queries (DB-level, replaces in-memory buildGroupPreviewState) ──
 
-    @Query("SELECT COUNT(*) FROM books WHERE $PUBLIC_BOOK_FILTER")
+    @Query("SELECT COUNT(*) FROM books WHERE $SHELF_BOOK_FILTER")
     fun flowAllBookShelfCount(): Flow<Int>
 
     @Query(
         """
-        SELECT ${BookGroup.IdAll} AS groupId, COUNT(*) AS count FROM books WHERE $PUBLIC_BOOK_FILTER
+        SELECT ${BookGroup.IdAll} AS groupId, COUNT(*) AS count FROM books WHERE $SHELF_BOOK_FILTER
         UNION ALL SELECT ${BookGroup.IdRoot}, COUNT(*) FROM books
             WHERE type & ${BookType.text} > 0 AND type & ${BookType.local} = 0
             AND ($PUBLIC_GROUP_MASK & `group`) = 0
-            AND $PUBLIC_BOOK_FILTER
+            AND $SHELF_BOOK_FILTER
             AND (SELECT show FROM book_groups WHERE groupId = ${BookGroup.IdNetNone}) != 1
-        UNION ALL SELECT ${BookGroup.IdLocal}, COUNT(*) FROM books WHERE type & ${BookType.local} > 0 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdAudio}, COUNT(*) FROM books WHERE type & ${BookType.audio} > 0 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdVideo}, COUNT(*) FROM books WHERE type & ${BookType.video} > 0 AND $PUBLIC_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdLocal}, COUNT(*) FROM books WHERE type & ${BookType.local} > 0 AND $SHELF_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdAudio}, COUNT(*) FROM books WHERE type & ${BookType.audio} > 0 AND $SHELF_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdVideo}, COUNT(*) FROM books WHERE type & ${BookType.video} > 0 AND $SHELF_BOOK_FILTER
         UNION ALL SELECT ${BookGroup.IdNetNone}, COUNT(*) FROM books
             WHERE type & ${BookType.audio} = 0 AND type & ${BookType.video} = 0 AND type & ${BookType.local} = 0
             AND ($PUBLIC_GROUP_MASK & `group`) = 0
-            AND $PUBLIC_BOOK_FILTER
+            AND $SHELF_BOOK_FILTER
         UNION ALL SELECT ${BookGroup.IdLocalNone}, COUNT(*) FROM books
             WHERE type & ${BookType.local} > 0
             AND ($PUBLIC_GROUP_MASK & `group`) = 0
-            AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdManga}, COUNT(*) FROM books WHERE type & ${BookType.image} > 0 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdText}, COUNT(*) FROM books WHERE type & ${BookType.text} > 0 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdError}, COUNT(*) FROM books WHERE type & ${BookType.updateError} > 0 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdUnread}, COUNT(*) FROM books WHERE durChapterIndex = 0 AND durChapterPos = 0 AND $NOT_DROPPED AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdReading}, COUNT(*) FROM books WHERE totalChapterNum > 0 AND durChapterIndex > 0 AND durChapterIndex < totalChapterNum - 1 AND $NOT_DROPPED AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdReadFinished}, COUNT(*) FROM books WHERE $READ_FINISHED_OR_DROPPED AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdReadFinishedUpdate}, COUNT(*) FROM books WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 1 AND $PUBLIC_BOOK_FILTER
-        UNION ALL SELECT ${BookGroup.IdReadFinishedComplete}, COUNT(*) FROM books WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 0 AND $PUBLIC_BOOK_FILTER
+            AND $SHELF_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdManga}, COUNT(*) FROM books WHERE type & ${BookType.image} > 0 AND $SHELF_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdText}, COUNT(*) FROM books WHERE type & ${BookType.text} > 0 AND $SHELF_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdError}, COUNT(*) FROM books WHERE type & ${BookType.updateError} > 0 AND $SHELF_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdUnread}, COUNT(*) FROM books WHERE durChapterIndex = 0 AND durChapterPos = 0 AND $NOT_DROPPED AND $SHELF_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdReading}, COUNT(*) FROM books WHERE totalChapterNum > 0 AND durChapterIndex > 0 AND durChapterIndex < totalChapterNum - 1 AND $NOT_DROPPED AND $SHELF_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdReadFinished}, COUNT(*) FROM books WHERE $READ_FINISHED_OR_DROPPED AND $SHELF_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdReadFinishedUpdate}, COUNT(*) FROM books WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 1 AND $SHELF_BOOK_FILTER
+        UNION ALL SELECT ${BookGroup.IdReadFinishedComplete}, COUNT(*) FROM books WHERE $READ_FINISHED_OR_DROPPED AND canUpdate = 0 AND $SHELF_BOOK_FILTER
         """
     )
     fun flowSystemGroupCounts(): Flow<List<GroupBookCount>>

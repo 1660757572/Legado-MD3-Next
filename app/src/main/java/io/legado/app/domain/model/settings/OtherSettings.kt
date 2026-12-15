@@ -29,4 +29,6 @@ data class OtherSettings(
     val importKeepEnable: Boolean = false,
     val fontSort: Int = 0,
     val blockSourceBrowser: Boolean = false,
+    /** 详情页「更多」sheet 的用户排序，逗号分隔的动作 ID；空串表示用默认顺序。 */
+    val bookInfoMoreActionOrder: String = "",
 )

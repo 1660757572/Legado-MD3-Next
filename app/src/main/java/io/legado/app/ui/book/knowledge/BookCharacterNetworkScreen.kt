@@ -39,6 +39,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import io.legado.app.R
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
@@ -57,6 +58,7 @@ import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import ui.feice.mochi.basic.MochiTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -264,40 +266,37 @@ private fun AddRelationCard(
                 style = LegadoTheme.typography.titleSmall,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppTextField(
+                RelationField(
                     value = state.newFromName,
                     onValueChange = { onIntent(CharacterNetworkIntent.SetNewFromName(it)) },
                     label = stringResource(R.string.relation_from),
                     modifier = Modifier.weight(1f),
-                    singleLine = true,
                 )
-                AppTextField(
+                RelationField(
                     value = state.newToName,
                     onValueChange = { onIntent(CharacterNetworkIntent.SetNewToName(it)) },
                     label = stringResource(R.string.relation_to),
                     modifier = Modifier.weight(1f),
-                    singleLine = true,
                 )
             }
-            AppTextField(
+            RelationField(
                 value = state.newRelationType,
                 onValueChange = { onIntent(CharacterNetworkIntent.SetNewRelationType(it)) },
                 label = stringResource(R.string.relation_type),
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
             )
-            AppTextField(
+            RelationField(
                 value = state.newAttitude,
                 onValueChange = { onIntent(CharacterNetworkIntent.SetNewAttitude(it)) },
                 label = stringResource(R.string.relation_attitude),
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
             )
-            AppTextField(
+            RelationField(
                 value = state.newSummary,
                 onValueChange = { onIntent(CharacterNetworkIntent.SetNewSummary(it)) },
                 label = stringResource(R.string.relation_summary),
                 modifier = Modifier.fillMaxWidth(),
+                singleLine = false,
                 minLines = 2,
                 maxLines = 5,
             )
@@ -350,31 +349,30 @@ private fun RelationEditorCard(
                     contentDescription = stringResource(R.string.delete),
                 )
             }
-            AppTextField(
+            RelationField(
                 value = relation.relationType,
                 onValueChange = {
                     onIntent(CharacterNetworkIntent.SetRelationType(relation.id, it))
                 },
                 label = stringResource(R.string.relation_type),
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
             )
-            AppTextField(
+            RelationField(
                 value = relation.attitude,
                 onValueChange = {
                     onIntent(CharacterNetworkIntent.SetRelationAttitude(relation.id, it))
                 },
                 label = stringResource(R.string.relation_attitude),
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
             )
-            AppTextField(
+            RelationField(
                 value = relation.summary,
                 onValueChange = {
                     onIntent(CharacterNetworkIntent.SetRelationSummary(relation.id, it))
                 },
                 label = stringResource(R.string.relation_summary),
                 modifier = Modifier.fillMaxWidth(),
+                singleLine = false,
                 minLines = 2,
                 maxLines = 5,
             )
@@ -419,5 +417,41 @@ private fun CharacterAvatar(
         } else {
             AppIcon(Icons.Default.Person, null)
         }
+    }
+}
+
+/**
+ * 关系网里的输入框：Mochi 主题走 [MochiTextField]（和全站表单同一套灰底圆角、无下划线），
+ * 其他引擎继续用 [AppTextField]。标签（关系方/对象/…）在 Mochi 里当占位提示用。
+ */
+@Composable
+private fun RelationField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = 1,
+) {
+    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+        MochiTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            placeholder = label,
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(minLines),
+        )
+    } else {
+        AppTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = label,
+            modifier = modifier,
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = maxLines,
+        )
     }
 }

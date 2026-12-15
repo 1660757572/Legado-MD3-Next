@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
@@ -12,7 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,7 +43,7 @@ import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.SnackbarHost
+import io.legado.app.ui.widget.components.MochiSnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -59,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
@@ -72,10 +76,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
@@ -83,6 +89,7 @@ import io.legado.app.data.entities.readRecord.ReadRecord
 import io.legado.app.data.entities.readRecord.ReadRecordDetail
 import io.legado.app.data.entities.readRecord.ReadRecordSession
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.MochiGlow
 import io.legado.app.ui.theme.adaptiveContentPaddingOnlyVertical
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.theme.fadingEdge
@@ -90,6 +97,9 @@ import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.EmptyMessage
 import io.legado.app.ui.widget.components.SearchBar
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
+import coil3.ImageLoader
+import io.legado.app.ui.theme.rememberImageSeedColor
+import io.legado.app.ui.theme.forGlowTint
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.checkBox.CheckboxItem
@@ -131,6 +141,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -282,7 +293,7 @@ fun ReadRecordScreen(
 
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { MochiSnackbarHost(snackbarHostState) },
         topBar = {
             Column {
                 GlassMediumFlexibleTopAppBar(
@@ -814,6 +825,7 @@ private fun ReadRecordActionsSheet(
                     if (showCalendar) R.string.hide_read_calendar else R.string.show_read_calendar
                 ),
                 imageVector = Icons.Default.CalendarMonth,
+                cornerRadius = 20.dp,
                 onClick = onToggleCalendar
             )
             CompactSwitchSettingItem(
@@ -821,18 +833,21 @@ private fun ReadRecordActionsSheet(
                 checked = readRecordEnabled,
                 description = stringResource(R.string.enable_read_record_summary),
                 imageVector = Icons.Default.Schedule,
+                cornerRadius = 20.dp,
                 onCheckedChange = onReadRecordEnabledChange
             )
             CompactClickableSettingItem(
                 title = stringResource(R.string.read_record_scan_issues),
                 description = stringResource(R.string.read_record_scan_issues_summary),
                 imageVector = Icons.Default.Search,
+                cornerRadius = 20.dp,
                 onClick = onScanRepair
             )
             CompactClickableSettingItem(
                 title = stringResource(R.string.read_record_repair),
                 description = stringResource(R.string.read_record_repair_summary),
                 imageVector = Icons.Default.Merge,
+                cornerRadius = 20.dp,
                 onClick = onRepairDatabase
             )
             if (skipDeleteConfirm) {
@@ -840,6 +855,7 @@ private fun ReadRecordActionsSheet(
                     title = stringResource(R.string.restore_delete_confirmation),
                     description = stringResource(R.string.restore_delete_confirmation_summary),
                     imageVector = Icons.Default.Delete,
+                    cornerRadius = 20.dp,
                     onClick = onResetDeleteConfirm,
                 )
             }
@@ -847,6 +863,7 @@ private fun ReadRecordActionsSheet(
                 title = stringResource(R.string.clear_read_records),
                 description = stringResource(R.string.clear_read_records_summary),
                 imageVector = Icons.Default.Delete,
+                cornerRadius = 20.dp,
                 onClick = onClearReadRecords
             )
         }
@@ -942,13 +959,15 @@ fun SummarySection(
             )
         }
     } else {
-        val allBooksCount = state.latestRecords.size
+        // 「已读 X 本书」按书架「已读」系统分组统计（私密分组已排除），
+        // 不再取阅读记录条数：两者语义不同，记录里可能含只读了开头的书。
+        val finishedShelfCount = state.finishedShelfBooks
         val totalTime = state.totalReadTime
 
-        if (allBooksCount > 0) {
+        if (finishedShelfCount > 0 || state.latestRecords.isNotEmpty()) {
             ReadingSummaryCard(
                 title = stringResource(R.string.read_record_total_achievement),
-                bookCount = allBooksCount,
+                bookCount = finishedShelfCount,
                 totalTimeMillis = totalTime,
                 // 宽屏（横屏双列）时右侧装饰书脊排 8 本，竖屏仍为 5 本。
                 bookNamesForCover = state.latestRecords
@@ -957,6 +976,7 @@ fun SummarySection(
                 loadBookCover = loadBookCover,
                 onClick = onSummaryClick,
                 applyHorizontalPadding = applyHorizontalPadding,
+                showGlow = true,
             )
         }
     }
@@ -1109,10 +1129,11 @@ fun LazyStaggeredGridScope.renderStaggeredGridByMode(
         }
 
         DisplayMode.LATEST -> {
-            state.latestRecords.forEach { record ->
+            state.latestRecords.forEachIndexed { index, record ->
                 item(key = "latest_${record.selectionKey()}") {
                     LatestRecordCell(
                         record = record,
+                        index = index,
                         onIntent = onIntent,
                         onBookClick = onBookClick,
                         onConfirmDelete = onConfirmDelete,
@@ -1122,7 +1143,7 @@ fun LazyStaggeredGridScope.renderStaggeredGridByMode(
                         onToggleSelection = onToggleSelection,
                         onEnterSelection = onEnterSelection,
                         loadBookCover = loadBookCover,
-                        modifier = Modifier.padding(vertical = 4.dp),
+                        modifier = Modifier.padding(vertical = 5.dp),
                     )
                 }
             }
@@ -1268,7 +1289,7 @@ fun LazyListScope.renderListByMode(
         DisplayMode.LATEST -> {
             val records = state.latestRecords
             if (twoColumns) {
-                records.chunked(2).forEach { pair ->
+                records.chunked(2).forEachIndexed { chunkIndex, pair ->
                     item(key = "latest_${pair.first().selectionKey()}") {
                         Row(
                             modifier = Modifier
@@ -1279,10 +1300,11 @@ fun LazyListScope.renderListByMode(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
-                            pair.forEach { record ->
+                            pair.forEachIndexed { offset, record ->
                                 Box(modifier = Modifier.weight(1f)) {
                                     LatestRecordCell(
                                         record = record,
+                                        index = chunkIndex * 2 + offset,
                                         onIntent = onIntent,
                                         onBookClick = onBookClick,
                                         onConfirmDelete = onConfirmDelete,
@@ -1300,10 +1322,11 @@ fun LazyListScope.renderListByMode(
                     }
                 }
             } else {
-                records.forEach { record ->
+                records.forEachIndexed { index, record ->
                     item(key = "${record.deviceId}_${record.bookName}_${record.bookAuthor}") {
                         LatestRecordCell(
                             record = record,
+                            index = index,
                             onIntent = onIntent,
                             onBookClick = onBookClick,
                             onConfirmDelete = onConfirmDelete,
@@ -1336,10 +1359,10 @@ private fun AggregateDateCard(
     loadBookCover: suspend (String, String) -> String?,
     modifier: Modifier = Modifier,
 ) {
+    // 与 Mochi 容器统一：不再写死 12dp + surfaceContainerLow，直接走 GlassCard 的
+    // Mochi 默认圆角（连续曲率，基准 + 8dp）与容器色（浅色纯白 / 深色 surfaceContainer）。
     GlassCard(
         modifier = modifier.fillMaxWidth(),
-        cornerRadius = 12.dp,
-        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
     ) {
         DateHeader(date, details.sumOf { it.readTime })
         HorizontalDivider(
@@ -1410,10 +1433,9 @@ private fun TimelineDateCard(
     loadChapterTitle: suspend (String, String, Long) -> String?,
     modifier: Modifier = Modifier,
 ) {
+    // 与 [AggregateDateCard] 同一套 Mochi 容器：默认圆角 + 默认容器色。
     GlassCard(
         modifier = modifier.fillMaxWidth(),
-        cornerRadius = 12.dp,
-        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
     ) {
         DateHeader(date)
         HorizontalDivider(
@@ -1468,6 +1490,7 @@ private fun TimelineDateCard(
 @Composable
 private fun LatestRecordCell(
     record: ReadRecord,
+    index: Int,
     onIntent: (ReadRecordIntent) -> Unit,
     onBookClick: (String, String) -> Unit,
     onConfirmDelete: (Int, () -> Unit) -> Unit,
@@ -1484,6 +1507,7 @@ private fun LatestRecordCell(
     val itemContent: @Composable (Modifier) -> Unit = { contentModifier ->
         LatestReadItem(
             record = record,
+            index = index,
             loadBookCover = loadBookCover,
             onClick = {
                 if (inSelectionMode) {
@@ -1532,6 +1556,7 @@ private fun LatestRecordCell(
 @Composable
 fun LatestReadItem(
     record: ReadRecord,
+    index: Int,
     loadBookCover: suspend (String, String) -> String?,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
@@ -1562,81 +1587,115 @@ fun LatestReadItem(
     val recordKey = PrivateRecordKey(record.bookName, record.bookAuthor)
     val locked = recordKey in rememberPrivateLockedRecords(listOf(recordKey))
 
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .selectionBackground(isSelected)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
             .semantics(mergeDescendants = true) {
                 // 脱敏时连读屏描述也不给：它拼的正是书名与作者
                 contentDescription = if (locked) "" else itemDescription
                 role = Role.Button
             }
-            .adaptiveHorizontalPadding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (locked) {
-            PrivateLockedCover(
-                name = record.bookName,
-                author = record.bookAuthor,
-                path = coverPath,
-                modifier = Modifier
-                    .width(44.dp)
-                    .aspectRatio(5f / 7f),
-            )
-        } else {
-            CoilBookCover(
-                name = record.bookName,
-                author = record.bookAuthor,
-                path = coverPath,
-                modifier = Modifier.width(44.dp)
-            )
-        }
-
-        SelectionCheckmark(inSelectionMode, isSelected)
-
-        Spacer(modifier = Modifier.width(if (inSelectionMode) 8.dp else 16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
+                .adaptiveHorizontalPadding(vertical = 11.5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 序号列：与封面、文字一起构成图 1 的记录行结构。
             AppText(
-                text = if (locked) "" else record.bookName,
+                text = "${index + 1}",
                 style = LegadoTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            AppText(
-                text = if (locked) "" else author,
-                style = LegadoTheme.typography.bodySmall,
                 color = LegadoTheme.colorScheme.outline,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(26.dp),
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            AppText(
-                modifier = Modifier
-                    .basicMarquee(
-                        iterations = Int.MAX_VALUE,
-                        repeatDelayMillis = 2000,
-                        initialDelayMillis = 1000
+
+            SelectionCheckmark(inSelectionMode, isSelected)
+
+            Spacer(modifier = Modifier.width(if (inSelectionMode) 8.dp else 12.dp))
+
+            if (locked) {
+                PrivateLockedCover(
+                    name = record.bookName,
+                    author = record.bookAuthor,
+                    path = coverPath,
+                    modifier = Modifier
+                        .width(56.dp)
+                        .aspectRatio(5f / 7f),
+                )
+            } else {
+                CoilBookCover(
+                    name = record.bookName,
+                    author = record.bookAuthor,
+                    path = coverPath,
+                    modifier = Modifier
+                        .width(56.dp)
+                        .aspectRatio(5f / 7f)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                AppText(
+                    text = if (locked) "" else record.bookName,
+                    style = LegadoTheme.typography.titleMediumEmphasized,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                AppText(
+                    text = if (locked) "" else author,
+                    style = LegadoTheme.typography.bodyMedium,
+                    color = LegadoTheme.colorScheme.outline,
+                    fontSize = 12.8.sp,
+                    lineHeight = 17.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                AppText(
+                    text = if (locked) AnnotatedString("") else AnnotatedString(
+                        formatDuring(record.readTime)
                     ),
-                // 脱敏时整行不给：这里拼的是阅读时长 + 最后读到的章节（内容级信息）
-                text = if (locked) AnnotatedString("") else buildAnnotatedString {
-                    withStyle(style = SpanStyle(color = LegadoTheme.colorScheme.outline)) {
-                        append(formatDuring(record.readTime))
-                        append(" • ")
-                    }
-                    withStyle(style = SpanStyle(color = LegadoTheme.colorScheme.primary)) {
-                        append(lastReadText)
-                    }
-                },
-                style = LegadoTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                    style = LegadoTheme.typography.bodyMedium,
+                    color = LegadoTheme.colorScheme.outline,
+                    fontSize = 12.8.sp,
+                    lineHeight = 17.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                AppText(
+                    text = if (locked) AnnotatedString("") else AnnotatedString(
+                        "最后阅读 $lastReadText"
+                    ),
+                    style = LegadoTheme.typography.bodyMedium,
+                    color = LegadoTheme.colorScheme.onSurface,
+                    fontSize = 12.8.sp,
+                    lineHeight = 17.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
+        HorizontalDivider(
+            modifier = Modifier
+                .fillMaxWidth(0.8f)
+                .align(Alignment.CenterHorizontally),
+            thickness = 0.5.dp,
+            color = LegadoTheme.colorScheme.outlineVariant.copy(
+                alpha = if (LegadoTheme.isDark) 0.9f else 0.45f
+            ),
+        )
     }
 }
 
@@ -1927,6 +1986,8 @@ fun ReadingSummaryCard(
     loadBookCover: suspend (String, String) -> String?,
     onClick: () -> Unit,
     applyHorizontalPadding: Boolean = true,
+    /** 「累计阅读成就」左上角补首页组件同款封面取色柔光；单日汇总不需要。 */
+    showGlow: Boolean = false,
 ) {
 
     val coverPaths by produceState(initialValue = emptyList(), key1 = bookNamesForCover) {
@@ -1934,6 +1995,21 @@ fun ReadingSummaryCard(
             loadBookCover(name, author)
         }
     }
+
+    // 柔光颜色取排在第一位那本书的封面，和首页书列卡片同一套取色与透明度参数。
+    val imageLoader = koinInject<ImageLoader>()
+    val glowCoverPath = coverPaths.firstOrNull()
+    val glowSeed = if (showGlow && glowCoverPath != null) {
+        rememberImageSeedColor(
+            imageLoader = imageLoader,
+            data = glowCoverPath,
+            requestKey = glowCoverPath,
+        )
+    } else {
+        null
+    }
+    val dark = LegadoTheme.isDark
+    val glowTint = (glowSeed ?: LegadoTheme.colorScheme.primary).forGlowTint(dark)
 
     val totalDurationMinutes = totalTimeMillis / 60000
     val cardDescription = stringResource(
@@ -1955,15 +2031,33 @@ fun ReadingSummaryCard(
                 if (applyHorizontalPadding) Modifier.adaptiveHorizontalPadding(vertical = 8.dp)
                 else Modifier
             ),
-        containerColor = LegadoTheme.colorScheme.surfaceContainerLow
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (showGlow && MochiGlow.enabled) {
+                Canvas(Modifier.matchParentSize()) {
+                    val center = Offset(52.dp.toPx(), 62.dp.toPx())
+                    val radius = 156.dp.toPx()
+                    val strength = if (dark) 0.24375f else 0.192f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0f to glowTint.copy(alpha = strength),
+                            0.55f to glowTint.copy(alpha = strength * 0.45f),
+                            1f to glowTint.copy(alpha = 0f),
+                            center = center,
+                            radius = radius,
+                        ),
+                        center = center,
+                        radius = radius,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
 
             Column(modifier = Modifier.weight(1f)) {
 
@@ -2012,6 +2106,7 @@ fun ReadingSummaryCard(
             if (bookNamesForCover.isNotEmpty()) {
                 val combined = bookNamesForCover.zip(coverPaths)
                 BookStackView(books = combined)
+            }
             }
         }
     }

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.data.entities.Book
+import io.legado.app.domain.model.ShelfProgressCounts
 import io.legado.app.help.book.isDropped
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.ui.theme.LegadoTheme
@@ -67,6 +68,13 @@ data class ShelfProgressStat(
     private fun share(value: Int): Float =
         if (total <= 0) 0f else value.toFloat() / total
 }
+
+fun ShelfProgressCounts.toShelfProgressStat(): ShelfProgressStat = ShelfProgressStat(
+    total = total,
+    finished = finished,
+    reading = reading,
+    unread = unread,
+)
 
 fun List<Book>.toShelfProgressStat(): ShelfProgressStat {
     var finished = 0

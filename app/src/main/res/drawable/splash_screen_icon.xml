@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  系统 splash 图标：与自绘开屏遮罩层（SplashRevealOverlay）同一张图标、同一显示尺寸。
+  系统 splash 的图标画布是 288dp，遮罩层图标是 88dp；
+  四周各留 (288-88)/2/288 ≈ 34.7% 的 inset，图标本体就正好落在 88dp，
+  从系统 splash 交接到遮罩层时图标大小、位置完全连续。
+-->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_launcher_round"
+    android:insetLeft="34.7%"
+    android:insetTop="34.7%"
+    android:insetRight="34.7%"
+    android:insetBottom="34.7%" />

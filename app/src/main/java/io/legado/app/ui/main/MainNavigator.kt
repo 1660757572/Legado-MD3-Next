@@ -284,6 +284,8 @@ object MainNavigator {
             is MainRouteBookInfo -> {
                 if (
                     currentRoute == MainRouteHome ||
+                    // 首页书列清单的二级页：从它进详情，返回要回到清单页而不是首页。
+                    currentRoute is MainRouteHomeBookList ||
                     currentRoute is MainRouteSearch ||
                     currentRoute is MainRouteExploreShow ||
                     currentRoute is MainRouteBookInfo ||
@@ -451,6 +453,18 @@ object MainNavigator {
                     currentRoute is MainRouteReadBook ||
                     currentRoute is MainRouteReadManga
                 ) {
+                    backStack.add(route)
+                } else {
+                    backStack.clear()
+                    backStack.add(MainRouteHome)
+                    backStack.add(route)
+                }
+            }
+
+            // 首页「待读 / 在读清单」的「查看更多」二级页。只压栈不清栈，返回时回到首页；
+            // 漏注册会命中外层 when 的空分支，表现为点击「查看更多」完全无响应。
+            is MainRouteHomeBookList -> {
+                if (currentRoute == MainRouteHome) {
                     backStack.add(route)
                 } else {
                     backStack.clear()

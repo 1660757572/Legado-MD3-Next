@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import io.legado.app.R
 import io.legado.app.data.entities.readRecord.ReadRecord
 import io.legado.app.data.entities.readRecord.ReadRecordDetail
+import io.legado.app.data.entities.readRecord.ReadRecordPrivacy
 import io.legado.app.data.entities.readRecord.ReadRecordSession
 import io.legado.app.data.entities.readRecord.CONTINUOUS_READ_SESSION_GAP_MILLIS
 import io.legado.app.data.entities.readRecord.ReadRecordRepairReport
@@ -20,6 +21,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -44,6 +47,8 @@ data class ReadRecordUiState(
     val groupedRecords: ImmutableMap<String, ImmutableList<ReadRecordDetail>> = persistentMapOf(),
     val timelineRecords: ImmutableMap<String, ImmutableList<ReadRecordSession>> = persistentMapOf(),
     val latestRecords: ImmutableList<ReadRecord> = persistentListOf(),
+    /** 书架「已读」系统分组计数：与总览 / 首页同一个口径，私密分组已排除。 */
+    val finishedShelfBooks: Int = 0,
     val selectedDate: LocalDate? = null,
     val searchKey: String? = null,
     val dailyReadCounts: ImmutableMap<LocalDate, Int> = persistentMapOf(),
@@ -101,9 +106,20 @@ class ReadRecordViewModel(
                 repository.getAllRecordDetails(query),
                 repository.getLatestReadRecords(query),
                 repository.getAllSessions(),
-                repository.getTotalReadTime()
-            ) { details, latest, sessions, totalTime ->
-                LoadedData(totalTime, details, latest, sessions)
+                bookRepository.getAllBooks(),
+                bookRepository.flowShelfProgressCounts(),
+            ) { details, latest, sessions, books, shelfCounts ->
+                val disabledKeys = ReadRecordPrivacy.disabledKeys(books)
+                val visibleDetails = ReadRecordPrivacy.visibleDetails(details, disabledKeys)
+                val visibleLatest = ReadRecordPrivacy.visibleRecords(latest, disabledKeys)
+                LoadedData(
+                    // 与总览「阅读时间」同源：合并后的 readRecord 汇总，且排除已关闭阅读记录的书。
+                    totalReadTime = visibleLatest.sumOf { it.readTime },
+                    details = visibleDetails,
+                    latestRecords = visibleLatest,
+                    sessions = ReadRecordPrivacy.visibleSessions(sessions, disabledKeys),
+                    finishedShelfBooks = shelfCounts.finished,
+                )
             }
         }
 
@@ -156,6 +172,7 @@ class ReadRecordViewModel(
                 .mapValues { (_, value) -> value.toImmutableList() }
                 .toImmutableMap(),
             latestRecords = data.latestRecords.toImmutableList(),
+            finishedShelfBooks = data.finishedShelfBooks,
             selectedDate = selectedDate,
             searchKey = searchKey,
             dailyReadCounts = dailyCounts.toImmutableMap(),
@@ -163,7 +180,12 @@ class ReadRecordViewModel(
             displayMode = displayMode,
             readRecordEnabled = enabled,
         )
-    }.stateIn(
+    }
+        // 上面这一整段是「把 3 万条会话按天分组、合并连续会话」的重活：默认在 viewModelScope
+        // （主线程）里跑，一进页面就把主线程压住几百毫秒，表现为「进阅读记录/总览会卡一下」。
+        // 挪到 Default 上算，UI 只接收算好的 StateFlow。
+        .flowOn(Dispatchers.Default)
+        .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = ReadRecordUiState(isLoading = true)
@@ -341,7 +363,8 @@ class ReadRecordViewModel(
         val totalReadTime: Long,
         val details: List<ReadRecordDetail>,
         val latestRecords: List<ReadRecord>,
-        val sessions: List<ReadRecordSession>
+        val sessions: List<ReadRecordSession>,
+        val finishedShelfBooks: Int,
     )
 
     private fun Long.toDateString(): String =

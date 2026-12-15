@@ -28,7 +28,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -507,6 +509,26 @@ private fun applyRandomWidgetTheme(views: RemoteViews, night: Boolean, transpare
 
 /** 应用回到前台时刷新两个组件，保证阅读进度和最近一本是最新的。 */
 object BookWidgets {
+    /** 两次自动刷新之间的最小间隔：组件内容分钟级变化，没必要每次 onResume 都重算。 */
+    private const val WIDGET_REFRESH_MIN_INTERVAL_MS = 60_000L
+
+    private var lastRefreshAt = 0L
+
+    /**
+     * 组件刷新要读数据库、解码封面、对书脊封面做模糊，四个组件叠起来并不便宜。
+     * 原先由 MainActivity.onResume 直接同步调用，冷启动那一次正好压在开屏揭开动画上。
+     * 现在延迟到首屏稳定后在 IO 线程做，并且 60s 内只做一次。
+     */
+    fun refreshAllOffMain(context: Context, scope: CoroutineScope) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastRefreshAt < WIDGET_REFRESH_MIN_INTERVAL_MS) return
+        lastRefreshAt = now
+        scope.launch {
+            delay(1_200)
+            withContext(Dispatchers.IO) { runCatching { refreshAll(context) } }
+        }
+    }
+
     fun refreshAll(context: Context) {
         ShelfSpineWidgetProvider.refreshAll(context)
         RecentReadingWidgetProvider.refreshAll(context)

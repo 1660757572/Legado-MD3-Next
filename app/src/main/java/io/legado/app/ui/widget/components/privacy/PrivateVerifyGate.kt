@@ -24,11 +24,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.domain.gateway.PrivateAccessGateway
 import io.legado.app.domain.model.PrivateAccessState
+import io.legado.app.domain.model.settings.PrivateAccessSettings
+import io.legado.app.domain.model.settings.PrivateVerificationMode
 import io.legado.app.help.security.BiometricUnlockLauncher
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -49,6 +52,9 @@ fun PrivateVerifyGate(
     content: @Composable () -> Unit,
 ) {
     val access by gateway.state.collectAsStateWithLifecycle(PrivateAccessState())
+    val settings by gateway.settings.collectAsStateWithLifecycle(PrivateAccessSettings())
+    val numericMode = settings.verificationMode == PrivateVerificationMode.Numeric
+    val biometricOnly = settings.verificationMode == PrivateVerificationMode.Biometric
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -70,6 +76,10 @@ fun PrivateVerifyGate(
                 verified = true
                 password = ""
                 showPasswordDialog = false
+            } else if (numericMode) {
+                // 数字密码输满 6 位就校验；错了清空输入并直接提示，方便重输。
+                password = ""
+                context.toastOnUi(passwordErrorText)
             } else {
                 // 输错属于"还没通过"，不是"放弃"：留在页面上让用户重试
                 passwordError = true
@@ -77,9 +87,19 @@ fun PrivateVerifyGate(
         }
     }
 
+    LaunchedEffect(password, numericMode) {
+        if (numericMode && password.length == 6) {
+            submit(password)
+        }
+    }
+
     fun launchVerify() {
         val activity = context.findFragmentActivity()
-        if (activity != null && access.canUseBiometricShortcut) {
+        if (numericMode) {
+            showPasswordDialog = true
+            return
+        }
+        if (activity != null && (biometricOnly || access.canUseBiometricShortcut) && !numericMode) {
             BiometricUnlockLauncher.launch(
                 activity = activity,
                 title = title,
@@ -124,19 +144,18 @@ fun PrivateVerifyGate(
                 title = passwordTitle,
                 content = {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        AppTextField(
+                        PrivatePasswordField(
                             value = password,
                             onValueChange = {
                                 password = it
                                 passwordError = false
                             },
                             label = passwordTitle,
-                            backgroundColor = LegadoTheme.colorScheme.surface,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             modifier = Modifier.fillMaxWidth(),
+                            numeric = numericMode,
+                            showNumericKeypad = numericMode,
                         )
-                        if (passwordError) {
+                        if (passwordError && !numericMode) {
                             AppText(
                                 text = passwordErrorText,
                                 color = LegadoTheme.colorScheme.error,
@@ -146,12 +165,15 @@ fun PrivateVerifyGate(
                     }
                 },
                 confirmText = stringResource(R.string.ok),
-                onConfirm = {
-                    val input = password
-                    submit(input)
+                onConfirm = if (numericMode) null else {
+                    {
+                        submit(password)
+                    }
                 },
                 dismissText = stringResource(R.string.cancel),
-                onDismiss = { onCancel() },
+                onDismiss = if (numericMode) null else {
+                    { onCancel() }
+                },
             )
         }
     }

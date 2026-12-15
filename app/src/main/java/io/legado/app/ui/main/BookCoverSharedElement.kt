@@ -24,5 +24,13 @@ fun bookInfoCoverSharedElementKey(bookUrl: String, openRequestId: Long = 0L): St
         if (openRequestId == 0L) key else "$key:request:$openRequestId"
     }
 
-/** 详情页「开始阅读」按钮 → 阅读页正文的展开锚点；独立于封面键，避免封面隐藏时断链。 */
-fun readerStartButtonSharedElementKey(bookUrl: String): String = "reader-start:$bookUrl"
+/**
+ * 详情页 / 首页入口的「开始阅读」按钮 → 阅读页正文的展开锚点；独立于封面键，避免封面隐藏时断链。
+ *
+ * [sourceId] 用于区分同一本书在首页不同组件里的按钮（阅读目标卡片、待读清单），
+ * 否则同一 composition 里会出现两个相同 shared key 的持有者。
+ */
+fun readerStartButtonSharedElementKey(bookUrl: String, sourceId: String? = null): String {
+    val source = sourceId?.takeIf { it.isNotBlank() } ?: return "reader-start:$bookUrl"
+    return "reader-start:$source:$bookUrl"
+}

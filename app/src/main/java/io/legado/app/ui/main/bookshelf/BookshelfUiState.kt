@@ -121,6 +121,9 @@ sealed interface BookshelfEffect {
     /** 交给宿主弹出系统生物验证框（需要 FragmentActivity） */
     data class RequestBiometricUnlock(val target: PrivateUnlockTarget) : BookshelfEffect
 
+    /** 数字密码校验失败：宿主清空已输入密码并用 Mochi Toast 提示。 */
+    data object PrivatePasswordRejected : BookshelfEffect
+
     /** 私密功能需要本地密码，引导去设置页 */
     data object NavigateToLocalPasswordSettings : BookshelfEffect
 }

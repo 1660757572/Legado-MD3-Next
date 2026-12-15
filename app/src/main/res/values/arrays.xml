@@ -374,6 +374,11 @@
 		<item>Unlabeled</item>
 	</string-array>
 
+	<string-array name="mochi_selected_label_layout_entries">
+		<item>Vertical (below icon)</item>
+		<item>Horizontal (right of icon)</item>
+	</string-array>
+
 	<string-array name="book_info_background_blur_entries">
 		<item>@string/book_info_background_blur_off</item>
 		<item>@string/book_info_background_blur_on</item>

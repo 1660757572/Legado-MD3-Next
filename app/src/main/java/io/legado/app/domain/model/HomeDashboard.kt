@@ -29,6 +29,8 @@ enum class HomeDashboardSection(val storageValue: String) {
     RecentBook("recent_book"),
     /** 待读清单：用户自己排的下一本想读的书。 */
     ToReadList("to_read_list"),
+    /** 在读清单：书架「在读」分组里已开始、还没读完的书。 */
+    ReadingList("reading_list"),
     BookCarousel("book_carousel"),
     TotalReadBooks("total_read_books"),
     TotalReadTime("total_read_time"),
@@ -48,14 +50,15 @@ enum class HomeDashboardSection(val storageValue: String) {
     companion object {
         /** 顺序即默认顺序；未知标识忽略，重复项只保留第一次出现的位置。 */
         fun fromStorage(value: String): List<HomeDashboardSection> {
-            if (value.isBlank()) return DEFAULT_HOME_DASHBOARD_SECTION_ORDER
-            val sections = value
-                .split(',')
-                .map(String::trim)
-                .mapNotNull { stored ->
-                    entries.firstOrNull { it.storageValue == stored }
-                }
+            val stored = value.split(',').map(String::trim)
+            // 新版写入口会带上这个标记：带了就说明这份顺序是用户自己排过的，
+            // 关掉的组件不能再被「补齐新增组件」逻辑加回来，也不能把空列表当默认。
+            val userOrdered = stored.any { it == HOME_SECTIONS_VERSION_TOKEN }
+            val sections = stored
+                .mapNotNull { s -> entries.firstOrNull { it.storageValue == s } }
                 .distinct()
+            if (userOrdered) return sections
+            if (value.isBlank()) return DEFAULT_HOME_DASHBOARD_SECTION_ORDER
             if (sections.isEmpty() || sections == LEGACY_DEFAULT_ORDER ||
                 sections == PREVIOUS_DEFAULT_ORDER || sections == READING_DASHBOARD_DEFAULT_ORDER
             ) {
@@ -74,6 +77,7 @@ enum class HomeDashboardSection(val storageValue: String) {
             HomeDashboardSection.ShelfProgress,
             HomeDashboardSection.Memory,
             HomeDashboardSection.ToReadList,
+            HomeDashboardSection.ReadingList,
         )
 
         private fun mergeIntroducedSections(
@@ -154,3 +158,9 @@ const val MAX_DAILY_READING_GOAL_MINUTES = 24 * 60
  * [HomeDashboardSection.fromStorage] 只认识组件标识，会忽略这个 token，所以组件顺序不受影响。
  */
 const val HOMEPAGE_MODULES_DISABLED_TOKEN = "homepage_modules_disabled"
+
+/**
+ * 组件顺序串的版本标记：带它表示「这份顺序就是用户当前的选择」，读取时不再补回缺失的新增组件。
+ * 旧版本写下的串没有它，仍走一次升级/补齐逻辑。
+ */
+const val HOME_SECTIONS_VERSION_TOKEN = "home_sections_v2"

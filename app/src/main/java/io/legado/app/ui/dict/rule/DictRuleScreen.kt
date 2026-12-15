@@ -354,6 +354,7 @@ fun DictRuleScreen(
                         reorderIndex = rules.indexOf(item),
                         reorderItemCount = rules.size,
                         onMoveItem = { from, to -> onIntent(DictRuleIntent.MoveItem(from, to)) },
+                        cornerRadius = 20.dp,
                         title = item.id,
                         isEnabled = item.isEnabled,
                         isSelected = selectedIds.contains(item.id),

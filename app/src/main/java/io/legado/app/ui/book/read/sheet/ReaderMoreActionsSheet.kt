@@ -149,6 +149,8 @@ fun ReaderMoreActionsSheet(
         show = show,
         onDismissRequest = onDismissRequest,
         contentPaddingEnabled = false,
+        // 更多菜单固定停在半屏，不允许上拉到全屏。
+        mochiLargeAllowed = false,
         // 正文自己管理底边距：补上导航栏安全区，小白条后面不再压住最后一行。
         contentWindowInsets = { WindowInsets.navigationBars },
     ) {
@@ -257,7 +259,7 @@ private fun MoreActionsPager(
         MoreActionsList(actions, state, onIntent, dispatch, listModifier)
         return
     }
-    val pages = actions.chunked(8).ifEmpty { listOf(emptyList()) }
+    val pages = actions.chunked(6).ifEmpty { listOf(emptyList()) }
     val pagerState = rememberPagerState { pages.size }
     val scrollModifier = if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
         Modifier.verticalScroll(rememberScrollState())
@@ -265,8 +267,9 @@ private fun MoreActionsPager(
         Modifier
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().then(scrollModifier)) {
-        val itemSize = (maxWidth - 56.dp) / 4
-        val rowCount = if (actions.size > 4) 2 else 1
+        val itemSize = (maxWidth - 48.dp) / 3
+        val itemHeight = itemSize / MORE_ACTION_ASPECT
+        val rowCount = if (actions.size > 3) 2 else 1
         Column(modifier = Modifier.fillMaxWidth()) {
             HorizontalPager(
                 state = pagerState,
@@ -275,7 +278,7 @@ private fun MoreActionsPager(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(
-                        itemSize * rowCount + if (rowCount == 2) 24.dp else 16.dp
+                        itemHeight * rowCount + if (rowCount == 2) 24.dp else 16.dp
                     ),
             ) { page ->
                 val pageItems = pages[page]
@@ -283,7 +286,7 @@ private fun MoreActionsPager(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    pageItems.chunked(4).forEach { rowItems ->
+                    pageItems.chunked(3).forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -297,7 +300,7 @@ private fun MoreActionsPager(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -339,6 +342,9 @@ private fun MoreActionsPager(
 }
 
 private const val MORE_ACTIONS_LAYOUT_LIST = "list"
+
+/** 更多菜单网格格子的宽高比：比正方形略扁，压低每个按钮的高度。 */
+private const val MORE_ACTION_ASPECT = 1.16f
 
 /** 列表版式：单列可滚动，行尾箭头表示可展开二级菜单。 */
 @Composable
@@ -477,6 +483,7 @@ private fun ActionSquareHost(
             mochiIconName = action.mochiIconName,
             selected = action.selected,
             hasMore = hasMore,
+            cellAspectRatio = MORE_ACTION_ASPECT,
             onClick = if (action.id == "image_style" || action.id == "page_anim") {
                 { expanded = true }
             } else {
@@ -844,7 +851,6 @@ private fun PageAnimDropdown(
         R.string.page_anim_scroll to PageAnim.scrollPageAnim,
         R.string.page_anim_fade to PageAnim.fadePageAnim,
         R.string.page_anim_water_ripple to PageAnim.waterRipplePageAnim,
-        R.string.page_anim_sea_wave to PageAnim.seaWavePageAnim,
         R.string.page_anim_none to PageAnim.noAnim,
     )
     AppActionMenu(

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,9 +50,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -421,10 +425,18 @@ fun SearchScreen(
             }
         }
     ) { paddingValues ->
+        val contentTopPadding = paddingValues.calculateTopPadding()
+        val layoutDirection = LocalLayoutDirection.current
+        // 内容不再整体让出顶栏：列表自己用 contentPadding 让开，滚动时才有一帧帧内容
+        // 进入顶栏下面，AppScaffold 的 mochiScrollEdgeBlur 才能在搜索页生效。
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(
+                    start = paddingValues.calculateStartPadding(layoutDirection),
+                    end = paddingValues.calculateEndPadding(layoutDirection),
+                    bottom = paddingValues.calculateBottomPadding(),
+                )
         ) {
             AnimatedContent(
                 targetState = showSuggestionPanel,
@@ -447,15 +459,16 @@ fun SearchScreen(
                             onIntent(SearchIntent.SetClearHistoryDialogVisible(true))
                         },
                         modifier = Modifier.fillMaxSize(),
+                        contentTopPadding = contentTopPadding,
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-
                             if (state.results.isEmpty()) {
                                 Box(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(top = contentTopPadding + 8.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     SearchResultFooter(
@@ -494,7 +507,7 @@ fun SearchScreen(
                                         state = groupedListState,
                                         modifier = Modifier.fillMaxSize(),
                                         contentPadding = adaptiveContentPaddingOnlyVertical(
-                                            top = 48.dp,
+                                            top = contentTopPadding + 56.dp,
                                             bottom = 8.dp
                                         ),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -550,7 +563,7 @@ fun SearchScreen(
                                         modifier = Modifier.fillMaxSize(),
                                         state = listState,
                                         contentPadding = adaptiveContentPaddingOnlyVertical(
-                                            top = 48.dp,
+                                            top = contentTopPadding + 56.dp,
                                             bottom = 8.dp
                                         ),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -618,7 +631,7 @@ fun SearchScreen(
                             },
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .padding(top = 6.dp),
+                                .padding(top = contentTopPadding + 6.dp),
                         ) { summary ->
                             NormalCard(
                                 cornerRadius = 16.dp,
@@ -981,6 +994,7 @@ private fun SearchSuggestionPanel(
     onOpenBook: (BookShelfItem) -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
+    contentTopPadding: Dp = 0.dp,
 ) {
     // 私密且未获准的书不进搜索提示：这一块没有封面可供模糊，"空文本"会留下一个没有意义的
     // 空行，所以直接不出现——顺带也就不会泄露书名/作者
@@ -992,7 +1006,7 @@ private fun SearchSuggestionPanel(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = adaptiveContentPadding(
-            top = 8.dp,
+            top = contentTopPadding + 8.dp,
             bottom = 8.dp
         )
     ) {

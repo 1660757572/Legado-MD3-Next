@@ -167,13 +167,11 @@ fun MyScreen(
             ) {
                 ClickableSettingItem(
                     title = stringResource(R.string.rss),
-                    description = stringResource(R.string.my_rss_entry_desc),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Newspaper),
                     onClick = onOpenRss,
                 )
                 ClickableSettingItem(
                     title = stringResource(R.string.book_source_manage),
-                    description = stringResource(R.string.book_source_manage_desc),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Source),
                     onClick = {
                         onNavigate(

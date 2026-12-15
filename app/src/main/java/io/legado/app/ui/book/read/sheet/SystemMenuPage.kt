@@ -406,25 +406,6 @@ private fun GlobalMenuTab(
             )
         }
 
-        var sheetBlurEnabled by remember { mutableStateOf(LocalConfig.readSheetBlur) }
-        TinySwitchSettingItem(
-            title = stringResource(R.string.read_sheet_blur),
-            description = stringResource(R.string.read_sheet_blur_summary),
-            checked = sheetBlurEnabled,
-            onCheckedChange = {
-                sheetBlurEnabled = it
-                LocalConfig.readSheetBlur = it
-            },
-        )
-        AnimatedVisibility(visible = sheetBlurEnabled) {
-            TinySliderSettingItem(
-                title = stringResource(R.string.read_sheet_blur_radius),
-                value = LocalConfig.readSheetBlurRadius.toFloat(),
-                valueRange = 1f..40f,
-                onValueChange = { LocalConfig.readSheetBlurRadius = it.toInt() },
-            )
-        }
-
         val borderEnabled = preferences.readMenuBorderWidth > 0
         TinySwitchSettingItem(
             title = stringResource(R.string.read_menu_border),

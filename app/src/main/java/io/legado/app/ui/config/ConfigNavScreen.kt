@@ -113,7 +113,6 @@ fun ConfigNavScreen(
                     )
                     ClickableSettingItem(
                         title = stringResource(R.string.aloud_config),
-                        description = stringResource(R.string.multi_role_rule_summary),
                         imageVector = AppIcons.mochi("megaphone", Icons.Default.Settings),
                         onClick = onNavigateToReadAloud
                     )
@@ -124,7 +123,6 @@ fun ConfigNavScreen(
                     )
                     ClickableSettingItem(
                         title = stringResource(R.string.bubble_config),
-                        description = stringResource(R.string.bubble_config_entry_summary),
                         imageVector = AppIcons.mochi("chatbubble", Icons.Default.ChatBubble),
                         onClick = onNavigateToBubble
                     )

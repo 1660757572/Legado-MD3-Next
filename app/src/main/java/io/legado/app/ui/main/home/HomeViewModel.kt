@@ -16,6 +16,7 @@ import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomeReadingBook
 import io.legado.app.domain.model.WebDavBackup
 import io.legado.app.domain.model.isPrivateBook
+import io.legado.app.help.book.isDropped
 import io.legado.app.help.config.MemoryNoteExclusions
 import io.legado.app.help.config.ToReadList
 import io.legado.app.domain.usecase.BackupRestoreUseCase
@@ -26,7 +27,6 @@ import io.legado.app.domain.usecase.readRecord.ReadGoalStats
 import io.legado.app.ui.book.readRecord.ReadPeriod
 import io.legado.app.ui.book.readRecord.ReadingDayPart
 import io.legado.app.ui.book.readRecord.component.ShelfProgressStat
-import io.legado.app.ui.book.readRecord.component.toShelfProgressStat
 import io.legado.app.utils.isContentScheme
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.toImmutableMap
@@ -96,7 +96,8 @@ class HomeViewModel(
         readRecordRepository.getAllSessions(),
         homeDashboardUseCase.observeDailyGoal(),
         bookRepository.getAllBooks(),
-    ) { details, sessions, dailyGoalMinutes, books ->
+        bookRepository.flowShelfProgressCounts(),
+    ) { details, sessions, dailyGoalMinutes, books, shelfCounts ->
         val goalMillis = dailyGoalMinutes.coerceAtLeast(1) * 60_000L
         val overview = getReadRecordOverviewUseCase(
             period = ReadPeriod.DAY,
@@ -117,15 +118,16 @@ class HomeViewModel(
             dailyReadTimes = overview.allReadTimes.toImmutableMap(),
             goalDays = ReadGoalStats.countGoalDays(overview.allReadTimes, goalMillis),
             goalStreak = ReadGoalStats.longestStreak(overview.allReadTimes, goalMillis),
-            finishedBooks = books.count { it.isFinished() },
-            shelfProgress = books.toShelfProgressStat(),
+            // 「读完」按书架「已读」系统分组统计，私密分组和临时阅读书在 SQL 层已排除。
+            finishedBooks = shelfCounts.finished,
+            shelfProgress = ShelfProgressStat(
+                total = shelfCounts.total,
+                finished = shelfCounts.finished,
+                reading = shelfCounts.reading,
+                unread = shelfCounts.unread,
+            ),
         )
     }
-
-    private fun Book.isFinished(): Boolean =
-        totalChapterNum > 0 &&
-            durChapterIndex >= totalChapterNum - 1 &&
-            (durChapterIndex > totalChapterNum - 1 || durChapterPos > 0)
 
     private val dashboardData = combine(
         homeDashboardUseCase.observe(),
@@ -337,7 +339,38 @@ class HomeViewModel(
                     )
             }
             .distinctBy { it.bookUrl }
-            .take(TO_READ_LIST_LIMIT)
+            .take(TO_READ_LIST_CAPACITY)
+            .map { it.toToReadUi() }
+            .toList()
+            .toImmutableList()
+    }.distinctUntilChanged()
+
+    /**
+     * 首页「在读清单」：书架「在读」动态分组（已开始、还没读到最后一章），
+     * 判定条件和 [io.legado.app.data.dao.BookDao] 里在读分组的 SQL 保持一致。
+     * 「正在阅读」那一本由 UI 层拿 recentBook 再剔除。
+     */
+    private val inProgressBooks = combine(
+        bookRepository.getAllBooks(),
+        privateContentGateway.flowPrivateBookUrls(),
+        privateGroupMaskFlow,
+    ) { books, privateBookUrls, privateGroupMask ->
+        books.asSequence()
+            .filter { book ->
+                book.totalChapterNum > 0 &&
+                    book.durChapterIndex > 0 &&
+                    book.durChapterIndex < book.totalChapterNum - 1 &&
+                    // 用户主动标记「弃读」的书归书架「已读」分组，不再算在读。
+                    !book.isDropped &&
+                    !isPrivateBook(
+                        bookUrl = book.bookUrl,
+                        group = book.group,
+                        privateBookUrls = privateBookUrls,
+                        privateGroupMask = privateGroupMask,
+                    )
+            }
+            .sortedByDescending { it.durChapterTime }
+            .take(TO_READ_LIST_CAPACITY)
             .map { it.toToReadUi() }
             .toList()
             .toImmutableList()
@@ -359,6 +392,9 @@ class HomeViewModel(
             origin = origin,
             coverPath = getDisplayCover(),
             wordCount = wordText,
+            // 在读清单二级页在作者下面补一行「读到哪一章」，待读清单不显示。
+            chapterTitle = durChapterTitle?.takeIf { it.isNotBlank() },
+            chapterIndex = durChapterIndex,
         )
     }
 
@@ -419,13 +455,26 @@ class HomeViewModel(
         homeDashboardUseCase.observeHomepageModulesEnabled(),
         homeDashboardUseCase.observeCarouselAutoPlay(),
         homeDashboardUseCase.observeCarouselStyle(),
-        homeDashboardUseCase.observeRecentProgressStyle(),
-    ) { books, modulesEnabled, autoPlay, style, recentProgressStyle ->
-        CarouselConfig(books, modulesEnabled, autoPlay, style, recentProgressStyle)
+        // combine 只有 2..5 个参数的具名重载，最近阅读的两个样式先在这里并成一对。
+        combine(
+            homeDashboardUseCase.observeRecentProgressStyle(),
+            homeDashboardUseCase.observeRecentBooksLayout(),
+        ) { progressStyle, layout -> progressStyle to layout },
+    ) { books, modulesEnabled, autoPlay, style, (recentProgressStyle, recentBooksLayout) ->
+        CarouselConfig(
+            books = books,
+            modulesEnabled = modulesEnabled,
+            autoPlay = autoPlay,
+            style = style,
+            recentProgressStyle = recentProgressStyle,
+            recentBooksLayout = recentBooksLayout,
+        )
     }.combine(homeDashboardUseCase.observeHomeHeaderVisible()) { config, headerVisible ->
         config.copy(headerVisible = headerVisible)
     }.combine(toReadBooks) { config, list ->
         config.copy(toReadBooks = list)
+    }.combine(inProgressBooks) { config, list ->
+        config.copy(inProgressBooks = list)
     }
 
     private data class CarouselConfig(
@@ -434,8 +483,11 @@ class HomeViewModel(
         val autoPlay: Boolean,
         val style: Int,
         val recentProgressStyle: Int,
+        val recentBooksLayout: Int = 0,
         val headerVisible: Boolean = true,
         val toReadBooks: kotlinx.collections.immutable.ImmutableList<HomeToReadBookUi> =
+            kotlinx.collections.immutable.persistentListOf(),
+        val inProgressBooks: kotlinx.collections.immutable.ImmutableList<HomeToReadBookUi> =
             kotlinx.collections.immutable.persistentListOf(),
     )
 
@@ -480,12 +532,19 @@ class HomeViewModel(
                 .toImmutableList(),
             carouselBooks = carouselBooks,
             toReadBooks = carousel.toReadBooks,
+            listsReady = true,
+            inProgressBooks = carousel.inProgressBooks.filter { book ->
+                // 「正在阅读」已经由上面的卡片展示，这里不再重复列一遍。
+                book.bookUrl != dashboard.recentBooks.firstOrNull()?.bookUrl
+            }.toImmutableList(),
             dimensionalShelfBooks = shelfBooks,
             carouselAutoPlay = carousel.autoPlay,
             carouselStyle = carousel.style,
             recentProgressStyle = carousel.recentProgressStyle,
+            recentBooksLayout = carousel.recentBooksLayout,
             selectedSourceSetUrl = selectedSourceUrl,
             visibleSections = visibleSections.toImmutableList(),
+            dashboardSectionsReady = true,
             homepageModulesEnabled = carousel.modulesEnabled,
             dashboardLongPressEditEnabled = longPressEditEnabled,
             homeHeaderVisible = carousel.headerVisible,
@@ -509,7 +568,7 @@ class HomeViewModel(
                 .distinctUntilChanged()
                 .collect { visible ->
                     if (visible) {
-                        refreshLatestBackup()
+                        refreshLatestBackup(initialDelay = true)
                     } else {
                         backupRefreshJob?.cancel()
                         _backupState.update { it.copy(isLoading = false) }
@@ -522,7 +581,13 @@ class HomeViewModel(
         when (intent) {
             HomeIntent.RecentBookClick -> openRecentBook()
             HomeIntent.ContinueReadingClick -> openRecentBook(fromContinueButton = true)
-            is HomeIntent.RecentHistoryBookClick -> openBook(intent.bookUrl)
+            is HomeIntent.RecentHistoryBookClick -> openBook(
+                bookUrl = intent.bookUrl,
+                fromToReadButton = intent.fromStartButton,
+            )
+            is HomeIntent.OpenBookList -> {
+                _effects.tryEmit(HomeEffect.OpenBookList(intent.kind))
+            }
             is HomeIntent.SelectSourceSet -> selectSourceSet(intent.sourceUrl)
             HomeIntent.DashboardSettingsClick -> {
                 _activeSheet.value = HomeSheet.DashboardSettings
@@ -550,6 +615,11 @@ class HomeViewModel(
             is HomeIntent.SetRecentProgressStyle -> {
                 viewModelScope.launch {
                     homeDashboardUseCase.updateRecentProgressStyle(intent.style)
+                }
+            }
+            is HomeIntent.SetRecentBooksLayout -> {
+                viewModelScope.launch {
+                    homeDashboardUseCase.updateRecentBooksLayout(intent.layout)
                 }
             }
             is HomeIntent.SetDashboardLongPressEditEnabled -> {
@@ -610,10 +680,20 @@ class HomeViewModel(
         openBook(bookUrl, fromContinueButton)
     }
 
-    private fun openBook(bookUrl: String, fromContinueButton: Boolean = false) {
+    private fun openBook(
+        bookUrl: String,
+        fromContinueButton: Boolean = false,
+        fromToReadButton: Boolean = false,
+    ) {
         viewModelScope.launch {
             bookRepository.getBook(bookUrl)?.let {
-                _effects.emit(HomeEffect.OpenBook(it, fromContinueButton))
+                _effects.emit(
+                    HomeEffect.OpenBook(
+                        book = it,
+                        fromContinueButton = fromContinueButton,
+                        fromToReadButton = fromToReadButton,
+                    )
+                )
             }
         }
     }
@@ -805,21 +885,33 @@ class HomeViewModel(
         }
     }
 
-    private fun refreshLatestBackup() {
+    private fun refreshLatestBackup(initialDelay: Boolean = false) {
         backupRefreshJob?.cancel()
         backupRefreshJob = viewModelScope.launch(Dispatchers.IO) {
-            loadLatestBackup()
+            // 冷启动让路：先让首页首帧组合与本地网络权限申请走完再访问 WebDAV。
+            // 启动拥挤期 CPU/网络被占满、或 Android 17 局域网权限还没授予时，
+            // 第一发请求很容易直接失败；失败后不再重试就会一直挂着「无法获取备份信息」。
+            if (initialDelay) {
+                kotlinx.coroutines.delay(BACKUP_FETCH_START_DELAY_MS)
+            }
+            var attempt = 0
+            while (!loadLatestBackup()) {
+                if (attempt >= BACKUP_FETCH_MAX_RETRIES) break
+                attempt++
+                kotlinx.coroutines.delay(BACKUP_FETCH_RETRY_DELAY_MS * attempt)
+            }
         }
     }
 
-    private suspend fun loadLatestBackup() {
+    /** @return true = 成功拿到结果（含「没有备份」）；false = 请求失败，可重试。 */
+    private suspend fun loadLatestBackup(): Boolean {
         _backupState.update {
             it.copy(
                 isLoading = true,
                 isLoadError = false,
             )
         }
-        try {
+        return try {
             val latest = webDavBackupUseCase.getLatestBackup()
             _backupState.update {
                 it.copy(
@@ -828,6 +920,7 @@ class HomeViewModel(
                     isLoadError = false,
                 )
             }
+            true
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -837,6 +930,7 @@ class HomeViewModel(
                     isLoadError = true,
                 )
             }
+            false
         }
     }
 
@@ -873,8 +967,21 @@ class HomeViewModel(
     private companion object {
         const val CAROUSEL_BOOK_LIMIT = 8
 
-        /** 首页「待读清单」最多列出多少本，只作为卡片高度保护。 */
-        const val TO_READ_LIST_LIMIT = 8
+        /** 冷启动首次拉取 WebDAV 备份前的让路延迟：避开启动拥挤与局域网权限申请窗口。 */
+        const val BACKUP_FETCH_START_DELAY_MS = 2_000L
+
+        /** 失败后的自动重试次数与退避基数（3s、6s）。 */
+        const val BACKUP_FETCH_MAX_RETRIES = 2
+        const val BACKUP_FETCH_RETRY_DELAY_MS = 3_000L
+
+        /**
+         * 首页「待读清单」的数据上限：卡片只显示前 [TO_READ_LIST_PREVIEW] 本，
+         * 其余留给「查看更多」面板，所以这里放宽到 200，仅作为内存保护。
+         */
+        const val TO_READ_LIST_CAPACITY = 200
+
+        /** 首页「待读清单」卡片内直接列出的本数，超过就出现「查看更多」。 */
+        const val TO_READ_LIST_PREVIEW = 5
 
         /** 首页立体书架最多陈列多少本：够滑一阵，又不至于把整库封面都拉进内存。 */
         /**

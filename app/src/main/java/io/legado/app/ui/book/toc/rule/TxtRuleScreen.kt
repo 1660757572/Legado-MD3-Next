@@ -425,6 +425,7 @@ fun TxtRuleScreen(
                         reorderIndex = rules.indexOf(item),
                         reorderItemCount = rules.size,
                         onMoveItem = { from, to -> onIntent(TxtTocRuleIntent.MoveItem(from, to)) },
+                        cornerRadius = 20.dp,
                         title = item.name,
                         subtitle = item.example,
                         isEnabled = item.isEnabled,

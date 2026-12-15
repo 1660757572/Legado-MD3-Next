@@ -79,6 +79,7 @@ fun ReadAloudContent(
                 onClick = { onIntent(ReadBookIntent.ReadAloudPrevParagraph) },
                 icon = Icons.Default.SkipPrevious,
                 contentDescription = stringResource(R.string.prev_sentence),
+                iconSize = READ_ALOUD_ICON_SIZE,
             )
             Spacer(Modifier.width(6.dp))
             MediumTonalButton(
@@ -87,6 +88,7 @@ fun ReadAloudContent(
                 contentDescription = stringResource(
                     if (state.isReadAloudPaused) R.string.audio_play else R.string.pause
                 ),
+                iconSize = READ_ALOUD_ICON_SIZE,
             )
             Spacer(Modifier.width(6.dp))
             MediumTonalButton(
@@ -96,12 +98,14 @@ fun ReadAloudContent(
                 },
                 icon = Icons.Default.Stop,
                 contentDescription = stringResource(R.string.stop),
+                iconSize = READ_ALOUD_ICON_SIZE,
             )
             Spacer(Modifier.width(6.dp))
             MediumTonalButton(
                 onClick = { onIntent(ReadBookIntent.ReadAloudNextParagraph) },
                 icon = Icons.Default.SkipNext,
                 text = stringResource(R.string.next_sentence),
+                iconSize = READ_ALOUD_ICON_SIZE,
             )
         }
 
@@ -208,10 +212,12 @@ fun ReadAloudContent(
     }
 }
 
+/** 播放控制四个按钮的图标比 Medium 规格小 20%，避免图标抢过文字标签。 */
+private val READ_ALOUD_ICON_SIZE = 19.2.dp
+
 /**
  * 定时入口的摘要：按当前模式显示剩余分钟或剩余章数，未开启显示「关闭」。
- */
-@Composable
+ */@Composable
 private fun readAloudTimerSummary(state: ReadBookUiState): String = when {
     state.readAloudTimerMode == ReadAloudTimerMode.Chapter.storageValue &&
             state.readAloudTimerChapters > 0 ->

@@ -12,8 +12,7 @@ import io.legado.app.domain.model.PrivateUnlockScope
 @Stable
 data class PrivateAccessSettings(
     /** 切到私密分组时验证 */
-    val verifyOnEnterGroup: Boolean = true,
-    /** 打开私密书籍时验证 */
+    val verifyOnEnterGroup: Boolean = true,    /** 打开私密书籍时验证 */
     val verifyOnOpenBook: Boolean = true,
     /** 启动应用后主动验证一次（否则等到首次访问私密内容才验证） */
     val verifyOnAppStart: Boolean = false,
@@ -31,4 +30,20 @@ data class PrivateAccessSettings(
      * 0 表示"离开即失效"，>0 表示这段时间内回来不重验。
      */
     val backgroundGraceSeconds: Int = 0,
+    /**
+     * 验证方式：混合密码 / 6 位数字密码 / 仅生物验证。
+     * 本地密码始终是权威凭据，这里只决定「怎么让用户证明知道它」。
+     */
+    val verificationMode: PrivateVerificationMode = PrivateVerificationMode.Mixed,
 )
+
+enum class PrivateVerificationMode {
+    /** 文字 + 数字混合密码，沿用原来的输入框。 */
+    Mixed,
+
+    /** 6 位数字密码，输入 6 位即自动提交。 */
+    Numeric,
+
+    /** 只弹系统生物认证；设备不可用时回退到混合密码。 */
+    Biometric,
+}

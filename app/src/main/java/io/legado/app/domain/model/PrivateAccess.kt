@@ -118,4 +118,12 @@ sealed interface PrivateUnlockTarget {
 
     /** 查看某个私密分组内容 */
     data class Group(val groupId: Long) : PrivateUnlockTarget
+
+    /**
+     * 只验证身份，随后执行一次私密状态变更（如书架选择模式取消私密）。
+     *
+     * 不授予任何书籍/分组访问权：验证通过后由调用方继续它挂起的动作，
+     * 避免"为了取消私密反而把内容解锁了"。
+     */
+    data object Mutation : PrivateUnlockTarget
 }

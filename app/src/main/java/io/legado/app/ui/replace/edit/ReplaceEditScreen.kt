@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppFloatingActionButton
 import io.legado.app.ui.widget.components.AppScaffold
@@ -78,6 +79,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
+import ui.feice.mochi.basic.MochiTextField
 
 private const val GROUP_OPTION_ID_PREFIX = "replace_group_"
 
@@ -212,7 +214,6 @@ fun ReplaceEditScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
         ) {
             AnimatedVisibility(
                 visible = isKeyboardVisible,
@@ -237,18 +238,21 @@ fun ReplaceEditScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // 顶栏高度放进滚动内容里，滚动时输入内容能从顶栏下方穿过，
+                // 渐进式模糊才有可采样的背景；不能把整列 padding 掉。
+                Spacer(Modifier.height(innerPadding.calculateTopPadding()))
 
-                AppTextField(
+                ReplaceInputField(
                     value = state.name,
                     onValueChange = { onIntent(ReplaceEditIntent.OnNameChange(it)) },
                     label = stringResource(R.string.rule_name),
                     backgroundColor = LegadoTheme.colorScheme.surfaceInput,
+                    singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged {
                             if (it.isFocused) onIntent(ReplaceEditIntent.SetActiveField(ActiveField.Name))
                         },
-                    singleLine = true
                 )
 
                 GroupSelector(
@@ -259,32 +263,30 @@ fun ReplaceEditScreen(
                     backgroundColor = LegadoTheme.colorScheme.surfaceInput,
                 )
 
-                AppTextField(
+                ReplaceInputField(
                     value = state.pattern,
                     onValueChange = { onIntent(ReplaceEditIntent.OnPatternChange(it)) },
                     label = stringResource(R.string.match_pattern),
-                    placeholder = { AppText(stringResource(R.string.input_regex_or_keyword)) },
                     placeholderText = stringResource(R.string.input_regex_or_keyword),
                     backgroundColor = LegadoTheme.colorScheme.surfaceInput,
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged {
                             if (it.isFocused) onIntent(ReplaceEditIntent.SetActiveField(ActiveField.Pattern))
-                        }
+                        },
                 )
 
-                AppTextField(
+                ReplaceInputField(
                     value = state.replacement,
                     onValueChange = { onIntent(ReplaceEditIntent.OnReplacementChange(it)) },
                     label = stringResource(R.string.replace_with),
-                    placeholder = { AppText(stringResource(R.string.input_replacement_or_group)) },
                     placeholderText = stringResource(R.string.input_replacement_or_group),
                     backgroundColor = LegadoTheme.colorScheme.surfaceInput,
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged {
                             if (it.isFocused) onIntent(ReplaceEditIntent.SetActiveField(ActiveField.Replacement))
-                        }
+                        },
                 )
 
                 Row(
@@ -319,41 +321,39 @@ fun ReplaceEditScreen(
 
                 }
 
-                AppTextField(
+                ReplaceInputField(
                     value = state.scope,
                     onValueChange = { onIntent(ReplaceEditIntent.OnScopeChange(it)) },
                     label = stringResource(R.string.specific_scope),
-                    placeholder = { AppText(stringResource(R.string.scope_hint)) },
                     placeholderText = stringResource(R.string.scope_hint),
                     backgroundColor = LegadoTheme.colorScheme.surfaceInput,
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged {
                             if (it.isFocused) onIntent(ReplaceEditIntent.SetActiveField(ActiveField.Scope))
-                        }
+                        },
                 )
 
-                AppTextField(
+                ReplaceInputField(
                     value = state.excludeScope,
                     onValueChange = { onIntent(ReplaceEditIntent.OnExcludeScopeChange(it)) },
                     label = stringResource(R.string.exclude_scope),
-                    placeholder = { AppText(stringResource(R.string.exclude_scope_hint)) },
                     placeholderText = stringResource(R.string.exclude_scope_hint),
                     backgroundColor = LegadoTheme.colorScheme.surfaceInput,
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged {
                             if (it.isFocused) onIntent(ReplaceEditIntent.SetActiveField(ActiveField.Exclude))
-                        }
+                        },
                 )
 
-                AppTextField(
+                ReplaceInputField(
                     value = state.timeout,
                     onValueChange = { onIntent(ReplaceEditIntent.OnTimeoutChange(it)) },
                     label = stringResource(R.string.timeout_ms),
-                    placeholder = { AppText("3000") },
                     placeholderText = "3000",
                     backgroundColor = LegadoTheme.colorScheme.surfaceInput,
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -373,6 +373,54 @@ fun ReplaceEditScreen(
 
 
 @Composable
+private fun ReplaceInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholderText: String = "",
+    backgroundColor: Color = Color.Unspecified,
+    singleLine: Boolean = false,
+) {
+    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AppText(
+                text = label,
+                style = LegadoTheme.typography.labelMedium,
+                color = LegadoTheme.colorScheme.onSurfaceVariant,
+            )
+            MochiTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = placeholderText.ifBlank { label },
+                singleLine = singleLine,
+                maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                maxLength = null,
+                clearButton = true,
+            )
+        }
+    } else {
+        AppTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            label = label,
+            placeholder = if (placeholderText.isBlank()) null else {
+                { AppText(placeholderText) }
+            },
+            placeholderText = placeholderText.takeIf { it.isNotBlank() },
+            backgroundColor = backgroundColor,
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+        )
+    }
+}
+
+@Composable
 fun GroupSelector(
     currentGroup: String,
     allGroups: List<String>,
@@ -380,14 +428,18 @@ fun GroupSelector(
     onManageClick: () -> Unit,
     backgroundColor: Color = Color.Unspecified,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        AppTextField(
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ReplaceInputField(
             value = currentGroup,
             onValueChange = onGroupChange,
             label = stringResource(R.string.group),
             backgroundColor = backgroundColor,
-            placeholder = { AppText("默认") },
             placeholderText = "默认",
+            singleLine = true,
             modifier = Modifier.weight(1f)
         )
         // 下拉触发按钮移到输入框旁：自由输入能力不变，建议列表交给四引擎原生单选入口。

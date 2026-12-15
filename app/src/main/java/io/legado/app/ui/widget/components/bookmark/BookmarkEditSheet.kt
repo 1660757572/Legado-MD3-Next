@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.components.bookmark
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +24,11 @@ import io.legado.app.ui.widget.components.AppTextFieldSurface
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.icon.AppIcons
+import io.legado.app.ui.theme.ComposeEngine
+import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
+import io.legado.app.ui.widget.components.text.AppText
+import ui.feice.mochi.basic.MochiTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,24 +107,58 @@ fun BookmarkEditContent(
             .imePadding()
             .verticalScroll(rememberScrollState())
     ) {
-        AppTextFieldSurface(
+        BookmarkField(
             value = bookText,
             onValueChange = onBookTextChange,
             label = stringResource(R.string.bookmark_original_text),
-            modifier = Modifier.fillMaxWidth(),
-            maxLines = 10
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        AppTextFieldSurface(
+        BookmarkField(
             value = content,
             onValueChange = onContentChange,
             label = stringResource(R.string.bookmark_note),
-            modifier = Modifier.fillMaxWidth(),
-            maxLines = 5
         )
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun BookmarkField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+) {
+    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AppText(
+                text = label,
+                style = LegadoTheme.typography.labelMedium,
+                color = LegadoTheme.colorScheme.onSurfaceVariant,
+            )
+            MochiTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = label,
+                singleLine = false,
+                maxLines = Int.MAX_VALUE,
+                maxLength = null,
+                clearButton = true,
+            )
+        }
+    } else {
+        AppTextFieldSurface(
+            value = value,
+            onValueChange = onValueChange,
+            label = label,
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = Int.MAX_VALUE,
+        )
     }
 }

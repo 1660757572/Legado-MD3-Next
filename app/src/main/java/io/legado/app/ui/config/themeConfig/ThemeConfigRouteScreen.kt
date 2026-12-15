@@ -35,6 +35,7 @@ fun ThemeConfigRouteScreen(
     var pendingNavigationDestination by remember { mutableStateOf<String?>(null) }
     var pendingBackgroundDark by remember { mutableStateOf(false) }
     var pendingContainerBackground by remember { mutableStateOf<ContainerBackgroundTarget?>(null) }
+    var pendingSplashMask by remember { mutableStateOf(false) }
 
     val fontFolderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -80,10 +81,15 @@ fun ThemeConfigRouteScreen(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            pendingContainerBackground?.let { target ->
-                viewModel.onIntent(ThemeConfigIntent.SelectContainerBackground(target, pendingBackgroundDark, uri.toString()))
-                pendingContainerBackground = null
-            } ?: viewModel.onIntent(ThemeConfigIntent.SelectBackground(uri.toString(), pendingBackgroundDark))
+            if (pendingSplashMask) {
+                pendingSplashMask = false
+                viewModel.onIntent(ThemeConfigIntent.SelectSplashMaskImage(uri.toString()))
+            } else {
+                pendingContainerBackground?.let { target ->
+                    viewModel.onIntent(ThemeConfigIntent.SelectContainerBackground(target, pendingBackgroundDark, uri.toString()))
+                    pendingContainerBackground = null
+                } ?: viewModel.onIntent(ThemeConfigIntent.SelectBackground(uri.toString(), pendingBackgroundDark))
+            }
         }
     }
 
@@ -100,8 +106,14 @@ fun ThemeConfigRouteScreen(
                     navigationIconLauncher.launch("image/png")
                 }
                 is ThemeConfigEffect.OpenBackgroundImage -> {
+                    pendingSplashMask = false
                     pendingContainerBackground = null
                     pendingBackgroundDark = effect.dark
+                    backgroundImageLauncher.launch("image/*")
+                }
+                ThemeConfigEffect.OpenSplashMaskImage -> {
+                    pendingSplashMask = true
+                    pendingContainerBackground = null
                     backgroundImageLauncher.launch("image/*")
                 }
                 is ThemeConfigEffect.OpenContainerBackgroundImage -> {

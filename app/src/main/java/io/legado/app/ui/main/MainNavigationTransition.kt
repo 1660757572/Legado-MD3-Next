@@ -4,9 +4,11 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -17,14 +19,20 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -36,6 +44,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -55,6 +64,7 @@ import androidx.navigationevent.NavigationEvent
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import kotlinx.coroutines.launch
 import ui.feice.mochi.anim.MochiMotions
 import ui.feice.mochi.navigation.rememberMochiScreenCorners
 import ui.feice.mochi.shape.MochiRoundedRectangle
@@ -65,6 +75,82 @@ private const val UnderPageTravel = 0.25f
 private const val SidePushResponseSeconds = 0.36f
 private const val ScaleDurationMillis = 260
 private const val ScaleFadeMillis = 100
+
+/**
+ * 打断窗口（毫秒，未乘档位倍率）。
+ *
+ * AnimatedContent 的位移通道在中断时**不承接当前进度**：新 transition 的 offset 从 0 重新起算，
+ * 于是「进入没跑完就返回」时，正在滑入的页会先跳回原位再反向飞——这就是用户看到的
+ * 「动画错位 + 方向错位」。位移通道没法把当前值喂回给它，只能识别出「这是打断」并换一段
+ * 不依赖位移承接的转场（短交叉淡入 + 一点方向暗示），错位才不会发生。
+ */
+private const val InterruptWindowMillis = 420f
+private const val InterruptFadeMillis = 150
+
+/**
+ * 判断本次 transitionSpec 是否属于「上一次转场还没跑完就反向」。
+ *
+ * 两个条件同时成立才算打断：① 距上一次转场开始仍在窗口内；② 方向相反。
+ * 只看时间会把「连着往下点两层」的正常前进也判成打断，用户会突然看不到推入动画。
+ */
+internal class NavigationInterruptGuard {
+    private var lastStartUptime = 0L
+    private var lastForward = true
+    private var lastWindowMillis = 0L
+    private var lastAskKey: Any? = null
+    private var lastAskUptime = 0L
+    private var lastAnswer = false
+
+    /**
+     * 记录一次转场开始；返回 true 表示上一段转场很可能还在跑、且这次是反向（打断）。
+     *
+     * [key] 是本次转场的落点（目标场景的 contentKey）。nav3 对同一次返回可能先后问
+     * `predictivePopTransitionSpec` 与 `popTransitionSpec`；第二次询问必须沿用第一次的答案，
+     * 否则第二次会把「打断」判成普通返回，把已经修好的位移又放回来。
+     */
+    fun begin(windowMillis: Long, forward: Boolean, key: Any? = null): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (key != null && key == lastAskKey && now - lastAskUptime < 200L) {
+            return lastAnswer
+        }
+        val interrupted = lastStartUptime != 0L &&
+            now - lastStartUptime < lastWindowMillis &&
+            forward != lastForward
+        lastStartUptime = now
+        lastWindowMillis = windowMillis
+        lastForward = forward
+        if (key != null) {
+            lastAskKey = key
+            lastAskUptime = now
+        }
+        lastAnswer = interrupted
+        return interrupted
+    }
+}
+
+internal fun interruptWindowMillis(durationScale: Float): Long =
+    (InterruptWindowMillis * durationScale).toLong()
+
+/**
+ * 打断（上一次转场没跑完就反向）时用的过渡。
+ *
+ * 只用很短的交叉淡入 + 极小的方向位移：位移通道在打断时本来就会从 0 重新起算，
+ * 只要不依赖「承接当前位置」，页面就不会先跳回起点再反向飞。
+ * 不放大位移是刻意的——淡入淡出对齐的是两张静态页面，方向只作提示。
+ */
+internal fun navigationInterruptTransform(
+    direction: Int,
+    durationScale: Float,
+): ContentTransform {
+    val millis = (InterruptFadeMillis * durationScale).roundToInt().coerceAtLeast(60)
+    val exitMillis = (millis * 1.4f).roundToInt()
+    val enter = fadeIn(tween(millis, easing = LinearOutSlowInEasing)) +
+        slideInHorizontally(tween(millis, easing = LinearOutSlowInEasing)) { fullWidth ->
+            (fullWidth * 0.05f * direction).roundToInt()
+        }
+    val exit = fadeOut(tween(exitMillis, easing = LinearOutSlowInEasing))
+    return enter togetherWith exit
+}
 
 /**
  * 预测性返回的 seek 时长。
@@ -90,11 +176,20 @@ internal fun sceneDepth(
     return if (index >= 0) index + 1 else 0
 }
 
+/** 场景落点（contentKey），用来给打断判定去重：同一次返回可能被多个 spec 先后询问。 */
+internal fun Scene<NavKey>.landingKey(): Any? = entries.lastOrNull()?.contentKey
+
 internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
     style: NavigationAnimationStyle,
     forward: Boolean,
     layoutDirection: LayoutDirection,
     swipeEdge: Int? = null,
+    /**
+     * 转场速率档位的时长倍率（1f = 3.27.64 及以前的「效率」手感）。
+     * 只乘在时长/弹簧 response 上，位移比例、缩放比例与缓动曲线都不变，
+     * 所以调档不会改变动画形状，只是整体放慢或收紧。
+     */
+    durationScale: Float = 1f,
 ): ContentTransform? {
     if (initialState !is NavigationPageScene || targetState !is NavigationPageScene) return null
     val direction = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
@@ -103,16 +198,20 @@ internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
     val backDirection = direction
     return when (style) {
         NavigationAnimationStyle.Default -> null
-        NavigationAnimationStyle.Miuix -> sidePushTransform(forward, if (forward) direction else backDirection, swipeEdge != null)
-        NavigationAnimationStyle.Scale -> if (forward) sidePushTransform(true, direction, false)
-            else scaleTransform(backDirection, swipeEdge)
+        NavigationAnimationStyle.Miuix -> sidePushTransform(
+            forward, if (forward) direction else backDirection, swipeEdge != null, durationScale
+        )
+        NavigationAnimationStyle.Scale -> if (forward) sidePushTransform(true, direction, false, durationScale)
+            else scaleTransform(backDirection, swipeEdge, durationScale)
         NavigationAnimationStyle.Mochi -> if (forward) {
-            sidePushTransform(true, direction, swipeEdge != null)
+            sidePushTransform(true, direction, swipeEdge != null, durationScale)
         } else {
-            mochiBackTransform(backDirection, swipeEdge)
+            mochiBackTransform(backDirection, swipeEdge, durationScale)
         }
 
-        NavigationAnimationStyle.System -> systemBackTransform(forward, if (forward) direction else backDirection, swipeEdge)
+        NavigationAnimationStyle.System -> systemBackTransform(
+            forward, if (forward) direction else backDirection, swipeEdge, durationScale
+        )
     }
 }
 
@@ -127,11 +226,14 @@ private fun systemBackTransform(
     forward: Boolean,
     direction: Int,
     swipeEdge: Int?,
+    durationScale: Float,
 ): ContentTransform {
+    val seekMillis = (PredictiveSeekMillis * durationScale).roundToInt()
+    val slideMillis = (ScaleDurationMillis * durationScale).roundToInt()
     val motion = if (swipeEdge != null) {
-        tween<IntOffset>(durationMillis = PredictiveSeekMillis, easing = LinearEasing)
+        tween<IntOffset>(durationMillis = seekMillis, easing = LinearEasing)
     } else {
-        tween(durationMillis = ScaleDurationMillis, easing = FastOutSlowInEasing)
+        tween(durationMillis = slideMillis, easing = FastOutSlowInEasing)
     }
     return if (forward) {
         slideInHorizontally(motion) { width -> direction * width / 3 } togetherWith
@@ -139,9 +241,9 @@ private fun systemBackTransform(
     } else {
         // 跟手阶段淡入淡出也要线性，否则透明度会抢跑，和位移对不上。
         val fadeMotion = if (swipeEdge != null) {
-            tween<Float>(durationMillis = PredictiveSeekMillis, easing = LinearEasing)
+            tween<Float>(durationMillis = seekMillis, easing = LinearEasing)
         } else {
-            tween<Float>(ScaleDurationMillis, easing = FastOutSlowInEasing)
+            tween<Float>(slideMillis, easing = FastOutSlowInEasing)
         }
         (slideInHorizontally(motion) { width -> -direction * width / 3 } +
             fadeIn(fadeMotion)) togetherWith
@@ -150,14 +252,23 @@ private fun systemBackTransform(
     }
 }
 
-private fun sidePushTransform(forward: Boolean, direction: Int, predictive: Boolean): ContentTransform {
+private fun sidePushTransform(
+    forward: Boolean,
+    direction: Int,
+    predictive: Boolean,
+    durationScale: Float,
+): ContentTransform {
     // NavDisplay seeks the transition by gesture progress. Linear motion keeps that mapping direct.
     val motion = if (predictive) {
-        tween<IntOffset>(durationMillis = PredictiveSeekMillis, easing = LinearEasing)
+        tween<IntOffset>(
+            durationMillis = (PredictiveSeekMillis * durationScale).roundToInt(),
+            easing = LinearEasing,
+        )
     } else {
         spring(
             dampingRatio = 1f,
-            stiffness = MochiMotions.stiffnessFor(SidePushResponseSeconds),
+            // response 直接乘倍率：弹簧整体变慢，但阻尼比 1f 不变，所以不会多出回弹。
+            stiffness = MochiMotions.stiffnessFor(SidePushResponseSeconds * durationScale),
             visibilityThreshold = IntOffset(1, 1),
         )
     }
@@ -180,21 +291,28 @@ private val QuickExitEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
  * 手势拖动时用线性时长，让 NavDisplay 的进度 seek 与手指位移一一对应；
  * 松手后（swipeEdge == null）用 Mochi 的弹簧手感收尾。
  */
-private fun mochiBackTransform(direction: Int, swipeEdge: Int?): ContentTransform {
+private fun mochiBackTransform(direction: Int, swipeEdge: Int?, durationScale: Float): ContentTransform {
     // 手势拖动期间所有通道都必须线性：NavDisplay 直接把手指进度喂给动画，
     // 一旦把手势曲线（GestureEasing）叠进去，页面就会跑在手指前面，看起来「不跟手」。
     val enterMotion = if (swipeEdge != null) {
-        tween<IntOffset>(durationMillis = PredictiveSeekMillis, easing = LinearEasing)
+        tween<IntOffset>(
+            durationMillis = (PredictiveSeekMillis * durationScale).roundToInt(),
+            easing = LinearEasing,
+        )
     } else {
         spring(
             dampingRatio = 1f,
-            stiffness = MochiMotions.stiffnessFor(0.42f),
+            stiffness = MochiMotions.stiffnessFor(0.42f * durationScale),
             visibilityThreshold = IntOffset(1, 1),
         )
     }
     val enter = slideInHorizontally(enterMotion) { width -> (-direction * width * UnderPageTravel).roundToInt() }
     // 跟手阶段缩放/淡出也用短时长，否则缩放通道会拖在位移后面，看起来是「慢半拍」。
-    val exitMillis = if (swipeEdge != null) PredictiveSeekMillis else ScaleDurationMillis
+    val exitMillis = if (swipeEdge != null) {
+        (PredictiveSeekMillis * durationScale).roundToInt()
+    } else {
+        (ScaleDurationMillis * durationScale).roundToInt()
+    }
     val exit = scaleOut(
         tween(
             exitMillis,
@@ -211,21 +329,49 @@ private fun mochiBackTransform(direction: Int, swipeEdge: Int?): ContentTransfor
     return enter togetherWith exit
 }
 
-private fun scaleTransform(direction: Int, swipeEdge: Int?): ContentTransform {
+private fun scaleTransform(direction: Int, swipeEdge: Int?, durationScale: Float): ContentTransform {
     val pivot = TransformOrigin(if (swipeEdge == NavigationEvent.EDGE_LEFT) 0.8f else 0.2f, 0.5f)
+    val seekMillis = (PredictiveSeekMillis * durationScale).roundToInt()
+    val scaleMillis = (ScaleDurationMillis * durationScale).roundToInt()
+    val fadeMillis = (ScaleFadeMillis * durationScale).roundToInt()
     val exit = if (swipeEdge != null) {
         // 同上：跟手阶段线性，松手后（swipeEdge == null）才走手势曲线收尾。
-        scaleOut(tween(PredictiveSeekMillis, easing = LinearEasing), targetScale = 0.85f, transformOrigin = pivot) +
+        scaleOut(tween(seekMillis, easing = LinearEasing), targetScale = 0.85f, transformOrigin = pivot) +
             fadeOut(tween(
-                durationMillis = ScaleFadeMillis,
-                delayMillis = PredictiveSeekMillis - ScaleFadeMillis,
+                durationMillis = fadeMillis,
+                delayMillis = seekMillis - fadeMillis,
                 easing = LinearEasing,
             ))
     } else {
-        scaleOut(tween(ScaleDurationMillis, easing = QuickExitEasing), targetScale = 0.85f, transformOrigin = pivot) +
-            slideOutHorizontally(tween(ScaleDurationMillis, easing = QuickExitEasing)) { direction * it }
+        scaleOut(tween(scaleMillis, easing = QuickExitEasing), targetScale = 0.85f, transformOrigin = pivot) +
+            slideOutHorizontally(tween(scaleMillis, easing = QuickExitEasing)) { direction * it }
     }
     return EnterTransition.None togetherWith exit
+}
+
+/**
+ * 「系统」样式的页面转场：只做位移，不做淡入淡出，下层靠 NavigationPageSurface 的颜色遮罩压暗。
+ *
+ * 之前 System 走的是带 fadeIn/fadeOut 的兜底动画，观感上整页在闪，而且转角是直角；
+ * 这里按 iOS 的做法：进场页从侧边滑入，离场页整幅滑出，透明度全程为 1。
+ */
+internal fun systemStyleTransform(
+    forward: Boolean,
+    swipeEdge: Int?,
+    durationScale: Float,
+): ContentTransform {
+    val millis = if (swipeEdge != null) {
+        (PredictiveSeekMillis * durationScale).roundToInt()
+    } else {
+        (ScaleDurationMillis * durationScale).roundToInt()
+    }
+    val easing = if (swipeEdge != null) LinearEasing else FastOutSlowInEasing
+    val spec = tween<IntOffset>(millis, easing = easing)
+    val enterStart = if (forward) 1f else -UnderPageTravel
+    val exitEnd = if (forward) -UnderPageTravel else 1f
+    val enter = slideInHorizontally(spec) { width -> (width * enterStart).roundToInt() }
+    val exit = slideOutHorizontally(spec) { width -> (width * exitEnd).roundToInt() }
+    return enter togetherWith exit
 }
 
 internal class NavigationPageSceneDecorator(private val displayLeft: FloatState) : SceneDecoratorStrategy<NavKey> {
@@ -244,24 +390,31 @@ internal data class NavigationPageScene(
     private val displayLeft: FloatState,
 ) : Scene<NavKey> by scene {
     override val content: @Composable () -> Unit = {
-        val style = LocalAppUiConfiguration.current.appShell.navigationAnimationStyle
+        val appShell = LocalAppUiConfiguration.current.appShell
+        val style = appShell.navigationAnimationStyle
+        val durationScale = appShell.navigationAnimationSpeed.durationScale
         val modifier = when (style) {
             NavigationAnimationStyle.Default -> Modifier
-            NavigationAnimationStyle.Miuix -> Modifier.fillMaxSize().sidePushSurface(displayLeft)
-            NavigationAnimationStyle.Scale -> Modifier.fillMaxSize().scalePageCorners()
-            // Mochi 预测性返回：退场页缩小并收圆角，同侧的玻璃投影/裁剪沿用 sidePush 的表面。
-            NavigationAnimationStyle.Mochi -> Modifier.fillMaxSize().sidePushSurface(displayLeft)
-            // 系统样式：不做额外表面处理，交给系统观感的滑入滑出。
-            NavigationAnimationStyle.System -> Modifier
+            NavigationAnimationStyle.Scale -> Modifier.fillMaxSize().scalePageCorners(durationScale)
+            else -> Modifier
         }
-        Box(modifier, propagateMinConstraints = true) { scene.content() }
+        if (style == NavigationAnimationStyle.Miuix || style == NavigationAnimationStyle.Mochi) {
+            // Miuix 侧推 / Mochi 预测性返回共用同一套表面：页面本体只走 graphicsLayer，
+            // 压暗层是独立绘制节点（见 NavigationPageSurface 的注释）。
+            NavigationPageSurface(displayLeft) { scene.content() }
+        } else if (style == NavigationAnimationStyle.System) {
+            // 系统样式：不加阴影、不做淡入淡出，页面按机型圆角裁，下层只叠一层颜色遮罩。
+            NavigationPageSurface(displayLeft, alwaysClip = true) { scene.content() }
+        } else {
+            Box(modifier, propagateMinConstraints = true) { scene.content() }
+        }
     }
 }
 
 @Composable
-private fun Modifier.scalePageCorners(): Modifier {
+private fun Modifier.scalePageCorners(durationScale: Float): Modifier {
     val corner = LocalNavAnimatedContentScope.current.transition.animateFloat(
-        transitionSpec = { tween(ScaleDurationMillis, easing = LinearEasing) },
+        transitionSpec = { tween((ScaleDurationMillis * durationScale).roundToInt(), easing = LinearEasing) },
         label = "page-corner-progress",
     ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
     val screenCorners = rememberMochiScreenCorners()
@@ -284,80 +437,86 @@ private fun GraphicsLayerScope.applyPageCorner(progress: Float, maxRadiusDp: Flo
     clip = radiusDp > 0.5f
 }
 
+/**
+ * Miuix 侧推 / Mochi 预测性返回的页面表面。
+ *
+ * 三个兄弟节点：页面本体、阴影带、压暗层。
+ * - 页面本体只用 graphicsLayer 承接位移、圆角与打断补偿，转场期间它的显示列表不会被重录；
+ * - 阴影带与压暗层是各自独立的纯绘制节点，读位移只会让自己那一小块失效。
+ *
+ * 上一版把阴影和压暗都写在页面的 drawWithContent 里：位移每帧变一次，整页的绘制就要重跑一遍
+ * （首页那种整屏玻璃的页面最贵），这是「进出二级页卡顿」的直接原因之一。
+ */
 @Composable
-private fun Modifier.sidePushSurface(displayLeft: FloatState): Modifier {
+private fun NavigationPageSurface(
+    displayLeft: FloatState,
+    alwaysClip: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val position = remember { mutableFloatStateOf(0f) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val direction = if (rtl) -1f else 1f
+    val density = LocalDensity.current
     val scrimAlpha = if (LegadoTheme.isDark) 0.4f else 0.18f
     val screenCorners = rememberMochiScreenCorners()
-    val cornerRadiusDp = with(LocalDensity.current) {
-        maxOf(
-            screenCorners.topLeft,
-            screenCorners.topRight,
-            screenCorners.bottomRight,
-            screenCorners.bottomLeft,
-        ).toDp().value
-    }
-    // The slide is applied to an ancestor by AnimatedContent. Compare positions in the same root.
-    return onGloballyPositioned { position.floatValue = it.positionInRoot().x }
-        .drawWithCache {
-            val shadowWidth = 32.dp.toPx()
-            // Cubic falloff keeps the outer edge from reading as a second vertical seam.
-            val shadowStops = Array(9) { index ->
-                val strength = index / 8f
-                strength to Color.Black.copy(alpha = strength * strength * strength)
-            }
-            val shadow = Brush.horizontalGradient(
-                *shadowStops,
-                startX = if (rtl) size.width + shadowWidth else -shadowWidth,
-                endX = if (rtl) size.width else 0f,
-            )
-            onDrawWithContent {
-                val x = (position.floatValue - displayLeft.floatValue) * direction
-                if (x > 0f && size.width > 0f) {
-                    // 阴影带必须跟着页面的圆角走。原来直接画一个满高的矩形渐变，
-                    // 页面收圆角后阴影仍停在方角上——退场卡片左上/左下就会露出一对直角阴影。
-                    val progress = (x / 14.dp.toPx()).coerceIn(0f, 1f)
-                    val eased = progress * progress * (3f - 2f * progress)
-                    val radiusPx = cornerRadiusDp * eased
-                    val bandLeft = if (rtl) size.width else -shadowWidth
-                    val bandRight = if (rtl) size.width + shadowWidth else 0f
-                    clipPath(
-                        Path().apply {
-                            addRoundRect(
-                                RoundRect(
-                                    Rect(bandLeft, 0f, bandRight, size.height),
-                                    radiusPx,
-                                    radiusPx,
-                                )
-                            )
-                        }
-                    ) {
-                        drawRect(
-                            brush = shadow,
-                            topLeft = Offset(bandLeft, 0f),
-                            size = Size(shadowWidth, size.height),
-                            alpha = 0.14f * (1f - x / size.width).coerceIn(0f, 1f),
-                        )
-                    }
+    // rememberMochiScreenCorners() 给的是 px（WindowInsets.getRoundedCorner().radius），
+    // 必须显式 px→dp：把 px 当 dp 用会把圆角放大 density 倍，真机上就是「圆角大得离谱」。
+    val cornerRadiusPx = maxOf(
+        screenCorners.topLeft,
+        screenCorners.topRight,
+        screenCorners.bottomRight,
+        screenCorners.bottomLeft,
+    )
+    val cornerRadiusDp = with(density) { cornerRadiusPx.toDp().value }
+    val cornerRampPx = with(density) { 14.dp.toPx() }
+
+    fun visualX(): Float = (position.floatValue - displayLeft.floatValue) * direction
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coordinates ->
+                    // 只记录转场位移通道给出的位置。不要在这里做任何「打断补偿」的位移修正：
+                    // 位移通道在打断时不给当前值，用测量差去反推补偿会形成反馈环，实测会把整页推离屏幕。
+                    position.floatValue = coordinates.positionInRoot().x
                 }
-                drawContent()
-            }
+                .graphicsLayer {
+                    // 只有「往退场方向移动」的页才收圆角：下层页（首页/上一级）位移是负的，
+                    // 给它整页圆角裁剪等于每帧进一层离屏图层，而且那半张页本来就被上层盖住。
+                    // System 样式例外：页面任何时候都按机型圆角裁，否则转角处露出直角。
+                    val x = visualX()
+                    when {
+                        alwaysClip -> applyPageCorner(1f, cornerRadiusDp)
+                        x > 0f -> applyPageCorner(x / cornerRampPx, cornerRadiusDp)
+                        else -> {
+                            shape = RectangleShape
+                            clip = false
+                        }
+                    }
+                },
+            propagateMinConstraints = true,
+        ) {
+            content()
         }
-        .graphicsLayer {
-            applyPageCorner(
-                abs(position.floatValue - displayLeft.floatValue) / 14.dp.toPx(),
-                cornerRadiusDp,
-            )
-        }
-        .drawWithContent {
-            drawContent()
-            val x = (position.floatValue - displayLeft.floatValue) * direction
-            if (x < 0f && size.width > 0f) {
-                val covered = (-x / (size.width * UnderPageTravel)).coerceIn(0f, 1f)
-                val easedCoverage = covered * covered * (3f - 2f * covered)
-                drawRect(Color.Black, alpha = scrimAlpha * easedCoverage)
-            }
-        }
+
+        // 压暗层：盖住整个页面槽位（不跟着位移走——跟位移会在页边留出一条没压暗的亮边，
+        // 看起来就是一条突兀的竖缝）。转场结束后位移归零，alpha 自然回到 0。
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBehind {
+                    val x = visualX()
+                    if (x < 0f && size.width > 0f) {
+                        val covered = (-x / (size.width * UnderPageTravel)).coerceIn(0f, 1f)
+                        drawRect(Color.Black, alpha = scrimAlpha * easeCornerProgress(covered))
+                    }
+                },
+        )
+    }
+}
+
+private fun easeCornerProgress(raw: Float): Float {
+    val p = raw.coerceIn(0f, 1f)
+    return p * p * (3f - 2f * p)
 }

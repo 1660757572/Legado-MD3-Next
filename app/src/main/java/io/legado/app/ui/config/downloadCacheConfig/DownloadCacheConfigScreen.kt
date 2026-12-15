@@ -2,23 +2,45 @@ package io.legado.app.ui.config.downloadCacheConfig
 
 import io.legado.app.feature.settings.search.SearchableSetting
 import io.legado.app.feature.settings.search.SearchableSettingsList
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.model.CacheBook
+import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
+import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.InputSettingItem
 import io.legado.app.ui.widget.components.settingItem.SliderSettingItem
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
+import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
@@ -70,40 +92,26 @@ fun DownloadCacheConfigScreen(
             )
         ) {
             item {
-                SplicedColumnGroup(title = stringResource(R.string.http_cache)) {
-                    SearchableSetting("download.cover_cache") {
-                        ClickableSettingItem(
-                            title = stringResource(R.string.cover_cache),
-                            description = stringResource(
-                                R.string.cache_size_mb,
-                                state.coverCacheSizeMb
-                            ),
-                            onClick = {
-                                onIntent(
-                                    DownloadCacheConfigIntent.ShowDialog(
-                                        DownloadCacheConfigDialog.ClearCoverCache
-                                    )
-                                )
-                            }
+                HttpCacheOverviewCard(
+                    coverCacheSizeMb = state.coverCacheSizeMb,
+                    mangaCacheSizeMb = state.mangaCacheSizeMb,
+                    bookCacheSizeMb = state.bookCacheSizeMb,
+                    fontCacheSizeMb = state.fontCacheSizeMb,
+                    onClearCoverCache = {
+                        onIntent(
+                            DownloadCacheConfigIntent.ShowDialog(
+                                DownloadCacheConfigDialog.ClearCoverCache
+                            )
                         )
-                    }
-                    SearchableSetting("download.manga_cache") {
-                        ClickableSettingItem(
-                            title = stringResource(R.string.manga_cache),
-                            description = stringResource(
-                                R.string.cache_size_mb,
-                                state.mangaCacheSizeMb
-                            ),
-                            onClick = {
-                                onIntent(
-                                    DownloadCacheConfigIntent.ShowDialog(
-                                        DownloadCacheConfigDialog.ClearMangaCache
-                                    )
-                                )
-                            }
+                    },
+                    onClearMangaCache = {
+                        onIntent(
+                            DownloadCacheConfigIntent.ShowDialog(
+                                DownloadCacheConfigDialog.ClearMangaCache
+                            )
                         )
-                    }
-                }
+                    },
+                )
 
                 SplicedColumnGroup(title = stringResource(R.string.download_setting)) {
                     SearchableSetting("download.threads_num_title") {
@@ -306,3 +314,212 @@ fun DownloadCacheConfigScreen(
         )
     }
 }
+
+@Composable
+private fun HttpCacheOverviewCard(
+    coverCacheSizeMb: Double,
+    mangaCacheSizeMb: Double,
+    bookCacheSizeMb: Double,
+    fontCacheSizeMb: Double,
+    onClearCoverCache: () -> Unit,
+    onClearMangaCache: () -> Unit,
+) {
+    val totalMb = coverCacheSizeMb + mangaCacheSizeMb + bookCacheSizeMb + fontCacheSizeMb
+    val coverColor = LegadoTheme.colorScheme.primary
+    val mangaColor = LegadoTheme.colorScheme.primary.copy(alpha = 0.65f)
+    val bookColor = LegadoTheme.colorScheme.primary.copy(alpha = 0.4f)
+    val fontColor = LegadoTheme.colorScheme.primary.copy(alpha = 0.2f)
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+            AppText(
+                text = stringResource(R.string.cache_usage),
+                style = LegadoTheme.typography.titleSmallEmphasized,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column {
+                    AppText(
+                        text = stringResource(R.string.http_cache_current_usage),
+                        style = LegadoTheme.typography.bodySmall,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    AppText(
+                        text = formatCacheSize(totalMb),
+                        style = LegadoTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                AppText(
+                    text = stringResource(R.string.http_cache_local_only),
+                    style = LegadoTheme.typography.labelSmall,
+                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            if (totalMb > 0.0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                ) {
+                    CacheSegment(coverCacheSizeMb, coverColor)
+                    CacheSegment(mangaCacheSizeMb, mangaColor)
+                    CacheSegment(bookCacheSizeMb, bookColor)
+                    CacheSegment(fontCacheSizeMb, fontColor)
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(LegadoTheme.colorScheme.surfaceContainerHigh)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CacheLegend(
+                    color = coverColor,
+                    label = stringResource(R.string.cover_cache),
+                    sizeText = formatCacheSize(coverCacheSizeMb),
+                )
+                CacheLegend(
+                    color = mangaColor,
+                    label = stringResource(R.string.manga_cache),
+                    sizeText = formatCacheSize(mangaCacheSizeMb),
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CacheLegend(
+                    color = bookColor,
+                    label = stringResource(R.string.book_cache_size),
+                    sizeText = formatCacheSize(bookCacheSizeMb),
+                )
+                CacheLegend(
+                    color = fontColor,
+                    label = stringResource(R.string.font_cache_size),
+                    sizeText = formatCacheSize(fontCacheSizeMb),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = LegadoTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
+            SearchableSetting("download.cover_cache") {
+                CacheClearRow(
+                    title = stringResource(R.string.cover_cache),
+                    sizeText = formatCacheSize(coverCacheSizeMb),
+                    enabled = coverCacheSizeMb > 0.0,
+                    onClick = onClearCoverCache,
+                )
+            }
+            SearchableSetting("download.manga_cache") {
+                CacheClearRow(
+                    title = stringResource(R.string.manga_cache),
+                    sizeText = formatCacheSize(mangaCacheSizeMb),
+                    enabled = mangaCacheSizeMb > 0.0,
+                    onClick = onClearMangaCache,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.CacheSegment(sizeMb: Double, color: androidx.compose.ui.graphics.Color) {
+    if (sizeMb <= 0.0) return
+    Box(
+        modifier = Modifier
+            .weight(sizeMb.toFloat())
+            .fillMaxHeight()
+            .background(color)
+    )
+}
+
+@Composable
+private fun CacheLegend(
+    color: androidx.compose.ui.graphics.Color,
+    label: String,
+    sizeText: String,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        AppText(
+            text = label,
+            style = LegadoTheme.typography.labelSmall,
+            color = LegadoTheme.colorScheme.onSurfaceVariant,
+        )
+        AppText(
+            text = sizeText,
+            style = LegadoTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun CacheClearRow(
+    title: String,
+    sizeText: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column {
+            AppText(
+                text = title,
+                style = LegadoTheme.typography.bodyMedium,
+            )
+            AppText(
+                text = sizeText,
+                style = LegadoTheme.typography.bodySmall,
+                color = LegadoTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AppText(
+            text = stringResource(R.string.http_cache_clear),
+            style = LegadoTheme.typography.labelLarge,
+            color = if (enabled) {
+                LegadoTheme.colorScheme.primary
+            } else {
+                LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+            },
+        )
+    }
+}
+
+private fun formatCacheSize(sizeMb: Double): String =
+    when {
+        sizeMb <= 0.0 -> "0 MB"
+        sizeMb >= 100.0 -> "%.0f MB".format(sizeMb)
+        else -> "%.2f MB".format(sizeMb)
+    }

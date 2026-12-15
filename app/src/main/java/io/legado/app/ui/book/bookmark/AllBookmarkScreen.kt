@@ -14,6 +14,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,6 +29,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +45,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
@@ -67,6 +70,7 @@ import io.legado.app.ui.widget.components.tabRow.CardTabRow
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
+import io.legado.app.ui.widget.components.topbar.M3GlassScrollBehavior
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
@@ -91,6 +95,7 @@ private enum class BookmarkBodyState { Loading, EmptyLibrary, Overview, Detail }
 fun AllBookmarkRouteScreen(
     viewModel: AllBookmarkViewModel = koinViewModel(),
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -120,6 +125,7 @@ fun AllBookmarkRouteScreen(
             exportLauncher.launch(null)
         },
         onBack = onBack,
+        showBackButton = showBackButton,
     )
 }
 
@@ -130,6 +136,7 @@ fun AllBookmarkScreen(
     onIntent: (AllBookmarkIntent) -> Unit,
     onRequestExport: (BookmarkBookKey, Boolean) -> Unit,
     onBack: () -> Unit,
+    showBackButton: Boolean = true,
 ) {
     val selectedBook = state.selectedBook
     var showSearch by remember(selectedBook?.key) { mutableStateOf(false) }
@@ -163,6 +170,9 @@ fun AllBookmarkScreen(
     // 换书时回到该书的初始页：带定位目标直接落在备注页，否则落在书签页
     LaunchedEffect(selectedBook?.key) {
         if (selectedBook == null) return@LaunchedEffect
+        // 从总览列表滚到低位再打开书时，总览的折叠量会被顶栏沿用；详情页若没有内容，
+        // 列表无法滚动，大标题会一直卡在折叠态。进入详情时把顶栏复位到展开。
+        (scrollBehavior as? M3GlassScrollBehavior)?.m3Behavior?.state?.heightOffset = 0f
         val initialPage = NOTE_TAB
         if (pagerState.currentPage != initialPage) pagerState.scrollToPage(initialPage)
     }
@@ -188,13 +198,45 @@ fun AllBookmarkScreen(
                     title = selectedBook?.key?.name ?: stringResource(R.string.all_bookmark),
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        TopBarNavigationButton(
-                            onClick = {
-                                if (selectedBook == null) onBack() else onIntent(AllBookmarkIntent.CloseBook)
-                            }
-                        )
+                        if (showBackButton || selectedBook != null) {
+                            TopBarNavigationButton(
+                                onClick = {
+                                    if (selectedBook == null) onBack() else onIntent(AllBookmarkIntent.CloseBook)
+                                }
+                            )
+                        }
                     },
                     actions = {
+                        if (selectedBook == null) {
+                            AppActionMenu(
+                                groups = persistentListOf(
+                                    AppActionGroup(
+                                        id = "notes_sort",
+                                        actions = persistentListOf(
+                                            AppAction("sort_title", stringResource(R.string.notes_sort_title)),
+                                            AppAction("sort_author", stringResource(R.string.notes_sort_author)),
+                                            AppAction("sort_recent", stringResource(R.string.notes_sort_recent)),
+                                        ),
+                                    ),
+                                ),
+                                onAction = { id ->
+                                    onIntent(
+                                        AllBookmarkIntent.SetSort(
+                                            when (id) {
+                                                "sort_author" -> BookmarkSort.Author
+                                                "sort_recent" -> BookmarkSort.RecentRead
+                                                else -> BookmarkSort.Title
+                                            }
+                                        )
+                                    )
+                                },
+                            ) {
+                                AppIcon(
+                                    imageVector = Icons.Default.Sort,
+                                    contentDescription = stringResource(R.string.sort),
+                                )
+                            }
+                        }
                         if (!alwaysShowSearch) {
                             TopBarActionButton(
                                 onClick = {
@@ -323,12 +365,10 @@ fun AllBookmarkScreen(
                 ) { tab ->
                     val pageItems = if (tab == BOOKMARK_TAB) bookmarkItems else noteItems
                     if (pageItems.isEmpty()) {
-                        EmptyMessage(
+                        ScrollableEmptyMessage(
                             message = if (tab == BOOKMARK_TAB) stringResource(R.string.no_bookmark)
                             else stringResource(R.string.feature_bookmarks_no_notes),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(top = topPadding),
+                            topPadding = topPadding,
                         )
                     } else {
                         DetailList(
@@ -339,6 +379,27 @@ fun AllBookmarkScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScrollableEmptyMessage(message: String, topPadding: Dp) {
+    // 空笔记/空书签也要有一个可滚动的容器，否则顶栏折叠后没有滚动事件能把它再拉开。
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = topPadding),
+    ) {
+        item {
+            Box(
+                modifier = Modifier
+                    .fillParentMaxHeight()
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                EmptyMessage(message = message)
             }
         }
     }
@@ -363,14 +424,14 @@ private fun BookOverview(
             val locked = book.bookUrl?.let { it in lockedUrls } == true
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 16.dp,
+                cornerRadius = 20.dp,
                 containerColor = LegadoTheme.colorScheme.surfaceContainer,
                 onClick = { onBookClick(book) },
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
+                        .padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -392,8 +453,8 @@ private fun BookOverview(
                             AppText(
                                 text = stringResource(
                                     R.string.feature_bookmarks_counts,
-                                    book.bookmarkCount,
                                     book.markingCount,
+                                    book.bookmarkCount,
                                 ),
                                 style = LegadoTheme.typography.labelSmall,
                                 color = LegadoTheme.colorScheme.onSurfaceVariant,
@@ -411,8 +472,9 @@ private fun BookOverview(
                             author = book.key.author,
                             path = book.coverPath,
                             sourceOrigin = book.sourceOrigin,
+                            radius = 10.dp,
                             modifier = Modifier
-                                .width(52.dp)
+                                .width(62.dp)
                                 .aspectRatio(5f / 7f),
                         )
                     } else {
@@ -421,7 +483,8 @@ private fun BookOverview(
                             author = book.key.author,
                             path = book.coverPath,
                             sourceOrigin = book.sourceOrigin,
-                            modifier = Modifier.width(52.dp),
+                            radius = 10.dp,
+                            modifier = Modifier.width(62.dp),
                         )
                     }
                 }

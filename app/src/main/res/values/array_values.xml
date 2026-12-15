@@ -134,6 +134,11 @@
         <item>unlabeled</item>
     </string-array>
 
+    <string-array name="mochi_selected_label_layout_values">
+        <item>vertical</item>
+        <item>horizontal</item>
+    </string-array>
+
     <string-array name="book_info_background_blur_values">
         <item>off</item>
         <item>on</item>

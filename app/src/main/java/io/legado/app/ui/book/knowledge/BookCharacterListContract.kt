@@ -31,7 +31,11 @@ data class CharacterIdentifyCandidateUi(
     val id: String,
     val name: String,
     val summary: String,
-    val selected: Boolean = true
+    val selected: Boolean = true,
+    /** AI 给出的人物标签（身份/阵营/性格等），保存后写入人物档案 */
+    val tags: ImmutableList<String> = persistentListOf(),
+    /** AI 给出的关系条数，只用于在候选行里提示「会一并写入关系网」 */
+    val relationCount: Int = 0,
 )
 
 @Stable

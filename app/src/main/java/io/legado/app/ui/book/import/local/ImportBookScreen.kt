@@ -490,13 +490,21 @@ private fun ImportBookItem(
     } else {
         LegadoTheme.colorScheme.surfaceContainer
     }
+    // 现代黑白下 secondaryContainer 是纯黑/纯白，与 onSurface 同色，
+    // 不给内容色就会白了卡片又白了字；选中态一律用强调容器自己的前景色。
+    val contentColor = if (isSelected) {
+        LegadoTheme.colorScheme.onSecondaryContainer
+    } else {
+        LegadoTheme.colorScheme.onSurface
+    }
 
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
         onClick = onClick,
-        containerColor = containerColor
+        containerColor = containerColor,
+        contentColor = contentColor,
     ) {
         Row(
             modifier = Modifier

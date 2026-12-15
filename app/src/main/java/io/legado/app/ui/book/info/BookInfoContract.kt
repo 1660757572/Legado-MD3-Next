@@ -98,6 +98,8 @@ data class BookInfoUiState(
     val defaultCover: String = "",
     val defaultCoverDark: String = "",
     val showMangaUi: Boolean = true,
+    /** 详情页「更多」sheet 的用户排序；空表示默认顺序。 */
+    val moreActionOrder: ImmutableList<String> = persistentListOf(),
     /** 加入书架时发现的疑似重复；非空时由冲突 Sheet 决定共存还是迁移。 */
     val shelfConflict: BookshelfConflict? = null,
     val isResolvingShelfConflict: Boolean = false,
@@ -216,6 +218,7 @@ sealed interface BookInfoSheet {
     data object ShelfDelete : BookInfoSheet
     data class SourcePicker(val oldBook: Book) : BookInfoSheet
     data object ReadRecord : BookInfoSheet
+    data object ManualReadRecord : BookInfoSheet
     data class WebFiles(val openAfterImport: Boolean) : BookInfoSheet
     data class ArchiveEntries(
         val archiveUri: Uri,
@@ -256,6 +259,13 @@ sealed interface BookInfoIntent {
     data class UpdateVariable(val value: String) : BookInfoIntent
     data object SaveVariable : BookInfoIntent
     data class MenuAction(val action: BookInfoMenuAction) : BookInfoIntent
+    /** 保存详情页「更多」sheet 的调整后顺序，未列出的动作按默认顺序排在后面。 */
+    data class SaveMoreActionOrder(val ids: List<String>) : BookInfoIntent
+    data class AddManualReadRecords(
+        val dates: List<String>,
+        val minutesPerDay: Int,
+        val startMinuteOfDay: Int?,
+    ) : BookInfoIntent
     data class AuthorClick(val longClick: Boolean, val author: String? = null) : BookInfoIntent
     data class BookNameClick(val longClick: Boolean) : BookInfoIntent
     data object OriginClick : BookInfoIntent
@@ -447,6 +457,7 @@ enum class BookInfoMenuAction {
     SyncRemote,
     Refresh,
     ReadRecord,
+    ManualReadRecord,
     ToggleReadRecordDisabled,
     Login,
     Top,

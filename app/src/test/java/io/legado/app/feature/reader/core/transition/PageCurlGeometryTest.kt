@@ -14,6 +14,11 @@ class PageCurlGeometryTest {
         assertEquals(0x73333333.toInt(), ReaderCurlVisualPolicy.folderShadowDarkArgb)
     }
 
+    @Test fun backContentStaysVisibleButSofterThanTheFrontPage() {
+        // 纸背只淡一层：不能淡到看不见内容，也不能与正面等亮（否则纸片没有"背面"观感）。
+        assertTrue(ReaderCurlVisualPolicy.backContentAlpha in 0.7f..0.95f)
+    }
+
     @Test fun choosesTouchedCornerAndProducesFiniteBezierFrame() {
         val frame = PageCurlGeometry.calculate(1080f, 1920f, 800f, 1400f)
         assertNotNull(frame)
