@@ -167,6 +167,27 @@ private const val PredictiveSeekMillis = 170
  * 连续快速 pop、或弹窗层与主场景交替时，nav3 交给 transitionSpec 的 initial/target 角色
  * 有时和真实的前进/返回相反；用返回栈深度判断谁更深，方向就不会跟着角色翻转。
  */
+/**
+ * 判定本次转场是前进还是返回。
+ *
+ * 只靠返回栈深度并不可靠：弹栈时离场场景已经不在栈里（深度 0），而目标场景在部分
+ * 路由（Tab 根页、带参数重建的路由）里也可能查不到 contentKey（同样 0）。
+ * 旧写法 `targetDepth >= initialDepth` 在「两个都查不到」时返回 true，于是**返回被当成前进播**，
+ * 表现为页面向左飞、下一层页从右边盖上来——就是把返回动画做成了推入动画。
+ *
+ * 这里显式区分四种组合，两个都查不到时才回落到 spec 身份（transitionSpec = 前进，其余 = 返回）。
+ */
+internal fun resolveForward(
+    initialDepth: Int,
+    targetDepth: Int,
+    defaultForward: Boolean,
+): Boolean = when {
+    initialDepth > 0 && targetDepth > 0 -> targetDepth >= initialDepth
+    initialDepth == 0 && targetDepth > 0 -> false
+    initialDepth > 0 && targetDepth == 0 -> true
+    else -> defaultForward
+}
+
 internal fun sceneDepth(
     scene: Scene<NavKey>,
     backStack: List<NavKey>,

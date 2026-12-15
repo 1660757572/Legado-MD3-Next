@@ -694,10 +694,12 @@ fun HomeScreen(
             // 首页被盖住时玻璃不绘制，退出转场期间沿用同一份取样，观感完全一致。
             MochiGraphics.glassBackdropFrozen = true
         } else {
-            // 揭开/退出转场在真机上约 400–600ms；期间保持冻结，动画完全落定后再解冻。
-            // 基准 620ms 对应「效率」档（倍率 1f）；默认档 1.45× ≈ 900ms，优雅档 1.8× ≈ 1.1s。
+            // 揭开/退出转场在真机上约 400–600ms（默认档 1.45× ≈ 900ms）。
+            // 解冻会让所有玻璃卡在同一帧重录一次，这一下必须落在动画完全结束之后，
+            // 否则就是「返回最后几帧卡」。所以留足余量：基准 1200ms，默认档 ≈ 1.7s。
+            // 期间用户一滚动首页就立刻解冻（见下面的滚动循环），不会一直糊着。
             homeTransitionSettling = true
-            delay((620L * navigationDurationScale).toLong())
+            delay((1200L * navigationDurationScale).toLong())
             MochiGraphics.glassBackdropFrozen = false
             homeTransitionSettling = false
         }
@@ -724,6 +726,9 @@ fun HomeScreen(
                     val speed = if (dt > 0f) kotlin.math.abs(value - prevValue) / dt else 0f
                     if (speed > fastGlassSpeedPxPerS) {
                         calmFrames = 0
+                        // 用户开始滚动就立刻解冻取样：不必等到转场后的等待计时结束，
+                        // 也不会让「刚返回时滑动」看到冻结的旧背景。
+                        MochiGraphics.glassBackdropFrozen = false
                         if (!fast) {
                             fast = true
                             MochiGraphics.glassDownsample = 4

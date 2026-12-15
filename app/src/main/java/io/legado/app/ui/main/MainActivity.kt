@@ -1006,10 +1006,11 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             val keys = backStack.toList()
                             val initialDepth = sceneDepth(initialState, keys)
                             val targetDepth = sceneDepth(targetState, keys)
-                            val forward = when {
-                                initialDepth == 0 && targetDepth > 0 -> false
-                                else -> targetDepth >= initialDepth
-                            }
+                            val forward = resolveForward(
+                                initialDepth,
+                                targetDepth,
+                                defaultForward = true,
+                            )
                             // 打断（进入没跑完就返回）：位移通道会从 0 重新起算，页面先跳回起点再反向飞。
                             // 位移不给当前值，事后补偿只会引入新的错位，所以这里改成不依赖位移承接的
                             // 短交叉淡入；真正的防线在 onBack：转场没跑完时先等它落定再返回。
@@ -1076,10 +1077,13 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             val keys = backStack.toList()
                             val initialDepth = sceneDepth(initialState, keys)
                             val targetDepth = sceneDepth(targetState, keys)
-                            val forward = when {
-                                initialDepth == 0 && targetDepth > 0 -> false
-                                else -> targetDepth >= initialDepth
-                            }
+                            // 两个深度都查不到时按 pop spec 的身份兜底成「返回」，
+                            // 否则 0 >= 0 会把返回播成推入（页面向左飞、下层页从右侧盖上来）。
+                            val forward = resolveForward(
+                                initialDepth,
+                                targetDepth,
+                                defaultForward = false,
+                            )
                             transitionBusyUntil[0] = SystemClock.uptimeMillis() + navSlideMillis + 60
                             val interrupted = navInterruptGuard.begin(
                                 interruptWindowMillis(navigationDurationScale),
