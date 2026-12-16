@@ -24,9 +24,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -65,8 +68,12 @@ import io.legado.app.domain.model.settings.NavigationAnimationCurve
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ui.feice.mochi.anim.MochiMotions
+import ui.feice.mochi.theme.MochiGraphics
 import ui.feice.mochi.navigation.rememberMochiScreenCorners
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import kotlin.math.abs
@@ -163,11 +170,10 @@ internal fun interruptWindowMillis(durationScale: Float): Long =
     (InterruptWindowMillis * durationScale).toLong()
 
 /**
- * 打断（上一次转场没跑完就反向）时用的过渡。
+ * 打断（上一次转场没跑完就反向）时用的兜底过渡。
  *
- * 只用很短的交叉淡入 + 极小的方向位移：位移通道在打断时本来就会从 0 重新起算，
- * 只要不依赖「承接当前位置」，页面就不会先跳回起点再反向飞。
- * 不放大位移是刻意的——淡入淡出对齐的是两张静态页面，方向只作提示。
+ * 只在拿不到上一段转场进度时使用（例如 App 刚起来还没有转场记录）。
+ * 正常路径走 [navigationInterruptSpec]：按返回方向继续向右滑，而不是交叉淡入。
  */
 internal fun navigationInterruptTransform(
     direction: Int,
@@ -181,6 +187,284 @@ internal fun navigationInterruptTransform(
         }
     val exit = fadeOut(tween(exitMillis, easing = LinearOutSlowInEasing))
     return enter togetherWith exit
+}
+
+/** 打断时接管的位移时长（毫秒，未乘档位倍率）。 */
+private const val InterruptSlideMillis = 360f
+
+/**
+ * 打断转场（进入动画没跑完就返回）的位移接管。
+ *
+ * AnimatedContent 在打断时不会承接上一次过渡通道的当前值：新通道从 0 起算，页面先跳回起点再反向飞。
+ * 这里在打断那一刻把两个页面的位置记下来，按返回方向继续滑完：
+ * 上层页从当前位置一直向右滑出画面，下层页从当前位置滑回原位。
+ * 位移写在 NavigationPageSurface 外层 graphicsLayer 上（延迟读取状态），每帧只改图层属性，
+ * 不会让页面显示列表重录。
+ */
+internal object NavigationInterruptSlide {
+    var enterKey: Any? = null
+        private set
+    var exitKey: Any? = null
+        private set
+
+    /** 进入页 / 离场页的当前接管位移（px）。读取发生在 graphicsLayer 块里，属于延迟读取。 */
+    private var enterOffset by mutableFloatStateOf(0f)
+    private var exitOffset by mutableFloatStateOf(0f)
+    private var active = false
+    private var job: Job? = null
+
+    fun offsetFor(key: Any?): Float {
+        if (!active || key == null) return 0f
+        return when (key) {
+            enterKey -> enterOffset
+            exitKey -> exitOffset
+            else -> 0f
+        }
+    }
+
+    fun begin(
+        scope: CoroutineScope,
+        enterKey: Any?,
+        exitKey: Any?,
+        enterFrom: Float,
+        enterTo: Float,
+        exitFrom: Float,
+        exitTo: Float,
+        durationMillis: Int,
+        easing: Easing,
+    ) {
+        job?.cancel()
+        this.enterKey = enterKey
+        this.exitKey = exitKey
+        enterOffset = enterFrom
+        exitOffset = exitFrom
+        active = true
+        val duration = durationMillis.coerceAtLeast(60)
+        job = scope.launch {
+            var startNanos = 0L
+            while (true) {
+                val finished = withFrameNanos { frameNanos ->
+                    if (startNanos == 0L) startNanos = frameNanos
+                    val raw = ((frameNanos - startNanos) / 1_000_000f / duration).coerceIn(0f, 1f)
+                    // 起步用缓动曲线：duration 从第一帧开始算，避免每帧重复触发动画时起点漂移
+                    val t = if (startNanos == frameNanos) 0f else easing.transform(raw)
+                    enterOffset = if (enterKey != null) enterFrom + (enterTo - enterFrom) * t else 0f
+                    exitOffset = if (exitKey != null) exitFrom + (exitTo - exitFrom) * t else 0f
+                    raw >= 1f
+                }
+                if (finished) break
+            }
+        }
+    }
+
+    fun clear() {
+        job?.cancel()
+        job = null
+        active = false
+        enterKey = null
+        exitKey = null
+        enterOffset = 0f
+        exitOffset = 0f
+    }
+}
+
+/**
+ * 记录最近一段普通（非打断）转场的类型与起点，用来估算「被打断那一刻」页面已经跑到哪里。
+ */
+internal class NavigationTransitionClock {
+    private var startUptime = 0L
+    private var springResponseSeconds = 0f
+    private var tweenMillis = 0f
+    private var easing: Easing = LinearEasing
+
+    fun record(
+        forward: Boolean,
+        style: NavigationAnimationStyle,
+        durationScale: Float,
+        curveEasing: Easing,
+        now: Long = android.os.SystemClock.uptimeMillis(),
+    ) {
+        startUptime = now
+        springResponseSeconds = 0f
+        tweenMillis = 0f
+        when (style) {
+            NavigationAnimationStyle.Miuix -> {
+                springResponseSeconds = SidePushResponseSeconds * durationScale
+            }
+            NavigationAnimationStyle.Mochi -> {
+                springResponseSeconds = if (forward) {
+                    SidePushResponseSeconds * durationScale
+                } else {
+                    // mochiBackTransform 的进入页（下层页）用 0.42s 弹簧
+                    0.42f * durationScale
+                }
+            }
+            NavigationAnimationStyle.Scale -> {
+                if (forward) {
+                    springResponseSeconds = SidePushResponseSeconds * durationScale
+                } else {
+                    tweenMillis = (ScaleDurationMillis * durationScale).coerceAtLeast(1f)
+                    easing = QuickExitEasing
+                }
+            }
+            NavigationAnimationStyle.System -> {
+                tweenMillis = (SystemSlideMillis * durationScale).coerceAtLeast(1f)
+                easing = curveEasing
+            }
+            else -> {
+                tweenMillis = (ScaleDurationMillis * durationScale).coerceAtLeast(1f)
+                easing = curveEasing
+            }
+        }
+    }
+
+    /** 记录一次打断过渡本身，供第二次打断估算当前位置。 */
+    fun recordInterrupt(durationMillis: Int, now: Long = android.os.SystemClock.uptimeMillis()) {
+        startUptime = now
+        springResponseSeconds = 0f
+        tweenMillis = durationMillis.coerceAtLeast(1).toFloat()
+        easing = NavigationMotionEasing
+    }
+
+    fun progress(now: Long = android.os.SystemClock.uptimeMillis()): Float? {
+        if (startUptime == 0L) return null
+        val elapsed = now - startUptime
+        if (elapsed < 0L) return null
+        return if (springResponseSeconds > 0f) {
+            // 临界阻尼弹簧：x(t) = 1 - (1 + ωt)·e^(-ωt)，ω = 2π / response
+            val omega = (2.0 * Math.PI / springResponseSeconds).toFloat()
+            val t = elapsed / 1000f
+            if (t > springResponseSeconds * 1.6f) {
+                1f
+            } else {
+                (1f - (1f + omega * t) * kotlin.math.exp(-omega * t)).coerceIn(0f, 1f)
+            }
+        } else if (tweenMillis > 0f) {
+            easing.transform((elapsed / tweenMillis).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+        } else {
+            null
+        }
+    }
+}
+
+/**
+ * 转场期间全局冻结玻璃取样。
+ *
+ * 页面在动时玻璃节点若跟着重采/重录，UI 线程每帧要多花十几毫秒录制显示列表，
+ * 这是二级页返回转场掉帧的主要来源。转场开始时冻结，动画落定后再解冻重采一次。
+ * 解冻后玻璃 draw() 会重新读取 [MochiGraphics.glassBackdropFrozen] 自动失效重录。
+ */
+internal object NavigationGlassFreeze {
+    private var job: Job? = null
+
+    fun hold(scope: CoroutineScope, durationScale: Float) {
+        if (!MochiGraphics.glassBackdropFrozen) MochiGraphics.glassBackdropFrozen = true
+        job?.cancel()
+        val base = (SidePushResponseSeconds * 1000f).coerceAtLeast(SystemSlideMillis * 1.15f)
+        val holdMillis = (base * durationScale * 1.6f).toLong().coerceAtLeast(500L)
+        job = scope.launch {
+            delay(holdMillis)
+            MochiGraphics.glassBackdropFrozen = false
+        }
+    }
+}
+
+/** 打断时刻两个页面各自的位移起点/终点（px）。 */
+internal data class InterruptSlidePlan(
+    val enterKey: Any?,
+    val enterFrom: Float,
+    val enterTo: Float,
+    val exitKey: Any?,
+    val exitFrom: Float,
+    val exitTo: Float,
+)
+
+/**
+ * 按上一段转场已完成的进度 [progress] 计算打断后两个页面的接管位移。
+ *
+ * 位移方向固定按书写方向（返回永远是页面向右退场，LTR）：
+ * - 上一段是推入、现在返回：上层页从 +W*(1-p) 继续向右滑出到 +W，下层页从 -0.25W*p 滑回 0；
+ * - 上一段是返回、现在推入：新页走正常推入通道；原来的下层页此刻在 -0.25W*(1-p)，
+ *   在自身退出通道（0 → -0.25W）之上叠加一段 -0.25W*(1-p) → 0 的补偿，避免跳回起点。
+ */
+internal fun interruptSlidePlan(
+    forward: Boolean,
+    progress: Float,
+    widthPx: Float,
+    enterKey: Any?,
+    exitKey: Any?,
+): InterruptSlidePlan {
+    val travel = widthPx * UnderPageTravel
+    val p = progress.coerceIn(0f, 1f)
+    return if (!forward) {
+        InterruptSlidePlan(
+            enterKey = enterKey,
+            enterFrom = -travel * p,
+            enterTo = 0f,
+            exitKey = exitKey,
+            exitFrom = widthPx * (1f - p),
+            exitTo = widthPx,
+        )
+    } else {
+        InterruptSlidePlan(
+            enterKey = null,
+            enterFrom = 0f,
+            enterTo = 0f,
+            exitKey = exitKey,
+            exitFrom = -travel * (1f - p),
+            exitTo = 0f,
+        )
+    }
+}
+
+/** 打断接管位移的总时长（毫秒）。 */
+internal fun interruptSlideMillis(durationScale: Float): Int =
+    (InterruptSlideMillis * durationScale).roundToInt().coerceAtLeast(80)
+
+/**
+ * 打断时的转场：把两个页面的位移接管起来继续滑完（返回方向 = 向右滑出）。
+ * 拿不到上一段转场进度时回退到 [navigationInterruptTransform] 的短交叉淡入。
+ *
+ * [forwardPreset] 只在「返回被打断成推入」时用于取正常推入转场；[recordClock] 用本次时长重置时钟，
+ * 方便连续打断时估算进度。
+ */
+internal fun interruptTransformOrFallback(
+    forward: Boolean,
+    durationScale: Float,
+    easing: Easing,
+    widthPx: Float,
+    progress: Float?,
+    scope: CoroutineScope,
+    initialKey: Any?,
+    targetKey: Any?,
+    forwardPreset: () -> ContentTransform,
+    recordClock: (Int) -> Unit,
+): ContentTransform {
+    if (progress == null) {
+        return navigationInterruptTransform(if (forward) 1 else -1, durationScale)
+    }
+    val millis = interruptSlideMillis(durationScale)
+    val plan = interruptSlidePlan(forward, progress, widthPx, targetKey, initialKey)
+    NavigationInterruptSlide.begin(
+        scope = scope,
+        enterKey = plan.enterKey,
+        exitKey = plan.exitKey,
+        enterFrom = plan.enterFrom,
+        enterTo = plan.enterTo,
+        exitFrom = plan.exitFrom,
+        exitTo = plan.exitTo,
+        durationMillis = millis,
+        easing = NavigationMotionEasing,
+    )
+    recordClock(millis)
+    if (!forward) {
+        // 返回方向：位移完全由接管层完成。ENTER/EXIT 通道保持视觉不变（1→1），
+        // 只为了让 AnimatedContent 在滑动期间继续保留离场场景。
+        val hold = tween<Float>(millis, easing = LinearEasing)
+        return fadeIn(hold, initialAlpha = 1f) togetherWith fadeOut(hold, targetAlpha = 1f)
+    }
+    // 推入方向：新页走正常推入通道，离场页由接管层补齐起点。
+    return forwardPreset()
 }
 
 /**
@@ -450,6 +734,8 @@ internal data class NavigationPageScene(
         val appShell = LocalAppUiConfiguration.current.appShell
         val style = appShell.navigationAnimationStyle
         val durationScale = appShell.navigationAnimationSpeed.durationScale
+        // 打断接管按场景的落点 key 匹配：同一次转场里的两个场景 key 不同。
+        val sceneKey = scene.entries.lastOrNull()?.contentKey
         val modifier = when (style) {
             NavigationAnimationStyle.Default -> Modifier
             NavigationAnimationStyle.Scale -> Modifier.fillMaxSize().scalePageCorners(durationScale)
@@ -458,10 +744,10 @@ internal data class NavigationPageScene(
         if (style == NavigationAnimationStyle.Miuix || style == NavigationAnimationStyle.Mochi) {
             // Miuix 侧推 / Mochi 预测性返回共用同一套表面：页面本体只走 graphicsLayer，
             // 压暗层是独立绘制节点（见 NavigationPageSurface 的注释）。
-            NavigationPageSurface(displayLeft) { scene.content() }
+            NavigationPageSurface(sceneKey, displayLeft) { scene.content() }
         } else if (style == NavigationAnimationStyle.System) {
             // 系统样式：不加阴影、不做淡入淡出，页面按机型圆角裁，下层只叠一层颜色遮罩。
-            NavigationPageSurface(displayLeft, alwaysClip = true) { scene.content() }
+            NavigationPageSurface(sceneKey, displayLeft, alwaysClip = true) { scene.content() }
         } else {
             Box(modifier, propagateMinConstraints = true) { scene.content() }
         }
@@ -506,6 +792,7 @@ private fun GraphicsLayerScope.applyPageCorner(progress: Float, maxRadiusDp: Flo
  */
 @Composable
 private fun NavigationPageSurface(
+    sceneKey: Any?,
     displayLeft: FloatState,
     alwaysClip: Boolean = false,
     content: @Composable () -> Unit,
@@ -533,6 +820,14 @@ private fun NavigationPageSurface(
         Box(
             Modifier
                 .fillMaxSize()
+                // 打断接管位移：放在最外层，onGloballyPositioned 才能把这段位移算进 position，
+                // 圆角和压暗才会跟着一起变。状态在 graphicsLayer 块里延迟读取，每帧只改图层属性。
+                .then(
+                    if (sceneKey != null) Modifier.graphicsLayer {
+                        val overrideX = NavigationInterruptSlide.offsetFor(sceneKey)
+                        if (overrideX != 0f) translationX = overrideX
+                    } else Modifier
+                )
                 .onGloballyPositioned { coordinates ->
                     // 只记录转场位移通道给出的位置。不要在这里做任何「打断补偿」的位移修正：
                     // 位移通道在打断时不给当前值，用测量差去反推补偿会形成反馈环，实测会把整页推离屏幕。

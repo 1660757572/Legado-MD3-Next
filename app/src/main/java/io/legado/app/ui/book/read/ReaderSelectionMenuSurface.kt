@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -20,11 +22,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -32,9 +38,11 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
@@ -45,6 +53,67 @@ import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.glassSurface
 
 internal val LocalReaderSelectionBackdrop = compositionLocalOf<ReaderSelectionBackdrop?> { null }
+
+/** 选区菜单的指向小三角落在面板的哪一侧。 */
+internal enum class SelectionMenuTailSide { Top, Bottom }
+
+/**
+ * iOS 风格选区菜单的指向小三角。
+ *
+ * [anchorX] 是期望的三角尖端相对面板左侧的 px 位置；真正绘制时会按圆角收进面板范围内。
+ */
+internal data class SelectionMenuTail(
+    val side: SelectionMenuTailSide,
+    val anchorX: Float,
+)
+
+private val SelectionTailHeight = 8.dp
+private val SelectionTailHalfWidth = 9.dp
+
+/**
+ * 面板 + 指向小三角的合并轮廓（圆角矩形叠一个三角）。
+ * 小三角底边向面板内多压 1px，避免抗锯齿在接缝处漏出一条缝。
+ */
+private fun iosMenuShape(
+    cornerPx: Float,
+    tail: SelectionMenuTail?,
+    tailHeightPx: Float,
+    tailHalfPx: Float,
+): Shape = GenericShape { size, _ ->
+    val panelTop = if (tail?.side == SelectionMenuTailSide.Top) tailHeightPx else 0f
+    val panelBottom = size.height - if (tail?.side == SelectionMenuTailSide.Bottom) tailHeightPx else 0f
+    val radius = minOf(cornerPx, size.width / 2f, (panelBottom - panelTop) / 2f).coerceAtLeast(0f)
+    addRoundRect(
+        RoundRect(
+            left = 0f,
+            top = panelTop,
+            right = size.width,
+            bottom = panelBottom,
+            cornerRadius = CornerRadius(radius),
+        )
+    )
+    if (tail != null) {
+        val margin = radius + tailHalfPx
+        val cx = if (size.width > margin * 2f) {
+            tail.anchorX.coerceIn(margin, size.width - margin)
+        } else {
+            size.width / 2f
+        }
+        val tipY = if (tail.side == SelectionMenuTailSide.Top) 0f else size.height
+        val baseY = if (tail.side == SelectionMenuTailSide.Top) panelTop + 1f else panelBottom - 1f
+        // 分几个台阶收边，尖端不那么尖，接近 iOS 菜单的圆润小尾巴
+        val path = Path().apply {
+            moveTo(cx - tailHalfPx, baseY)
+            lineTo(cx - tailHalfPx * 0.42f, (baseY + tipY) / 2f)
+            lineTo(cx - tailHalfPx * 0.18f, if (tail.side == SelectionMenuTailSide.Top) tipY + 1.6f else tipY - 1.6f)
+            lineTo(cx + tailHalfPx * 0.18f, if (tail.side == SelectionMenuTailSide.Top) tipY + 1.6f else tipY - 1.6f)
+            lineTo(cx + tailHalfPx * 0.42f, (baseY + tipY) / 2f)
+            lineTo(cx + tailHalfPx, baseY)
+            close()
+        }
+        addPath(path, Offset.Zero)
+    }
+}
 
 // Selection menus retain their Popup windows for focus, IME, and dismissal. Use screen
 // coordinates to sample the reader layer across the two Compose roots.
@@ -108,6 +177,7 @@ internal fun ReaderSelectionMenuSurface(
     modifier: Modifier,
     cornerRadius: Dp,
     elevation: Dp,
+    tail: SelectionMenuTail? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (LegadoTheme.composeEngine == ComposeEngine.Miuix &&
@@ -120,45 +190,41 @@ internal fun ReaderSelectionMenuSurface(
         )
         Column(modifier.then(surface(RoundedCornerShape(cornerRadius))), content = content)
     } else if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
-        // Mochi 风格的菜单面板：亚克力面板 + 阅读层高斯模糊 + 顶部边缘高光。
-        val shape = RoundedCornerShape(cornerRadius)
-        val colors = MochiTheme.colorScheme
+        // iOS 风格选区菜单：磨砂半透明面板 + 细描边 + 指向选区的小三角。
+        // 去掉了旧的顶部光泽渐变和 1dp 高光线（那层「高光」是 Mochi 亚克力观感，不是 iOS 的）。
+        val dark = LegadoTheme.isDark
+        val density = LocalDensity.current
+        val tailHeightPx = with(density) { SelectionTailHeight.toPx() }
+        val tailHalfPx = with(density) { SelectionTailHalfWidth.toPx() }
+        val cornerPx = with(density) { cornerRadius.toPx() }
+        val shape = remember(cornerPx, tail, tailHeightPx, tailHalfPx) {
+            iosMenuShape(cornerPx, tail, tailHeightPx, tailHalfPx)
+        }
+        // iOS 系统材质色：浅色近白、深色中性深灰，都是高模糊 + 约 80% 不透明度的磨砂。
+        val panelColor = if (dark) {
+            Color(0xFF2B2B2E).copy(alpha = 0.80f)
+        } else {
+            Color(0xFFF7F7F9).copy(alpha = 0.78f)
+        }
+        val hairline = if (dark) {
+            Color.White.copy(alpha = 0.12f)
+        } else {
+            Color.Black.copy(alpha = 0.08f)
+        }
         val backdrop = LocalReaderSelectionBackdrop.current?.takeIf { it.hasRecordedContent }
+        val tailTop = tail?.side == SelectionMenuTailSide.Top
+        val tailBottom = tail?.side == SelectionMenuTailSide.Bottom
         Box(
             modifier = modifier
-                .shadow(elevation.coerceAtLeast(8.dp), shape, clip = false)
-                .clip(shape)
-                .drawWithContent {
-                    drawContent()
-                    // 顶部向内渐隐的一层白色光泽，让面板看起来有厚度。
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = 0.18f),
-                            0.36f to Color.White.copy(alpha = 0.04f),
-                            1f to Color.Transparent,
-                        ),
-                    )
-                    // 顶部 1dp 边缘高光：中间亮、两端淡出。
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            0f to Color.Transparent,
-                            0.18f to Color.White.copy(alpha = 0.55f),
-                            0.82f to Color.White.copy(alpha = 0.55f),
-                            1f to Color.Transparent,
-                        ),
-                        start = Offset(0f, 0.5.dp.toPx()),
-                        end = Offset(size.width, 0.5.dp.toPx()),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                }
-                .border(0.7.dp, colors.outlineVariant.copy(alpha = 0.35f), shape),
+                .shadow(elevation, shape, clip = false)
+                .clip(shape),
         ) {
             if (backdrop != null) {
                 // Popup 独立于阅读层，用预录制的阅读界面 GraphicsLayer 做真实背景采样。
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .blur(26.dp, BlurredEdgeTreatment.Unbounded),
+                        .blur(20.dp, BlurredEdgeTreatment.Unbounded),
                 ) {
                     Box(
                         modifier = Modifier
@@ -171,10 +237,22 @@ internal fun ReaderSelectionMenuSurface(
                 modifier = Modifier
                     .matchParentSize()
                     .background(
-                        colors.surfaceContainerHigh.copy(alpha = 0.90f),
+                        // 没有可采样的阅读层时（极少数路径）调高不透明度，保证文字可读。
+                        if (backdrop != null) panelColor else panelColor.copy(alpha = 0.96f),
                     ),
             )
-            Column(content = content)
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .border(0.5.dp, hairline, shape),
+            )
+            Column(
+                modifier = Modifier.padding(
+                    top = if (tailTop) SelectionTailHeight else 0.dp,
+                    bottom = if (tailBottom) SelectionTailHeight else 0.dp,
+                ),
+                content = content,
+            )
         }
     } else {
         NormalCard(

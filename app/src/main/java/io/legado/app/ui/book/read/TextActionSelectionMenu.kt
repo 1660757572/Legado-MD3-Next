@@ -139,6 +139,8 @@ fun TextActionSelectionMenu(
 
     val density = localDensity.density
     val shadowPaddingPx = with(localDensity) { menuShadowPadding.roundToPx() }
+    // 浮层最终落位（父窗口坐标）：用来决定 iOS 风格面板的小三角朝上还是朝下、对准选区哪里。
+    val menuPlacement = remember(displayedMenuState) { mutableStateOf<IntOffset?>(null) }
     val positionProvider = remember(displayedMenuState, density, shadowPaddingPx) {
         TextMenuPositionProvider(
             density = density,
@@ -148,6 +150,19 @@ fun TextActionSelectionMenu(
             endX = displayedMenuState.endX,
             endBottomY = displayedMenuState.endBottomY,
             shadowPadding = shadowPaddingPx,
+            onPositioned = { offset ->
+                if (menuPlacement.value != offset) menuPlacement.value = offset
+            },
+        )
+    }
+    val selectionTail: SelectionMenuTail? = menuPlacement.value?.let { placed ->
+        val contentLeft = placed.x + shadowPaddingPx
+        val contentTop = placed.y + shadowPaddingPx
+        val below = contentTop >= displayedMenuState.startBottomY
+        val centerX = (displayedMenuState.startX + displayedMenuState.endX) / 2f
+        SelectionMenuTail(
+            side = if (below) SelectionMenuTailSide.Top else SelectionMenuTailSide.Bottom,
+            anchorX = centerX - contentLeft,
         )
     }
 
@@ -180,7 +195,8 @@ fun TextActionSelectionMenu(
                             ReaderSelectionMenuSurface(
                                 modifier = Modifier.wrapContentWidth(Alignment.Start),
                                 elevation = 12.dp,
-                                cornerRadius = 18.dp,
+                                cornerRadius = 14.dp,
+                                tail = selectionTail,
                             ) {
                                 MultiLineMenuView(
                                     items = activeMultiItems,
@@ -224,7 +240,8 @@ fun TextActionSelectionMenu(
                             ReaderSelectionMenuSurface(
                                 modifier = Modifier.wrapContentWidth(Alignment.Start),
                                 elevation = 6.dp,
-                                cornerRadius = 18.dp,
+                                cornerRadius = 14.dp,
+                                tail = selectionTail,
                             ) {
                                 QuickMenuView(
                                     items = primaryItems,
@@ -291,7 +308,7 @@ fun TextActionSelectionMenu(
                         ReaderSelectionMenuSurface(
                             modifier = Modifier.widthIn(max = menuCardWidth),
                             elevation = 6.dp,
-                            cornerRadius = 18.dp,
+                            cornerRadius = 14.dp,
                         ) {
                             MoreMenuView(
                                 items = collapsedItems,
@@ -723,6 +740,7 @@ internal class TextMenuPositionProvider(
     private val shadowPadding: Int,
     private val preferBelow: Boolean? = null,
     private val availableBounds: (() -> IntRect)? = null,
+    private val onPositioned: ((IntOffset) -> Unit)? = null,
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -766,7 +784,9 @@ internal class TextMenuPositionProvider(
         )
         val finalY = constrainPositionY(y, windowSize, popupContentSize)
 
-        return IntOffset(finalX, finalY)
+        val result = IntOffset(finalX, finalY)
+        onPositioned?.invoke(result)
+        return result
     }
 
     /** 最终目标限制在可见区域内，动画期间的位置由调用方控制。 */
