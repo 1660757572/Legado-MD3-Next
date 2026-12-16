@@ -1193,70 +1193,33 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             }
                         },
                         predictivePopTransitionSpec = { swipeEdge ->
-                            // 跟手阶段必须保留位移（否则手指拖动时页面不跟手）；只有真的被打断
-                            // （上一次转场没跑完又反向）才接管位移继续向右滑完。
-                            val now = SystemClock.uptimeMillis()
-                            val interrupted = navInterruptGuard.begin(
+                            // Nav3 在「推入还没跑完就触发返回」时，会先把仍处于推入方向的转场
+                            // （initial=上一页 / target=刚推入的二级页）交给 predictivePopTransitionSpec；
+                            // 这时若按返回方向（forward=false）铺位移，seek 回退时二级页会从 0
+                            // 滑向 −0.25W（向左、还被当成下层页压暗）——就是快速打断时看到的反向动画。
+                            // 按两个场景在返回栈里的真实深度判方向：target 更深 = 仍在推入方向，
+                            // 返回方向（target 是下层/已出栈）= 上层页向右滑出。
+                            // swipeEdge 是 NavigationEvent.EDGE_LEFT/RIGHT/NONE 的 Int，永远非空，
+                            // 不能再用 nullable 判断「是否跟手」。
+                            val keys = backStack.toList()
+                            val initialDepth = sceneDepth(initialState, keys)
+                            val targetDepth = sceneDepth(targetState, keys)
+                            val forwardOriented =
+                                initialDepth > 0 && targetDepth > 0 && targetDepth > initialDepth
+                            navInterruptGuard.begin(
                                 interruptWindowMillis(navigationDurationScale),
                                 false,
                                 targetState.landingKey(),
                             )
                             NavigationGlassFreeze.hold(navMotionScope, navigationDurationScale)
-                            if (swipeEdge != null) {
-                                // 跟手阶段统一走原生式的纯位移（线性、不缩放、不淡出）：
-                                // 页面严格跟着手指进度走，方向由进度决定，不会被样式里的缩放/淡出带偏。
-                                systemStyleTransform(
-                                    forward = false,
-                                    swipeEdge = swipeEdge,
-                                    durationScale = navigationDurationScale,
-                                    curveEasing = navigationEasing,
-                                )
-                            } else if (interrupted) {
-                                val widthPx = navigationDisplayWidth[0].takeIf { it > 0f }
-                                    ?: resources.displayMetrics.widthPixels.toFloat()
-                                interruptTransformOrFallback(
-                                    forward = false,
-                                    durationScale = navigationDurationScale,
-                                    easing = navigationEasing,
-                                    widthPx = widthPx,
-                                    progress = navTransitionClock.progress(now),
-                                    scope = navMotionScope,
-                                    initialKey = initialState.landingKey(),
-                                    targetKey = targetState.landingKey(),
-                                    forwardPreset = {
-                                        navigationPreset(
-                                            navigationAnimationStyle, true, navigationLayoutDirection,
-                                            durationScale = navigationDurationScale,
-                                            easing = navigationEasing,
-                                        ) ?: systemStyleTransform(
-                                            forward = true,
-                                            swipeEdge = null,
-                                            durationScale = navigationDurationScale,
-                                            curveEasing = navigationEasing,
-                                        )
-                                    },
-                                    recordClock = { navTransitionClock.recordInterrupt(it, now) },
-                                )
-                            } else if (navigationAnimationStyle == NavigationAnimationStyle.System) {
-                                systemStyleTransform(
-                                    forward = false,
-                                    swipeEdge = null,
-                                    durationScale = navigationDurationScale,
-                                    curveEasing = navigationEasing,
-                                )
-                            } else {
-                                navigationPreset(
-                                    navigationAnimationStyle, false, navigationLayoutDirection, swipeEdge,
-                                    durationScale = navigationDurationScale,
-                                ) ?: ((slideIntoContainer(
-                                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                    animationSpec = tween(easing = navigationEasing),
-                                    initialOffset = { fullWidth -> -fullWidth / 4 }
-                                ) + fadeIn(animationSpec = tween(easing = LinearOutSlowInEasing))) togetherWith (scaleOut(
-                                    targetScale = 0.8f,
-                                    animationSpec = tween(easing = navigationEasing)
-                                ) + fadeOut(animationSpec = tween())))
-                            }
+                            // 跟手阶段统一走纯位移（线性、不缩放、不淡出）：方向由场景深度决定，
+                            // 页面严格跟着 seek 进度走，不会被样式里的缩放/淡出带偏。
+                            systemStyleTransform(
+                                forward = forwardOriented,
+                                swipeEdge = swipeEdge,
+                                durationScale = navigationDurationScale,
+                                curveEasing = navigationEasing,
+                            )
                         },
                         onBack = {
                             // 不再等转场落定：转场没跑完就返回时，由 interruptTransformOrFallback

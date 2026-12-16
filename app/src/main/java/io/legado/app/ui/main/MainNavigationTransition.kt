@@ -211,7 +211,17 @@ internal object NavigationInterruptSlide {
     private var enterOffset by mutableFloatStateOf(0f)
     private var exitOffset by mutableFloatStateOf(0f)
     private var active = false
+    private var startedAtUptime = 0L
     private var job: Job? = null
+
+    /**
+     * 同一次转场里 AnimatedContent 可能连续两次求 contentTransform（相隔几毫秒）。
+     * 第二次若用刚被重置的时钟再算一次进度，会把正在滑的页面起点覆盖掉（实测 1.0 → 0.05 跳变）。
+     * 同 key 且在极短时间内重复调用来时视为重复请求，不再重启。
+     */
+    fun isDuplicateRequest(enterKey: Any?, exitKey: Any?): Boolean =
+        active && this.enterKey == enterKey && this.exitKey == exitKey &&
+            android.os.SystemClock.uptimeMillis() - startedAtUptime < 48L
 
     fun offsetFor(key: Any?): Float {
         if (!active || key == null) return 0f
@@ -239,6 +249,7 @@ internal object NavigationInterruptSlide {
         enterOffset = enterFrom
         exitOffset = exitFrom
         active = true
+        startedAtUptime = android.os.SystemClock.uptimeMillis()
         val duration = durationMillis.coerceAtLeast(60)
         job = scope.launch {
             var startNanos = 0L
@@ -265,6 +276,7 @@ internal object NavigationInterruptSlide {
         exitKey = null
         enterOffset = 0f
         exitOffset = 0f
+        startedAtUptime = 0L
     }
 }
 
@@ -444,26 +456,29 @@ internal fun interruptTransformOrFallback(
         return navigationInterruptTransform(if (forward) 1 else -1, durationScale)
     }
     val millis = interruptSlideMillis(durationScale)
-    val plan = interruptSlidePlan(forward, progress, widthPx, targetKey, initialKey)
-    NavigationInterruptSlide.begin(
-        scope = scope,
-        enterKey = plan.enterKey,
-        exitKey = plan.exitKey,
-        enterFrom = plan.enterFrom,
-        enterTo = plan.enterTo,
-        exitFrom = plan.exitFrom,
-        exitTo = plan.exitTo,
-        durationMillis = millis,
-        easing = NavigationMotionEasing,
-    )
-    recordClock(millis)
     if (!forward) {
+        if (!NavigationInterruptSlide.isDuplicateRequest(targetKey, initialKey)) {
+            val plan = interruptSlidePlan(forward, progress, widthPx, targetKey, initialKey)
+            NavigationInterruptSlide.begin(
+                scope = scope,
+                enterKey = plan.enterKey,
+                exitKey = plan.exitKey,
+                enterFrom = plan.enterFrom,
+                enterTo = plan.enterTo,
+                exitFrom = plan.exitFrom,
+                exitTo = plan.exitTo,
+                durationMillis = millis,
+                easing = NavigationMotionEasing,
+            )
+            recordClock(millis)
+        }
         // 返回方向：位移完全由接管层完成。ENTER/EXIT 通道保持视觉不变（1→1），
         // 只为了让 AnimatedContent 在滑动期间继续保留离场场景。
         val hold = tween<Float>(millis, easing = LinearEasing)
         return fadeIn(hold, initialAlpha = 1f) togetherWith fadeOut(hold, targetAlpha = 1f)
     }
     // 推入方向：新页走正常推入通道，离场页由接管层补齐起点。
+    recordClock(millis)
     return forwardPreset()
 }
 
@@ -503,12 +518,19 @@ internal fun resolveForward(
     else -> defaultForward
 }
 
+/**
+ * Navigation3 1.2 给条目生成的 contentKey 字符串：`"$key:${key::class}"`。
+ * `Scene.entries[*].contentKey` 里存的是这个字符串而不是路由对象本身，
+ * 直接和 backStack 里的路由比较永远不相等（sceneDepth 会恒为 0）。
+ */
+internal fun routeContentKey(route: Any): String = "$route:${route::class}"
+
 internal fun sceneDepth(
     scene: Scene<NavKey>,
     backStack: List<NavKey>,
 ): Int {
     val key = scene.entries.lastOrNull()?.contentKey ?: return 0
-    val index = backStack.indexOfFirst { it == key }
+    val index = backStack.indexOfFirst { routeContentKey(it) == key }
     return if (index >= 0) index + 1 else 0
 }
 
