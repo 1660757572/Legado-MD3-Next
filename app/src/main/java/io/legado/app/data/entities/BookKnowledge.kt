@@ -81,6 +81,9 @@ data class BookCharacterEvent(
     val id: String,
     val bookUrl: String,
     val characterId: String,
+    /** 多选角色 id 的 JSON 数组；characterId 保留第一个角色以兼容旧查询/旧备份 */
+    @ColumnInfo(defaultValue = "[]")
+    val characterIdsJson: String = "[]",
     val chapterIndex: Int? = null,
     val chapterTitle: String = "",
     val eventTimeText: String = "",

@@ -1,5 +1,6 @@
 package io.legado.app.ui.theme
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -15,6 +16,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextMotion
 import ui.feice.mochi.basic.MochiToastHost
 import ui.feice.mochi.basic.rememberMochiToastState
+import ui.feice.mochi.effect.glow.MochiGlowIndication
+import ui.feice.mochi.effect.glow.MochiGlowSpec
 import ui.feice.mochi.effect.overscroll.MochiOverscrollSpec
 import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import ui.feice.mochi.theme.MochiColorScheme
@@ -67,6 +70,14 @@ internal fun ProvideMochiTheme(
     // 默认 0.65 的阻力在分类栏/分页器上拉出的越界太远，松手后的回弹也很抢眼；
     // 调到 0.30 后手指只能带出很小一段位移，滚动到头的感觉更接近 Mochi 官方。
     val overscrollSpec = remember { MochiOverscrollSpec(rubberBand = 0.30f) }
+    // 外观设置里的按压高光强度：在 Mochi 默认松手/深色基准亮度上线性缩放，
+    // 最终 alpha 夹在 0..1，避免 0% 或超过 100% 时画笔参数越界。
+    val pressGlowStrength = settings.theme.mochiPressGlowStrength.coerceIn(0, 300) / 100f
+    val pressGlowSpec = remember(isDark, pressGlowStrength) {
+        val baseAlpha = if (isDark) 0.22f else 0.45f
+        MochiGlowSpec(Color.White.copy(alpha = (baseAlpha * pressGlowStrength).coerceIn(0f, 1f)))
+    }
+    val pressGlowIndication = remember(pressGlowSpec) { MochiGlowIndication(pressGlowSpec) }
     val toastState = rememberMochiToastState()
     DisposableEffect(toastState) {
         MochiToastBridge.attach(toastState)
@@ -89,6 +100,7 @@ internal fun ProvideMochiTheme(
         ),
         content = {
             CompositionLocalProvider(
+                LocalIndication provides pressGlowIndication,
                 LocalMochiBackdropRegistry provides registry,
                 LocalMochiControlPalette provides controlPalette,
             ) {
@@ -120,6 +132,9 @@ private fun MochiColorScheme.withContainerAlpha(alpha: Float): MochiColorScheme 
     surfaceContainerHigh = surfaceContainerHigh.copy(alpha = alpha),
     surfaceContainerHighest = surfaceContainerHighest.copy(alpha = alpha),
 )
+
+/** 阅读页 override：弹窗/下拉菜单必须保持实色底，不受全局「容器不透明度」影响。 */
+internal fun MochiColorScheme.withOpaqueContainers(): MochiColorScheme = withContainerAlpha(1f)
 
 /**
  * 给非 Mochi 引擎兜底的 Mochi 风格 Toast 宿主。

@@ -37,6 +37,7 @@ import io.legado.app.constant.ReadTipType
 import io.legado.app.ui.book.read.ConfigUpdate
 import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadSheetConfigUiState
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.card.NormalCard
 import io.legado.app.ui.widget.components.pager.pagerHeight
@@ -45,6 +46,8 @@ import io.legado.app.ui.widget.components.pager.rememberPagerFlingPassThroughCon
 import io.legado.app.ui.widget.components.tabRow.CardTabRow
 import kotlinx.coroutines.launch
 import io.legado.app.ui.widget.components.icon.AppIcon
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 
 /**
  * 阅读样式的分组配置页。
@@ -188,7 +191,8 @@ fun TypographyPage(
                             .padding(start = 8.dp)
                             .fillMaxHeight()
                             .aspectRatio(1f),
-                        cornerRadius = 12.dp,
+                        cornerRadius = io.legado.app.ui.widget.components.settingItem.LocalTinySettingCornerRadius.current
+                            ?: ReadMenuContainerCornerRadius,
                     ) {
                         Box(
                             modifier = Modifier
@@ -196,10 +200,21 @@ fun TypographyPage(
                                 .fillMaxHeight(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            AppIcon(
-                                imageVector = Icons.Default.SpaceBar,
-                                contentDescription = stringResource(R.string.padding),
-                            )
+                            if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                                MochiIonicon(
+                                    name = "expand",
+                                    contentDescription = stringResource(R.string.padding),
+                                    tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                                    size = 22.dp,
+                                    style = MochiIconStyle.Outline,
+                                    optical = false,
+                                )
+                            } else {
+                                AppIcon(
+                                    imageVector = Icons.Default.SpaceBar,
+                                    contentDescription = stringResource(R.string.padding),
+                                )
+                            }
                         }
                     }
                 }

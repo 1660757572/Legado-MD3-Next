@@ -21,6 +21,7 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.readRecord.ReadRecordTimelineDay
 import io.legado.app.data.repository.BookGroupRepository
+import io.legado.app.data.entities.BookProgress
 import io.legado.app.data.repository.BookRepository
 import io.legado.app.data.repository.BookSourceRepository
 import io.legado.app.data.repository.BookmarkRepository
@@ -53,6 +54,7 @@ import io.legado.app.domain.usecase.FindBookshelfConflictUseCase
 import io.legado.app.domain.usecase.ResolveBookshelfConflictUseCase
 import io.legado.app.exception.NoBooksDirException
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.AppWebDav
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.getCustomTagList
@@ -321,6 +323,32 @@ class BookInfoViewModel(
         }
         startCaching(book, pending)
         showMessage(context.getString(R.string.start_downloading_remaining_chapters, pending.size))
+    }
+
+    /** 删除内嵌目录选中章节的本地正文缓存，并同步去掉目录行上的已缓存/字数标记。 */
+    private fun deleteSelectedChapterCache(indices: Set<Int>) {
+        val book = currentBook ?: return
+        if (indices.isEmpty()) return
+        viewModelScope.launch(IO) {
+            val targets = currentChapterList.filter { !it.isVolume && it.index in indices }
+            var deleted = 0
+            targets.forEach { chapter ->
+                if (BookHelp.hasContent(book, chapter)) deleted++
+                BookHelp.delContent(book, chapter)
+            }
+            cachedChapterIndicesFlow.update { current ->
+                (current - indices).toPersistentSet()
+            }
+            tocChapterWordCountsFlow.update { current ->
+                (current - indices).toPersistentMap()
+            }
+            val message = if (deleted > 0) {
+                context.getString(R.string.deleted_chapter_cache_count, deleted)
+            } else {
+                context.getString(R.string.selected_chapters_not_cached)
+            }
+            showMessage(message)
+        }
     }
 
     /**
@@ -603,6 +631,8 @@ class BookInfoViewModel(
             )
             is BookInfoIntent.DownloadChapter -> downloadChapter(intent.index)
             BookInfoIntent.DownloadAllChapters -> downloadAllChapters()
+            is BookInfoIntent.DeleteSelectedChapterCache ->
+                deleteSelectedChapterCache(intent.indices)
             BookInfoIntent.CoverClick -> setSheet(BookInfoSheet.CoverPicker)
             BookInfoIntent.CoverLongClick -> currentBook?.getDisplayCover()?.takeIf { it.isNotBlank() }
                 ?.let { showDialog(BookInfoDialog.PhotoPreview(it)) }
@@ -724,6 +754,7 @@ class BookInfoViewModel(
             is BookInfoIntent.CharacterClick -> openCharacterDetail(intent.characterId)
             BookInfoIntent.AddCharacterClick -> openCharacterDetail(null)
             BookInfoIntent.CharacterNetworkClick -> openCharacterNetwork()
+            is BookInfoIntent.RelationClick -> openRelationDetail(intent.relationId)
             BookInfoIntent.CharacterListClick -> openCharacterList()
             BookInfoIntent.KnowledgeListClick -> openKnowledgeList()
             BookInfoIntent.EventListClick -> openEventList()
@@ -850,7 +881,20 @@ class BookInfoViewModel(
         val book = currentBook?.takeIf { inBookshelf } ?: return
         val dropped = !book.isDropped
         execute {
-            bookRepository.setDropped(book.bookUrl, dropped)
+            val updated = bookRepository.setDropped(book.bookUrl, dropped)
+            if (updated != null) {
+                // 弃读标记也写进 WebDAV 阅读进度文件，另一台设备启动同步时能拿到。
+                withContext(IO) {
+                    AppWebDav.ensureConfigured()
+                    val uploaded = AppWebDav.uploadBookProgress(BookProgress(updated))
+                    if (uploaded) {
+                        val syncTime = System.currentTimeMillis()
+                        bookRepository.update(updated.copy(syncTime = syncTime))
+                        updated.syncTime = syncTime
+                    }
+                }
+            }
+            updated
         }.onSuccess { updated ->
             currentBook?.takeIf { it.bookUrl == book.bookUrl }?.let {
                 if (dropped) it.addType(BookType.drop) else it.removeType(BookType.drop)
@@ -2205,6 +2249,11 @@ class BookInfoViewModel(
     private fun openCharacterNetwork() {
         val bookUrl = currentBook?.bookUrl ?: return
         emitEffect(BookInfoEffect.OpenCharacterNetwork(bookUrl))
+    }
+
+    private fun openRelationDetail(relationId: String) {
+        val bookUrl = currentBook?.bookUrl ?: return
+        emitEffect(BookInfoEffect.OpenRelationDetail(bookUrl, relationId))
     }
 
     private fun openKnowledgeList() {

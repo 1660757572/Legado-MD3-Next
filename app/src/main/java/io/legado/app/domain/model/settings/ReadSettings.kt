@@ -114,6 +114,10 @@ data class ReadSettings(
     val readMenuBottomBarCapsule: Boolean = false,
     val readMenuBottomCornerRadius: Int = 32,
     val readMenuFloatingBottomBar: Boolean = true,
+    /** 阅读菜单（展开后的设置面板）是否以悬浮圆角卡片呈现，独立于底栏悬浮开关。 */
+    val readMenuFloatingMenu: Boolean = true,
+    /** 阅读底栏进度条是否显示刻度圆点（仅影响绘制，不影响按页吸附）。 */
+    val readMenuSliderShowTicks: Boolean = true,
     val readMenuTopBarBlurMode: Int = ReadMenuBlurMode.None,
     val readMenuBottomBarBlurMode: Int = ReadMenuBlurMode.None,
     val readMenuTopBarLiquidGlassButtons: Boolean = false,
@@ -125,6 +129,8 @@ data class ReadSettings(
     val readMenuBottomBarBlurStyle: Int = ReadMenuBlurStyle.Solid,
     val readMenuBlurRadius: Int = 24,
     val readMenuBlurAlpha: Int = 85,
+    /** 阅读菜单内部设置容器的不透明度（0-100），与外观设置的容器不透明度独立。 */
+    val readMenuContainerOpacity: Int = 100,
     val readMenuBlurColor: Int = 0,
     val readMenuBlurColorNight: Int = 0,
     val readMenuPaletteStyle: String = "",

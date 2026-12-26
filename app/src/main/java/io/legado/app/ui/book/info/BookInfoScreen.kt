@@ -15,13 +15,20 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -72,7 +79,10 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
@@ -83,7 +93,9 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.VerticalAlignBottom
@@ -171,6 +183,7 @@ import io.legado.app.ui.association.OnLineImportActivity
 import io.legado.app.ui.main.homepage.modules.BannerModule
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.main.readerStartButtonSharedElementKey
+import io.legado.app.ui.book.knowledge.BookEventRecordCard
 import io.legado.app.ui.book.read.ReaderAiChatRequest
 import io.legado.app.ui.book.read.ReaderAiChatSheet
 import io.legado.app.ui.widget.components.book.RatingStars
@@ -439,6 +452,7 @@ private fun BookInfoScreenContent(
     var tocCollapsedVolumes by remember(tocChapters) { mutableStateOf(emptySet<Int>()) }
     var tocInitialScrollApplied by remember(tocChapters) { mutableStateOf(false) }
     var tocFabExpanded by remember { mutableStateOf(false) }
+    var tocSelectedIndices by remember(tocChapters) { mutableStateOf(emptySet<Int>()) }
     val tocFocusRequester = remember { FocusRequester() }
     val tocVisibleItems = remember(tocChapters, tocCollapsedVolumes) {
         visibleTocRows(tocChapters, tocCollapsedVolumes)
@@ -475,6 +489,15 @@ private fun BookInfoScreenContent(
         }
         if (target >= 0) tocListState.scrollToItem(target)
         tocInitialScrollApplied = true
+    }
+    LaunchedEffect(infoContentTab) {
+        if (infoContentTab != 1) tocSelectedIndices = emptySet()
+    }
+    LaunchedEffect(tocSelectedIndices.isNotEmpty()) {
+        tocFabExpanded = false
+    }
+    BackHandler(enabled = infoContentTab == 1 && tocSelectedIndices.isNotEmpty()) {
+        tocSelectedIndices = emptySet()
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -815,6 +838,9 @@ private fun BookInfoScreenContent(
                                             onNetworkClick = {
                                                 onIntent(BookInfoIntent.CharacterNetworkClick)
                                             },
+                                            onRelationClick = { relationId ->
+                                                onIntent(BookInfoIntent.RelationClick(relationId))
+                                            },
                                             onKnowledgeClick = {
                                                 onIntent(BookInfoIntent.KnowledgeListClick)
                                             },
@@ -861,6 +887,8 @@ private fun BookInfoScreenContent(
                                                 listState = tocListState,
                                                 collapsedVolumes = tocCollapsedVolumes,
                                                 onCollapsedVolumesChange = { tocCollapsedVolumes = it },
+                                                selectedIndices = tocSelectedIndices,
+                                                onSelectedIndicesChange = { tocSelectedIndices = it },
                                                 onChapterClick = { index ->
                                                     onIntent(BookInfoIntent.ChapterClick(index))
                                                 },
@@ -972,7 +1000,31 @@ private fun BookInfoScreenContent(
                                     infoTabsHeader()
                                 }
                                 item {
-                                    when (infoContentTab) {
+                                    AnimatedContent(
+                                        targetState = infoContentTab,
+                                        transitionSpec = {
+                                            val forward = targetState > initialState
+                                            (
+                                                slideInHorizontally(
+                                                    animationSpec = tween(
+                                                        260,
+                                                        easing = FastOutSlowInEasing,
+                                                    ),
+                                                ) { width -> if (forward) width else -width } +
+                                                    fadeIn(tween(180))
+                                                ) togetherWith (
+                                                slideOutHorizontally(
+                                                    animationSpec = tween(
+                                                        260,
+                                                        easing = FastOutSlowInEasing,
+                                                    ),
+                                                ) { width -> if (forward) -width / 3 else width / 3 } +
+                                                    fadeOut(tween(160))
+                                                )
+                                        },
+                                        label = "bookInfoContentTab",
+                                    ) { tab ->
+                                        when (tab) {
                                             1 -> BookInfoTocSection(
                                                 chapters = state.tocChapters,
                                                 currentIndex = book.durChapterIndex,
@@ -984,6 +1036,8 @@ private fun BookInfoScreenContent(
                                                 listState = tocListState,
                                                 collapsedVolumes = tocCollapsedVolumes,
                                                 onCollapsedVolumesChange = { tocCollapsedVolumes = it },
+                                                selectedIndices = tocSelectedIndices,
+                                                onSelectedIndicesChange = { tocSelectedIndices = it },
                                                 onChapterClick = { index ->
                                                     onIntent(BookInfoIntent.ChapterClick(index))
                                                 },
@@ -1038,6 +1092,9 @@ private fun BookInfoScreenContent(
                                                     onNetworkClick = {
                                                         onIntent(BookInfoIntent.CharacterNetworkClick)
                                                     },
+                                                    onRelationClick = { relationId ->
+                                                        onIntent(BookInfoIntent.RelationClick(relationId))
+                                                    },
                                                     onKnowledgeClick = {
                                                         onIntent(BookInfoIntent.KnowledgeListClick)
                                                     },
@@ -1089,6 +1146,7 @@ private fun BookInfoScreenContent(
                                                 }
                                             }
                                         }
+                                        }
                                     }
                                 }
                             }
@@ -1115,7 +1173,40 @@ private fun BookInfoScreenContent(
                                 AppFloatingActionButtonMenu(
                                     expanded = tocFabExpanded,
                                     onExpandedChange = { tocFabExpanded = it },
-                                    items = listOf(
+                                    items = if (tocSelectedIndices.isNotEmpty()) {
+                                        val allChapterIndices = tocChapters.asSequence()
+                                            .filterNot { it.isVolume }
+                                            .map { it.index }
+                                            .toSet()
+                                        listOf(
+                                            FabMenuItem(
+                                                Icons.Default.SelectAll,
+                                                stringResource(R.string.select_all),
+                                            ) {
+                                                tocSelectedIndices = allChapterIndices
+                                            },
+                                            FabMenuItem(
+                                                Icons.Default.SwapVert,
+                                                stringResource(R.string.invert_selection),
+                                            ) {
+                                                tocSelectedIndices = allChapterIndices - tocSelectedIndices
+                                            },
+                                            FabMenuItem(
+                                                Icons.Default.Delete,
+                                                stringResource(R.string.delete_selected_chapter_cache),
+                                            ) {
+                                                val selected = tocSelectedIndices
+                                                tocSelectedIndices = emptySet()
+                                                onIntent(BookInfoIntent.DeleteSelectedChapterCache(selected))
+                                            },
+                                            FabMenuItem(
+                                                Icons.Default.Clear,
+                                                stringResource(R.string.cancel),
+                                            ) {
+                                                tocSelectedIndices = emptySet()
+                                            },
+                                        )
+                                    } else listOf(
                                         FabMenuItem(
                                             Icons.Default.MyLocation,
                                             stringResource(R.string.locate_current_reading),
@@ -2883,6 +2974,7 @@ private fun visibleTocRows(
     return out
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookInfoTocSection(
     chapters: List<BookChapter>,
@@ -2895,6 +2987,8 @@ private fun BookInfoTocSection(
     listState: LazyListState,
     collapsedVolumes: Set<Int>,
     onCollapsedVolumesChange: (Set<Int>) -> Unit,
+    selectedIndices: Set<Int>,
+    onSelectedIndicesChange: (Set<Int>) -> Unit,
     onChapterClick: (Int) -> Unit,
     onDownloadChapter: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -3018,17 +3112,62 @@ private fun BookInfoTocSection(
                         }
                     } else {
                         // 分卷下的章节整体右缩进，靠位置差异区分「卷」与「章」。
-                        val selected = chapter.index == currentIndex
+                        val isCurrent = chapter.index == currentIndex
+                        val isSelected = chapter.index in selectedIndices
+                        val selectionMode = selectedIndices.isNotEmpty()
+                        val toggleSelection = {
+                            onSelectedIndicesChange(
+                                if (isSelected) {
+                                    selectedIndices - chapter.index
+                                } else {
+                                    selectedIndices + chapter.index
+                                }
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(start = if (row.nested) 12.dp else 0.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(LegadoTheme.colorScheme.surfaceContainerLow)
-                                .clickable(role = Role.Button) { onChapterClick(chapter.index) }
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                                .background(
+                                    if (isSelected) {
+                                        LegadoTheme.colorScheme.primaryContainer
+                                    } else {
+                                        // 与页面底色拉开一层容器层级，避免目录卡片在深色/浅色下
+                                        // 都贴在背景上、看不出分组层次。
+                                        LegadoTheme.colorScheme.surfaceContainer
+                                    }
+                                )
+                                .combinedClickable(
+                                    role = Role.Button,
+                                    onLongClick = toggleSelection,
+                                    onClick = {
+                                        if (selectionMode) {
+                                            toggleSelection()
+                                        } else {
+                                            onChapterClick(chapter.index)
+                                        }
+                                    },
+                                )
+                                .padding(horizontal = 15.435.dp, vertical = 15.435.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            if (selectionMode) {
+                                Box(
+                                    modifier = Modifier.size(18.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isSelected) {
+                                        AppIcon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = LegadoTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
                             if (chapter.isVip && !chapter.isPay) {
                                 AppIcon(
                                     imageVector = Icons.Default.Lock,
@@ -3041,15 +3180,15 @@ private fun BookInfoTocSection(
                             }
                             AppText(
                                 text = chapter.title,
-                                style = if (selected) {
+                                style = if (isCurrent || isSelected) {
                                     LegadoTheme.typography.bodyMediumEmphasized
                                 } else {
                                     LegadoTheme.typography.bodyMedium
                                 },
-                                color = if (selected) {
-                                    LegadoTheme.colorScheme.primary
-                                } else {
-                                    LegadoTheme.colorScheme.onSurface
+                                color = when {
+                                    isSelected -> LegadoTheme.colorScheme.onPrimaryContainer
+                                    isCurrent -> LegadoTheme.colorScheme.primary
+                                    else -> LegadoTheme.colorScheme.onSurface
                                 },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -3060,7 +3199,7 @@ private fun BookInfoTocSection(
                                 cached = chapter.index in cachedIndices,
                                 downloading = chapter.index in downloadingIndices,
                                 failed = chapter.index in failedIndices,
-                                selected = selected,
+                                selected = isCurrent,
                                 wordCountOverride = wordCounts[chapter.index],
                                 onDownloadClick = { onDownloadChapter(chapter.index) },
                             )
@@ -3821,6 +3960,7 @@ private fun BookInfoCharacters(
     events: ImmutableList<BookInfoEventUi>,
     onCharacterClick: (String) -> Unit,
     onNetworkClick: () -> Unit,
+    onRelationClick: (String) -> Unit,
     onKnowledgeClick: () -> Unit,
     onEventsClick: () -> Unit,
 ) {
@@ -3845,26 +3985,46 @@ private fun BookInfoCharacters(
             onTabSelected = { knowledgeTab = it },
             modifier = Modifier.padding(horizontal = 16.dp),
         )
-        when (knowledgeTab) {
-            0 -> BookInfoCharacterList(
-                characters = characters,
-                onCharacterClick = onCharacterClick,
-            )
+        AnimatedContent(
+            targetState = knowledgeTab,
+            transitionSpec = {
+                val forward = targetState > initialState
+                (
+                    slideInHorizontally(
+                        animationSpec = tween(260, easing = FastOutSlowInEasing),
+                    ) { width -> if (forward) width else -width } +
+                        fadeIn(tween(180))
+                    ) togetherWith (
+                    slideOutHorizontally(
+                        animationSpec = tween(260, easing = FastOutSlowInEasing),
+                    ) { width -> if (forward) -width / 3 else width / 3 } +
+                        fadeOut(tween(160))
+                    )
+            },
+            label = "bookInfoKnowledgeTab",
+            modifier = Modifier.fillMaxWidth(),
+        ) { tab ->
+            when (tab) {
+                0 -> BookInfoCharacterList(
+                    characters = characters,
+                    onCharacterClick = onCharacterClick,
+                )
 
-            1 -> BookInfoRelationList(
-                relations = relations,
-                onRelationClick = onNetworkClick,
-            )
+                1 -> BookInfoRelationList(
+                    relations = relations,
+                    onRelationClick = onRelationClick,
+                )
 
-            2 -> BookInfoKnowledgeList(
-                entries = knowledgeEntries,
-                onKnowledgeClick = { onKnowledgeClick() },
-            )
+                2 -> BookInfoKnowledgeList(
+                    entries = knowledgeEntries,
+                    onKnowledgeClick = { onKnowledgeClick() },
+                )
 
-            else -> BookInfoEventList(
-                events = events,
-                onEventsClick = { onEventsClick() },
-            )
+                else -> BookInfoEventList(
+                    events = events,
+                    onEventsClick = { onEventsClick() },
+                )
+            }
         }
     }
 }
@@ -3946,11 +4106,11 @@ private fun CharacterListRow(
                         onError = { avatarLoadFailed.value = true },
                     )
                 } else {
-                    AppIcon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                    AppText(
+                        text = character.name.trim().firstOrNull()?.uppercaseChar()?.toString()
+                            .orEmpty().ifBlank { "?" },
+                        style = LegadoTheme.typography.titleMediumEmphasized,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -4026,7 +4186,7 @@ private fun characterRoleDisplayName(role: String): String = when (role) {
 @Composable
 internal fun BookInfoRelationList(
     relations: ImmutableList<BookInfoRelationUi>,
-    onRelationClick: () -> Unit,
+    onRelationClick: (String) -> Unit,
     horizontalPadding: Dp = 16.dp,
 ) {
     if (relations.isEmpty()) {
@@ -4042,42 +4202,57 @@ internal fun BookInfoRelationList(
         relations.forEach { relation ->
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = onRelationClick,
+                onClick = { onRelationClick(relation.id) },
                 containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        AppText(
-                            text = relation.fromName,
-                            style = LegadoTheme.typography.titleSmall,
-                        )
-                        AppIcon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = LegadoTheme.colorScheme.onSurfaceVariant,
-                        )
-                        AppText(
-                            text = relation.toName,
-                            style = LegadoTheme.typography.titleSmall,
-                        )
-                    }
-                    if (relation.relationType.isNotBlank()) {
-                        AppText(
-                            text = relation.relationType,
-                            style = LegadoTheme.typography.labelSmall,
-                            color = LegadoTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(LegadoTheme.colorScheme.surfaceContainer)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppText(
+                                text = relation.fromName,
+                                style = LegadoTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            AppIcon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                            )
+                            AppText(
+                                text = relation.toName,
+                                style = LegadoTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        if (relation.relationType.isNotBlank()) {
+                            AppText(
+                                text = relation.relationType,
+                                style = LegadoTheme.typography.labelSmall,
+                                color = LegadoTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(LegadoTheme.colorScheme.surfaceContainer)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
                     }
                     if (relation.summary.isNotBlank()) {
                         AppText(
@@ -4162,7 +4337,7 @@ internal fun BookInfoEventList(
                 containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     val meta = listOf(event.chapterTitle, event.eventTimeText, event.characterName)
@@ -4234,11 +4409,11 @@ private fun CharacterEntryCard(
                             onError = { avatarLoadFailed.value = true },
                         )
                     } else {
-                        AppIcon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                        AppText(
+                            text = character.name.trim().firstOrNull()?.uppercaseChar()?.toString()
+                                .orEmpty().ifBlank { "?" },
+                            style = LegadoTheme.typography.titleSmallEmphasized,
+                            color = LegadoTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -4390,42 +4565,14 @@ private fun BookInfoEvents(
                 items = events,
                 key = { it.id },
             ) { event ->
-                EventInfoCard(
-                    title = listOfNotNull(
-                        event.characterName.takeIf { it.isNotBlank() },
-                        event.chapterTitle.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ").ifBlank { stringResource(R.string.event_detail) },
+                BookEventRecordCard(
+                    chapterTitle = event.chapterTitle,
+                    characterName = event.characterName,
+                    eventTimeText = event.eventTimeText,
                     content = event.content,
+                    modifier = Modifier.width(200.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun EventInfoCard(
-    title: String,
-    content: String,
-) {
-    GlassCard(
-        modifier = Modifier.width(160.dp),
-        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            AnimatedTextLine(
-                text = title,
-                style = LegadoTheme.typography.titleSmall,
-                maxLines = 1,
-            )
-            AnimatedTextLine(
-                text = content.ifBlank { stringResource(R.string.event_content) },
-                style = LegadoTheme.typography.bodySmall,
-                color = LegadoTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-            )
         }
     }
 }

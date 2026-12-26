@@ -894,7 +894,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         // 页面先跳回起点再反向飞。窗口内再起一次转场会接管位移，按返回方向继续滑完。
         val navInterruptGuard = remember { NavigationInterruptGuard() }
         // 最近一段普通转场的类型与起点：打断时按它估算页面当时已经跑到哪里。
-        val navTransitionClock = remember { NavigationTransitionClock() }
+        val navTransitionClock = NavigationTransitionClock
         // 打断接管的逐帧驱动作用域。
         val navMotionScope = rememberCoroutineScope()
         // NavDisplay 实际宽度（px）：位移接管按真实容器宽度换算。
@@ -1001,9 +1001,9 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             )
                             val now = SystemClock.uptimeMillis()
                             val interrupted = navInterruptGuard.begin(
-                                interruptWindowMillis(navigationDurationScale),
-                                forward,
-                                targetState.landingKey(),
+                                forward = forward,
+                                key = targetState.landingKey(),
+                                previousRunning = navTransitionClock.isRunning(now),
                             )
                             val widthPx = navigationDisplayWidth[0].takeIf { it > 0f }
                                 ?: resources.displayMetrics.widthPixels.toFloat()
@@ -1011,34 +1011,24 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                 interruptTransformOrFallback(
                                     forward = forward,
                                     durationScale = navigationDurationScale,
-                                    easing = navigationEasing,
                                     widthPx = widthPx,
-                                    progress = navTransitionClock.progress(now),
+                                    positions = navTransitionClock.positionsAt(now),
                                     scope = navMotionScope,
                                     initialKey = initialState.landingKey(),
                                     targetKey = targetState.landingKey(),
-                                    forwardPreset = {
-                                        navigationPreset(
-                                            navigationAnimationStyle, true, navigationLayoutDirection,
-                                            durationScale = navigationDurationScale,
-                                            easing = navigationEasing,
-                                        ) ?: systemStyleTransform(
-                                            forward = true,
-                                            swipeEdge = null,
-                                            durationScale = navigationDurationScale,
-                                            curveEasing = navigationEasing,
-                                        )
-                                    },
-                                    recordClock = { navTransitionClock.recordInterrupt(it, now) },
+                                    recordClock = { navTransitionClock.record(it, now) },
                                 )
                             } else {
                             NavigationGlassFreeze.hold(navMotionScope, navigationDurationScale)
                             NavigationInterruptSlide.clear()
                             navTransitionClock.record(
-                                forward = forward,
-                                style = navigationAnimationStyle,
-                                durationScale = navigationDurationScale,
-                                curveEasing = navigationEasing,
+                                navigationTransitionGeometry(
+                                    style = navigationAnimationStyle,
+                                    forward = forward,
+                                    widthPx = widthPx,
+                                    durationScale = navigationDurationScale,
+                                    curveEasing = navigationEasing,
+                                ),
                                 now = now,
                             )
                             val preset = navigationPreset(
@@ -1105,9 +1095,9 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             )
                             val now = SystemClock.uptimeMillis()
                             val interrupted = navInterruptGuard.begin(
-                                interruptWindowMillis(navigationDurationScale),
-                                forward,
-                                targetState.landingKey(),
+                                forward = forward,
+                                key = targetState.landingKey(),
+                                previousRunning = navTransitionClock.isRunning(now),
                             )
                             val widthPx = navigationDisplayWidth[0].takeIf { it > 0f }
                                 ?: resources.displayMetrics.widthPixels.toFloat()
@@ -1115,34 +1105,24 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                 interruptTransformOrFallback(
                                     forward = forward,
                                     durationScale = navigationDurationScale,
-                                    easing = navigationEasing,
                                     widthPx = widthPx,
-                                    progress = navTransitionClock.progress(now),
+                                    positions = navTransitionClock.positionsAt(now),
                                     scope = navMotionScope,
                                     initialKey = initialState.landingKey(),
                                     targetKey = targetState.landingKey(),
-                                    forwardPreset = {
-                                        navigationPreset(
-                                            navigationAnimationStyle, true, navigationLayoutDirection,
-                                            durationScale = navigationDurationScale,
-                                            easing = navigationEasing,
-                                        ) ?: systemStyleTransform(
-                                            forward = true,
-                                            swipeEdge = null,
-                                            durationScale = navigationDurationScale,
-                                            curveEasing = navigationEasing,
-                                        )
-                                    },
-                                    recordClock = { navTransitionClock.recordInterrupt(it, now) },
+                                    recordClock = { navTransitionClock.record(it, now) },
                                 )
                             } else {
                             NavigationGlassFreeze.hold(navMotionScope, navigationDurationScale)
                             NavigationInterruptSlide.clear()
                             navTransitionClock.record(
-                                forward = forward,
-                                style = navigationAnimationStyle,
-                                durationScale = navigationDurationScale,
-                                curveEasing = navigationEasing,
+                                navigationTransitionGeometry(
+                                    style = navigationAnimationStyle,
+                                    forward = forward,
+                                    widthPx = widthPx,
+                                    durationScale = navigationDurationScale,
+                                    curveEasing = navigationEasing,
+                                ),
                                 now = now,
                             )
                             val preset = navigationPreset(
@@ -1206,11 +1186,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             val targetDepth = sceneDepth(targetState, keys)
                             val forwardOriented =
                                 initialDepth > 0 && targetDepth > 0 && targetDepth > initialDepth
-                            navInterruptGuard.begin(
-                                interruptWindowMillis(navigationDurationScale),
-                                false,
-                                targetState.landingKey(),
-                            )
+                            // 预测性返回手势可能被取消，不是一次已提交的转场：不能在这里写
+                            // guard 状态，否则会污染后续真实转场的打断判定。
                             NavigationGlassFreeze.hold(navMotionScope, navigationDurationScale)
                             // 跟手阶段统一走纯位移（线性、不缩放、不淡出）：方向由场景深度决定，
                             // 页面严格跟着 seek 进度走，不会被样式里的缩放/淡出带偏。

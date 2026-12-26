@@ -62,6 +62,7 @@ class ReadConfigJsonRoundTripTest {
         val json = """
             {"name":"x","textColor":"#112233","textColorNight":"#445566",
              "textColorEInk":"#778899","pageAnim":3,"pageAnimEInk":1,"pageAnimSpeed":2,
+             "pageTurnSound":4,"pageTurnVolume":0.35,
              "darkStatusIcon":false,"darkStatusIconNight":true}
         """.trimIndent()
 
@@ -73,6 +74,8 @@ class ReadConfigJsonRoundTripTest {
         assertEquals(3, restored.getPageAnim())
         assertEquals(1, restored.getPageAnimEInk())
         assertEquals(2, restored.getPageAnimSpeed())
+        assertEquals(4, restored.getPageTurnSound())
+        assertEquals(0.35f, restored.getPageTurnVolume(), 0f)
         assertEquals(false, restored.getDarkStatusIcon())
         assertEquals(true, restored.getDarkStatusIconNight())
     }
@@ -87,6 +90,8 @@ class ReadConfigJsonRoundTripTest {
         assertEquals("　　", restored.paragraphIndent)
         assertEquals(12, restored.lineSpacingExtra)
         assertEquals("缺字段应回落到适中挡（2 = 统一基准 360ms）", 2, restored.getPageAnimSpeed())
+        assertEquals("缺字段应回落到静音", 0, restored.getPageTurnSound())
+        assertEquals("缺字段应回落到默认音量", 0.6f, restored.getPageTurnVolume(), 0f)
     }
 
     @Test

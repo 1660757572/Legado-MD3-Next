@@ -66,6 +66,7 @@ sealed interface ReadBookMenuRoute {
     data object ReadAloud : ReadBookMenuRoute
     data object AutoRead : ReadBookMenuRoute
     data object TypographyConfig : ReadBookMenuRoute
+    data object PageTurn : ReadBookMenuRoute
     data object InformationConfig : ReadBookMenuRoute
     data object PaddingConfig : ReadBookMenuRoute
     data object ThemeList : ReadBookMenuRoute
@@ -100,6 +101,10 @@ data class ReadBookStyleConfig(
     val pageAnimEInk: Int = 4,
     // 翻页速度挡位 0:极速 1:快速 2:适中(默认) 3:优雅，取值与时长见 ReaderPageTurnSpeed
     val pageAnimSpeed: Int = 2,
+    // 翻页音效 0:静音 1:薄纸 2:轻薄纸 3:厚纸 4:轻柔，取值与资源见 PageTurnSoundPlayer
+    val pageTurnSound: Int = 1,
+    // 翻页音效音量 0f..1f
+    val pageTurnVolume: Float = 0.8f,
     // Layout
     val shareLayout: Boolean = false,
     /** 阅读主题弹窗（背景网格）的列数，来自阅读设置 DataStore（2..6）。 */
@@ -433,6 +438,13 @@ data class ReadBookUiState(
         )
     }
 
+    fun updateBookNavigationTab(tab: ReaderBookSheetTab): ReadBookUiState {
+        val active = activeSheet as? ReadBookSheet.BookNavigation ?: return this
+        if (active.initialTab == tab) return this
+        val next = sheetStack.dropLast(1) + active.copy(initialTab = tab)
+        return copy(sheetStack = next.toImmutableList())
+    }
+
     fun clearSheets(): ReadBookUiState =
         copy(sheetStack = persistentListOf(), pendingEditedSource = null)
 
@@ -495,6 +507,10 @@ data class ReplaceRuleItemUi(
     val pattern: String,
     val replacement: String,
     val enabled: Boolean,
+    val scopeTitle: Boolean = false,
+    val scopeContent: Boolean = true,
+    val scope: String? = null,
+    val excludeScope: String? = null,
 )
 
 @Stable
@@ -503,6 +519,8 @@ data class ReadMenuConfig(
     val showTitleBarIcons: Boolean = false,
     val moreActionsLayout: String = "grid",
     val readMenuFloatingBottomBar: Boolean = true,
+    val readMenuFloatingMenu: Boolean = true,
+    val readMenuSliderShowTicks: Boolean = true,
     val readMenuBottomCornerRadius: Int = 32,
     val readMenuIconItemsPerRow: Int = 5,
     val readMenuIconRowCount: Int = 1,
@@ -521,6 +539,7 @@ data class ReadMenuConfig(
     val readMenuTextColor: Int = 0,
     val readMenuTextColorNight: Int = 0,
     val readMenuBlurAlpha: Int = 85,
+    val readMenuContainerOpacity: Int = 100,
     val readMenuBlurColor: Int = 0,
     val readMenuBlurColorNight: Int = 0,
     val readMenuPaletteStyle: String = "",
@@ -744,6 +763,7 @@ sealed interface ReadBookIntent {
 
     // Sheet / Dialog
     data class ShowSheet(val sheet: ReadBookSheet) : ReadBookIntent
+    data class UpdateBookNavigationTab(val tab: ReaderBookSheetTab) : ReadBookIntent
     data object DismissSheet : ReadBookIntent
     data class DismissSheetIfTop(val sheet: ReadBookSheet) : ReadBookIntent
     data class SetActiveSheet(val sheet: ReadBookSheet?) : ReadBookIntent
@@ -1752,6 +1772,16 @@ sealed interface ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
 
+    // 翻页音效只影响下一次翻页时播放的音色，不改变动画、页高或排版，无渲染副作用。
+    data class PageTurnSound(val value: Int) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+
+    // 翻页音效音量只影响下一次翻页时的播放增益，无渲染副作用。
+    data class PageTurnVolume(val value: Float) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+
     // --- Menu colors ---
     // 菜单外观是 Compose 时代新增的项（旧 View 无对应事件码）。它们只被阅读菜单读取，菜单由
     // menuConfig 状态反应式重组，因此不驱动正文渲染副作用。唯一例外是 MenuBgColor：状态栏图标
@@ -1974,6 +2004,12 @@ sealed interface ConfigUpdate {
     data class FloatingBottomBar(val value: Boolean) : ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
+    data class FloatingMenu(val value: Boolean) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+    data class SliderShowTicks(val value: Boolean) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
     data class MenuTopBarBlurMode(val value: Int) : ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
@@ -2006,6 +2042,9 @@ sealed interface ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
     data class MenuBlurAlpha(val value: Int) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+    data class MenuContainerOpacity(val value: Int) : ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
     data class MenuBlurColor(val color: Int) : ConfigUpdate {
@@ -2144,6 +2183,9 @@ sealed interface ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
     data class UseNewTocSheet(val value: Boolean) : ConfigUpdate {
+        override val actions = emptySet<ConfigUpdateAction>()
+    }
+    data class MoreActionsLayout(val value: String) : ConfigUpdate {
         override val actions = emptySet<ConfigUpdateAction>()
     }
     data class MaxLengthWithNoToc(val value: Int) : ConfigUpdate {

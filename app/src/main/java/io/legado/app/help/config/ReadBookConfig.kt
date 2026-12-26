@@ -43,6 +43,7 @@ object ReadBookConfig {
         this.readSettingsGateway = readSettingsGateway
         configStore.initConfigs()
         configStore.initShareConfig()
+        configStore.migrateDefaultPageTurnSoundIfNeeded()
     }
 
 
@@ -107,6 +108,8 @@ object ReadBookConfig {
     val readAloudDetachReminderEnabled get() = readSettings.readAloudDetachReminderEnabled
     val titleBarCompact get() = readSettings.titleBarCompact
     val readMenuFloatingBottomBar get() = readSettings.readMenuFloatingBottomBar
+    val readMenuFloatingMenu get() = readSettings.readMenuFloatingMenu
+    val readMenuSliderShowTicks get() = readSettings.readMenuSliderShowTicks
     val readMenuTopBarLiquidGlassButtons get() = readSettings.readMenuTopBarLiquidGlassButtons
     val readMenuTopBarMergeButtons get() = readSettings.readMenuTopBarMergeButtons
     val readMenuTopBarTitleCapsule get() = readSettings.readMenuTopBarTitleCapsule
@@ -134,13 +137,14 @@ object ReadBookConfig {
     val readMenuTopBarButtonScale
         get() = readSettings.readMenuTopBarButtonScale.coerceIn(80, 140)
     val readMenuBottomBarCapsule get() = readSettings.readMenuBottomBarCapsule
-    val readMenuBottomCornerRadius get() = readSettings.readMenuBottomCornerRadius.coerceIn(0, 32)
+    val readMenuBottomCornerRadius get() = readSettings.readMenuBottomCornerRadius.coerceIn(0, 40)
     val readMenuTopBarBlurMode get() = readSettings.readMenuTopBarBlurMode.coerceIn(0, 2)
     val readMenuBottomBarBlurMode get() = readSettings.readMenuBottomBarBlurMode.coerceIn(0, 2)
     val readMenuTopBarBlurStyle get() = readSettings.readMenuTopBarBlurStyle.coerceIn(0, 1)
     val readMenuBottomBarBlurStyle get() = readSettings.readMenuBottomBarBlurStyle.coerceIn(0, 1)
     val readMenuBlurRadius get() = readSettings.readMenuBlurRadius.coerceIn(0, 32)
     val readMenuBlurAlpha get() = readSettings.readMenuBlurAlpha.coerceIn(0, 100)
+    val readMenuContainerOpacity get() = readSettings.readMenuContainerOpacity.coerceIn(0, 100)
     val readMenuBlurColor get() = readSettings.readMenuBlurColor
     val readMenuBlurColorNight get() = readSettings.readMenuBlurColorNight
     val readMenuPaletteStyle get() = readSettings.readMenuPaletteStyle
@@ -615,6 +619,11 @@ object ReadBookConfig {
         // 翻页动画速度挡位 0:极速(240ms) 1:快速(300ms) 2:适中(360ms,默认) 3:优雅(540ms)。
         // 只改翻页动画的折算基准时长，不参与排版。
         private val pageAnimSpeed: Int = 2,
+        // 翻页音效 0:静音 1:薄纸(默认) 2:轻薄纸 3:厚纸 4:轻柔，取值与资源见 PageTurnSoundPlayer。
+        // 与速度挡位一样不随日夜/墨水屏分叉，直接写单一字段，不参与排版。
+        private val pageTurnSound: Int = 1,
+        // 翻页音效音量 0f..1f
+        private val pageTurnVolume: Float = 0.8f,
         val textFont: String = "",//字体
         val titleFont: String = "",//标题字体
         val headerFont: String = "",//页眉字体
@@ -802,6 +811,8 @@ object ReadBookConfig {
             "pageAnim" to pageAnim,
             "pageAnimEInk" to pageAnimEInk,
             "pageAnimSpeed" to pageAnimSpeed,
+            "pageTurnSound" to pageTurnSound,
+            "pageTurnVolume" to pageTurnVolume,
             "textFont" to textFont,
             "titleFont" to titleFont,
             "headerFont" to headerFont,
@@ -994,6 +1005,12 @@ object ReadBookConfig {
         /** 翻页速度挡位不随日夜/墨水屏分叉，直接写单一字段。 */
         fun withPageAnimSpeed(speed: Int): Config = copy(pageAnimSpeed = speed)
 
+        /** 翻页音效不随日夜/墨水屏分叉，直接写单一字段。 */
+        fun withPageTurnSound(sound: Int): Config = copy(pageTurnSound = sound)
+
+        /** 翻页音效音量不随日夜/墨水屏分叉，直接写单一字段。 */
+        fun withPageTurnVolume(volume: Float): Config = copy(pageTurnVolume = volume)
+
         // Public getters for mode-specific values (for ReadBookStyleConfig)
         fun getDarkStatusIcon(): Boolean = darkStatusIcon
         fun getDarkStatusIconNight(): Boolean = darkStatusIconNight
@@ -1004,6 +1021,8 @@ object ReadBookConfig {
         fun getPageAnim(): Int = pageAnim
         fun getPageAnimEInk(): Int = pageAnimEInk
         fun getPageAnimSpeed(): Int = pageAnimSpeed
+        fun getPageTurnSound(): Int = pageTurnSound
+        fun getPageTurnVolume(): Float = pageTurnVolume
 
         fun withCurBg(bgType: Int, bg: String): Config =
             ReadStyleResolver.withCurrentBackground(this, bgType, bg)

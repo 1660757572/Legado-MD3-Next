@@ -123,6 +123,7 @@ fun TextProcessingSheet(
     var replaceQuery by rememberSaveable(show) { mutableStateOf("") }
     var contentQuery by rememberSaveable(show) { mutableStateOf("") }
     var replaceFilter by rememberSaveable(show) { mutableStateOf(ReplaceFilter.Effective) }
+    var replaceScope by rememberSaveable(show) { mutableStateOf(0) }
 
     val maxHeight = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp() * 0.72f
@@ -162,6 +163,12 @@ fun TextProcessingSheet(
             ),
             selectedTabIndex = pagerState.currentPage,
             onTabSelected = { scope.launch { pagerState.animateScrollToPage(it) } },
+            onTabLongClick = { index ->
+                if (index == 0) {
+                    onDismissRequest()
+                    onIntent(ReadBookIntent.MenuSettingReplace)
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
@@ -206,10 +213,13 @@ fun TextProcessingSheet(
             ) {
                 if (page == 0) {
                     ReplaceRulesPage(
+                        book = book,
                         query = replaceQuery,
                         onQueryChange = { replaceQuery = it },
                         filter = replaceFilter,
                         onFilterChange = { replaceFilter = it },
+                        scope = replaceScope,
+                        onScopeChange = { replaceScope = it },
                         allRules = allRules,
                         effectiveRules = effectiveRules,
                         replaceEnabled = replaceEnabled,
@@ -240,28 +250,71 @@ fun TextProcessingSheet(
     )
 }
 
+/**
+ * 与 [ContentProcessor] 加载标题替换规则时的 DAO 条件保持一致：
+ * 已启用、开启标题作用域、scope 为空或包含当前书名/书源，且未被 excludeScope 排除。
+ */
+private fun ReplaceRuleItemUi.appliesToBookTitle(
+    bookName: String,
+    bookOrigin: String,
+    replaceEnabled: Boolean,
+): Boolean {
+    if (!replaceEnabled || !enabled || !scopeTitle) return false
+    val included = scope.isNullOrBlank() ||
+        scope.contains(bookName) ||
+        (bookOrigin.isNotBlank() && scope.contains(bookOrigin))
+    if (!included) return false
+    val excluded = excludeScope != null && (
+        excludeScope.contains(bookName) ||
+            (bookOrigin.isNotBlank() && excludeScope.contains(bookOrigin))
+        )
+    return !excluded
+}
+
 @Composable
 private fun ReplaceRulesPage(
+    book: Book?,
     query: String,
     onQueryChange: (String) -> Unit,
     filter: ReplaceFilter,
     onFilterChange: (ReplaceFilter) -> Unit,
+    scope: Int,
+    onScopeChange: (Int) -> Unit,
     allRules: List<ReplaceRuleItemUi>,
     effectiveRules: List<ReplaceRule>,
     replaceEnabled: Boolean,
     onIntent: (ReadBookIntent) -> Unit,
 ) {
+    val bookName = book?.name.orEmpty()
+    val bookOrigin = book?.origin.orEmpty()
     val effectiveIds = remember(effectiveRules) { effectiveRules.mapTo(hashSetOf()) { it.id } }
-    var rules by remember(allRules, effectiveIds, filter, query) {
+    var rules by remember(
+        allRules,
+        effectiveIds,
+        filter,
+        query,
+        scope,
+        replaceEnabled,
+        bookName,
+        bookOrigin,
+    ) {
         mutableStateOf(
             allRules.filter { rule ->
+                val matchesScope = if (scope == 0) rule.scopeContent else rule.scopeTitle
                 val matchesFilter = when (filter) {
                     ReplaceFilter.All -> true
                     ReplaceFilter.Enabled -> rule.enabled
                     ReplaceFilter.Disabled -> !rule.enabled
-                    ReplaceFilter.Effective -> rule.id in effectiveIds
+                    // 正文替换以 ContentProcessor 实际收集到的命中规则为准；标题替换不进入
+                    // effectiveReplaceRules，这里按 ContentProcessor 同一套书源/书名范围规则
+                    // 计算，并且仅当本书净化开启时才视为生效。
+                    ReplaceFilter.Effective -> if (scope == 1) {
+                        rule.appliesToBookTitle(bookName, bookOrigin, replaceEnabled)
+                    } else {
+                        rule.id in effectiveIds
+                    }
                 }
-                matchesFilter && rule.matches(query)
+                matchesScope && matchesFilter && rule.matches(query)
             }
         )
     }
@@ -285,6 +338,18 @@ private fun ReplaceRulesPage(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        CardTabRow(
+            tabTitles = listOf(
+                stringResource(R.string.content),
+                stringResource(R.string.title),
+            ),
+            selectedTabIndex = scope,
+            onTabSelected = onScopeChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 8.dp),
+            scrollable = false,
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()

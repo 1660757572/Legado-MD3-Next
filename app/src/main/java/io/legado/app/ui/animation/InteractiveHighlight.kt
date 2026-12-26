@@ -25,6 +25,8 @@ import org.intellij.lang.annotations.Language
 class InteractiveHighlight(
     val animationScope: CoroutineScope,
     val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
+    /** 高光叠加强度：阅读器降低模糊半径后背景提亮变弱，需要按比例补偿按压高光。 */
+    val intensity: Float = 1f,
     /** 按下 / 松开回调：用来给按钮配一声短触感，弥补轻形变在玻璃按钮上感知弱的问题。 */
     val onPressChanged: ((pressed: Boolean) -> Unit)? = null,
 ) {
@@ -68,13 +70,13 @@ class InteractiveHighlight(
             val progress = pressProgressAnimation.value
             if (progress > 0f) {
                 drawRect(
-                    Color.White.copy(0.06f * progress),
+                    Color.White.copy(0.06f * intensity * progress),
                     blendMode = BlendMode.Plus
                 )
                 shader.apply {
                     val currentPosition = position(size, positionAnimation.value)
                     setFloatUniform("size", size.width, size.height)
-                    setColorUniform("color", Color.White.copy(0.12f * progress).toArgb())
+                    setColorUniform("color", Color.White.copy(0.12f * intensity * progress).toArgb())
                     setFloatUniform("radius", size.minDimension * 1.2f)
                     setFloatUniform(
                         "position",

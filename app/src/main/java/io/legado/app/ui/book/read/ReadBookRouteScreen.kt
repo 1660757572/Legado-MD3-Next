@@ -175,11 +175,11 @@ fun ReadBookRouteScreen(
     onEffectsReady: () -> Unit = {},
     onOpenSearch: (word: String?, bookUrl: String, autoFocus: Boolean) -> Unit = { _, _, _ -> },
     onOpenBookInfo: (name: String, author: String, bookUrl: String) -> Unit,
-    /** 阅读菜单「知识」页下钻到人物 / 关系网 / 知识条目 / 剧情事件详情页；null 时退回书籍详情页。 */
+    /** 阅读菜单「知识」页下钻到人物 / 关系详情 / 世界知识条目 / 剧情事件列表；null 时退回书籍详情页。 */
     onOpenBookCharacter: ((bookUrl: String, characterId: String) -> Unit)? = null,
-    onOpenBookCharacterNetwork: ((bookUrl: String) -> Unit)? = null,
+    onOpenBookRelation: ((bookUrl: String, relationId: String) -> Unit)? = null,
     onOpenBookKnowledge: ((bookUrl: String, entryId: String) -> Unit)? = null,
-    onOpenBookEvent: ((bookUrl: String, eventId: String) -> Unit)? = null,
+    onOpenBookEventList: ((bookUrl: String) -> Unit)? = null,
     onOpenToc: (bookUrl: String, initialPage: Int) -> Unit,
     /** 「本地目录规则」：菜单入口打开规则预览页；应用结果由宿主的书页结果通道回灌。 */
     onOpenTocRulePreview: (bookUrl: String, tocRegex: String?) -> Unit = { _, _ -> },
@@ -301,9 +301,9 @@ fun ReadBookRouteScreen(
     val useMenuHazeSource = state.menuConfig.readMenuTopBarBlurMode == ReadMenuBlurMode.Haze ||
             state.menuConfig.readMenuBottomBarBlurMode == ReadMenuBlurMode.Haze ||
             (
-                    !state.menuConfig.readMenuFloatingBottomBar &&
-                            state.menuConfig.readMenuBottomBarBlurMode == ReadMenuBlurMode.LiquidGlass
-                    )
+                    !state.menuConfig.readMenuFloatingBottomBar ||
+                    !state.menuConfig.readMenuFloatingMenu
+                    ) && state.menuConfig.readMenuBottomBarBlurMode == ReadMenuBlurMode.LiquidGlass
     val canHandleBack = isTopRoute
 
     // 「返回」在这里有两种归属：
@@ -826,6 +826,13 @@ fun ReadBookRouteScreen(
             // （首个可读页之前、退出之后）仍由根层兜底。
             val readerCanvasVisible = hasReadablePage && !readerTransitioningOut
             val readerTransitionMode = ReaderTransitionMode.fromPageAnim(controller.pageAnim)
+            // 订阅 viewport StateFlow：首次进入时 viewport 尚未就绪，旧写法 remember(...) 缓存了 false，
+            // 导致双页仿真退化成单页，直到重设翻页动画触发 styleConfig 变化才恢复。
+            val readerViewport by controller.layoutController.viewport.collectAsStateWithLifecycle()
+            val readerDoubleColumnActive =
+                remember(readerViewport, displayConfiguration, state.styleConfig) {
+                    controller.composeDoubleColumnActive
+                }
             if (!readerCanvasVisible && !readerTransitioningOut) {
                 // 归因用：成对 marker 夹住子树，其间隔即该子树的组合耗时（都在
                 // `Compose:recompose` 之内）。子系统不用 tracing 时 marker 是空操作。
@@ -849,6 +856,8 @@ fun ReadBookRouteScreen(
                     hostPages = displayedReaderPageWindow ?: readerPageWindow,
                     redrawRevision = readerRenderState.redrawRevision,
                     transitionMode = readerTransitionMode,
+                    doubleColumnActive = readerDoubleColumnActive,
+                    showBookGutter = readPreferences.showBookGutter,
                     pageTurnSpeed = ReaderPageTurnSpeed.fromValue(state.styleConfig.pageAnimSpeed),
                 backgroundColor = readerSurfaceColor,
                 backgroundImage = readerBackground.drawable,
@@ -884,6 +893,8 @@ fun ReadBookRouteScreen(
                 onPreviousPage = { controller.completeComposePageTurn(PageDirection.PREV) },
                 onNextPage = { controller.completeComposePageTurn(PageDirection.NEXT) },
                     onPageBoundaryReached = controller::showComposePageBoundary,
+                    // 翻页音效跟着翻页动作起帧就响，不等动画播完（慢半拍听着像卡了）。
+                    onPageTurnStarted = controller::notifyPageTurnStarted,
                     // 放行条件读取"书中是否还有邻章"（旧 View hasNextChapter/hasPrevChapter），
                     // 而不是邻章当前是否已排版完成：两章交接期间排版批次可能还没落地。
                     hasNextChapter = controller::hasNextComposeChapter,
@@ -980,6 +991,7 @@ fun ReadBookRouteScreen(
             styleConfig = state.styleConfig,
             preferences = readPreferences,
             isDarkTheme = isDarkTheme,
+            showSliderTicks = state.menuConfig.readMenuSliderShowTicks,
         ) {
             ReadBookMenuBar(
                 state = state,
@@ -996,6 +1008,13 @@ fun ReadBookRouteScreen(
                 backdrop = menuBackdrop,
                 hazeState = if (useMenuHazeSource) menuHazeState else null,
                 seekState = viewModel.seekState,
+                onOpenTextSelectMenuConfig = {
+                    viewModel.onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.TextSelectMenuConfig))
+                },
+                onPickBookmarkBadgeImage = { bookmarkBadgeImagePicker.launch("image/*") },
+                onResetBookmarkBadge = {
+                    viewModel.onIntent(ReadBookIntent.ClearBookmarkBadgeImage)
+                },
             )
             ReadBookSearchBar(state = state, onIntent = viewModel::onIntent)
             ReadBookFloatingActionBar(
@@ -1089,20 +1108,22 @@ fun ReadBookRouteScreen(
                                             state.book?.bookUrl?.let { onOpenToc(it, page) }
                                         },
                                         onOpenBookCharacter = { bookUrl, characterId ->
-                                            dismissSheet()
+                                            // 保持信息 sheet 的打开状态，从详情页返回阅读时直接恢复原 sheet。
                                             onOpenBookCharacter?.invoke(bookUrl, characterId)
                                         },
-                                        onOpenBookCharacterNetwork = { bookUrl ->
-                                            dismissSheet()
-                                            onOpenBookCharacterNetwork?.invoke(bookUrl)
+                                        onOpenBookRelation = { bookUrl, relationId ->
+                                            onOpenBookRelation?.invoke(bookUrl, relationId)
                                         },
                                         onOpenBookKnowledge = { bookUrl, entryId ->
-                                            dismissSheet()
                                             onOpenBookKnowledge?.invoke(bookUrl, entryId)
                                         },
-                                        onOpenBookEvent = { bookUrl, eventId ->
-                                            dismissSheet()
-                                            onOpenBookEvent?.invoke(bookUrl, eventId)
+                                        onOpenBookEventList = { bookUrl ->
+                                            onOpenBookEventList?.invoke(bookUrl)
+                                        },
+                                        onTabChanged = { tab ->
+                                            viewModel.onIntent(
+                                                ReadBookIntent.UpdateBookNavigationTab(tab)
+                                            )
                                         },
                                         bookSource = state.bookSource,
                                         onOpenChapterUrl = { viewModel.onIntent(ReadBookIntent.OpenChapterUrl) },

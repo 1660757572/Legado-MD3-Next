@@ -4,6 +4,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -25,6 +26,7 @@ import kotlin.math.roundToInt
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiSlider
+import ui.feice.mochi.basic.MochiSliderDefaults
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
 
@@ -90,6 +92,7 @@ internal fun AppMochiSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
     onValueChangeFinished: (() -> Unit)?,
+    showTicks: Boolean = true,
 ) {
     fun snap(candidate: Float): Float {
         val clamped = candidate.coerceIn(valueRange)
@@ -114,6 +117,11 @@ internal fun AppMochiSlider(
         valueRange = valueRange,
         steps = steps,
         onValueChangeFinished = onValueChangeFinished,
+        colors = if (showTicks) {
+            MochiSliderDefaults.colors()
+        } else {
+            MochiSliderDefaults.colors(tick = Color.Transparent)
+        },
         modifier = modifier
             .minimumInteractiveComponentSize()
             .onKeyEvent { event ->

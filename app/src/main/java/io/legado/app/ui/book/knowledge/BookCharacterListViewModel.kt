@@ -5,11 +5,17 @@ import androidx.lifecycle.viewModelScope
 import io.legado.app.R
 import io.legado.app.data.entities.AiArtifact
 import io.legado.app.data.entities.BookCharacterProfile
+import io.legado.app.domain.gateway.AiProfileGateway
 import io.legado.app.domain.gateway.BookKnowledgeGateway
+import io.legado.app.domain.model.AiImageModels
+import io.legado.app.domain.model.AiTaskType
 import io.legado.app.help.readaloud.cast.CastProfileMirror
 import io.legado.app.domain.usecase.IdentifyBookCharactersUseCase
+import io.legado.app.ui.ai.chat.AiChatModelUi
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonArray
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,6 +41,7 @@ class BookCharacterListViewModel(
     bookUrl: String,
     private val bookKnowledgeGateway: BookKnowledgeGateway,
     private val identifyBookCharacters: IdentifyBookCharactersUseCase,
+    private val aiProfileGateway: AiProfileGateway,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -46,11 +54,13 @@ class BookCharacterListViewModel(
 
     private var allProfiles: List<BookCharacterProfile> = emptyList()
     private var identifiedCandidates: List<IdentifyBookCharactersUseCase.Candidate> = emptyList()
+    private var availableModels: ImmutableList<AiChatModelUi> = persistentListOf()
 
     init {
         load()
         loadPersistedCandidates()
         observeIdentifyTask()
+        observeAvailableModels()
     }
 
     fun onIntent(intent: CharacterListIntent) {
@@ -79,7 +89,7 @@ class BookCharacterListViewModel(
             }
             CharacterListIntent.OpenAiIdentify -> _uiState.update {
                 it.copy(
-                    aiSheet = it.aiSheet ?: CharacterIdentifySheet(),
+                    aiSheet = (it.aiSheet ?: CharacterIdentifySheet(availableModels = availableModels)).copy(availableModels = availableModels),
                     isAiSheetVisible = true,
                 )
             }
@@ -89,6 +99,7 @@ class BookCharacterListViewModel(
             is CharacterListIntent.SetAiIdentifyReasoningLevel -> _uiState.update { state ->
                 state.copy(aiSheet = state.aiSheet?.copy(reasoningLevel = intent.level))
             }
+            is CharacterListIntent.SelectAiIdentifyModel -> selectAiModel(intent.modelId)
             is CharacterListIntent.ToggleAiCandidate -> _uiState.update { state ->
                 state.copy(aiSheet = state.aiSheet?.copy(candidates = state.aiSheet.candidates.map { candidate ->
                     if (candidate.id == intent.id) candidate.copy(selected = !candidate.selected) else candidate
@@ -164,7 +175,7 @@ class BookCharacterListViewModel(
                 if (sheet?.loading == true || sheet?.candidates?.isNotEmpty() == true) state else {
                     state.copy(
                         aiSheet = sheet?.copy(candidates = mapped)
-                            ?: CharacterIdentifySheet(candidates = mapped)
+                            ?: CharacterIdentifySheet(availableModels = availableModels, candidates = mapped)
                     )
                 }
             }
@@ -177,7 +188,7 @@ class BookCharacterListViewModel(
             identifyBookCharacters.observeTask(bookUrl).collectLatest { task ->
                 when (task?.status) {
                     AiArtifact.STATUS_RUNNING -> _uiState.update { state ->
-                        val sheet = state.aiSheet ?: CharacterIdentifySheet()
+                        val sheet = state.aiSheet ?: CharacterIdentifySheet(availableModels = availableModels)
                         state.copy(
                             aiSheet = sheet.copy(
                                 loading = true,
@@ -193,7 +204,7 @@ class BookCharacterListViewModel(
                         identifiedCandidates = identifyBookCharacters.decodeCandidates(task.output)
                         _uiState.update { state ->
                             state.copy(
-                                aiSheet = (state.aiSheet ?: CharacterIdentifySheet()).copy(
+                                aiSheet = (state.aiSheet ?: CharacterIdentifySheet(availableModels = availableModels)).copy(
                                     loading = false,
                                     error = null,
                                     candidates = identifiedCandidates.toCandidateUi(),
@@ -206,7 +217,7 @@ class BookCharacterListViewModel(
 
                     AiArtifact.STATUS_FAILED -> _uiState.update { state ->
                         state.copy(
-                            aiSheet = (state.aiSheet ?: CharacterIdentifySheet()).copy(
+                            aiSheet = (state.aiSheet ?: CharacterIdentifySheet(availableModels = availableModels)).copy(
                                 loading = false,
                                 error = task.errorMessage ?: appCtx.getString(R.string.load_failed),
                             )
@@ -219,6 +230,64 @@ class BookCharacterListViewModel(
         }
     }
 
+    private fun observeAvailableModels() {
+        viewModelScope.launch {
+            combine(
+                aiProfileGateway.observeModels(),
+                aiProfileGateway.observeProviders(),
+            ) { models, providers -> models to providers }
+                .collect { (models, providers) ->
+                    val preset = runCatching {
+                        aiProfileGateway.getTaskPreset(AiTaskType.IDENTIFY_CHARACTERS)
+                    }.getOrNull()
+                    val selectedId = preset?.model?.id.orEmpty()
+                    val providerNames = providers.associate { it.id to it.name }
+                    val providersById = providers.associateBy { it.id }
+                    val textModels = models.filter { model ->
+                        model.enabled && providersById[model.providerId]?.let { provider ->
+                            AiImageModels.isTextModel(
+                                provider.protocol,
+                                model.modelId,
+                                model.capabilities
+                            )
+                        } == true
+                    }.map { model ->
+                        AiChatModelUi(
+                            id = model.id,
+                            displayName = model.displayName.ifBlank { model.modelId },
+                            providerName = providerNames[model.providerId].orEmpty(),
+                            selected = model.id == selectedId
+                        )
+                    }.toImmutableList()
+                    availableModels = textModels
+                    _uiState.update { state ->
+                        state.copy(aiSheet = state.aiSheet?.copy(availableModels = textModels))
+                    }
+                }
+        }
+    }
+
+    private fun selectAiModel(modelId: String) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    aiProfileGateway.setTaskModel(AiTaskType.IDENTIFY_CHARACTERS, modelId)
+                }
+            }.onSuccess {
+                availableModels = availableModels.map { model ->
+                    model.copy(selected = model.id == modelId)
+                }.toImmutableList()
+                _uiState.update { state ->
+                    state.copy(aiSheet = state.aiSheet?.copy(availableModels = availableModels))
+                }
+            }.onFailure { error ->
+                _effects.tryEmit(
+                    CharacterListEffect.ShowToast(error.message ?: appCtx.getString(R.string.load_failed))
+                )
+            }
+        }
+    }
+
     private fun identifyCharacters() {
         val bookUrl = _uiState.value.bookUrl
         viewModelScope.launch {
@@ -227,6 +296,7 @@ class BookCharacterListViewModel(
                     aiSheet = CharacterIdentifySheet(
                         reasoningLevel = _uiState.value.aiSheet?.reasoningLevel
                             ?: io.legado.app.domain.model.AiReasoningLevel.AUTO,
+                        availableModels = availableModels,
                         loading = true,
                         startedAt = System.currentTimeMillis()
                     ),
@@ -247,6 +317,7 @@ class BookCharacterListViewModel(
                 _uiState.update {
                     it.copy(
                         aiSheet = CharacterIdentifySheet(
+                            availableModels = availableModels,
                             error = e.localizedMessage ?: appCtx.getString(R.string.load_failed)
                         ),
                         isAiSheetVisible = true,

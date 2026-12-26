@@ -39,6 +39,7 @@ enum class ReadSetting(
     Underline("reading.underline", R.string.use_underline, ReadSettingSection.Screen),
     SliderMode("reading.slider_mode", R.string.read_slider_mode, ReadSettingSection.PageControl),
     DoublePage("reading.double_page", R.string.double_page_horizontal, ReadSettingSection.PageControl),
+    ShowBookGutter("reading.show_book_gutter", R.string.show_book_gutter, ReadSettingSection.PageControl),
     ProgressBar("reading.progress_bar", R.string.progress_bar_behavior, ReadSettingSection.PageControl),
     MouseWheel("reading.mouse_wheel", R.string.mouse_wheel_page, ReadSettingSection.PageControl),
     VolumeKeys("reading.volume_keys", R.string.volume_key_page, ReadSettingSection.PageControl,

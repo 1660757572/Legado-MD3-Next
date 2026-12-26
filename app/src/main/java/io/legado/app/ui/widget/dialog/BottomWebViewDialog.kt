@@ -97,6 +97,8 @@ import org.koin.android.ext.android.inject
 import java.io.ByteArrayInputStream
 import java.lang.ref.WeakReference
 import java.util.Date
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view),
@@ -105,6 +107,23 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
     companion object {
         const val DEFAULT_JS_INJECT_URL = "https://legado-inject-js.internal"
         private const val ARG_HEIGHT_PERCENT = "heightPercent"
+        // preloadJs 可能达到数 MB（书源 showBrowser 注入脚本），放进 Fragment arguments 会在
+        // Activity onStop 保存状态时触发 TransactionTooLargeException。改为进程内 token 引用，
+        // Bundle 里只保留很小的 token；进程重建后 token 丢失则退回重新请求 URL。
+        private const val ARG_PAYLOAD_KEY = "payloadKey"
+        private val payloads = ConcurrentHashMap<String, Payload>()
+
+        private data class Payload(
+            val html: String?,
+            val preloadJs: String?,
+        )
+
+        private fun putPayload(html: String?, preloadJs: String?): String? {
+            if (html == null && preloadJs == null) return null
+            val key = UUID.randomUUID().toString()
+            payloads[key] = Payload(html, preloadJs)
+            return key
+        }
     }
 
     constructor(
@@ -120,8 +139,7 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
             putString("sourceKey", sourceKey)
             putInt("bookType", bookType)
             putString("url", url)
-            putString("html", html)
-            putString("preloadJs", preloadJs)
+            putString(ARG_PAYLOAD_KEY, putPayload(html, preloadJs))
             putString("config", config)
             putInt(ARG_HEIGHT_PERCENT, heightPercent)
         }
@@ -501,11 +519,12 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
                 }
                 val analyzeUrl =
                     AnalyzeUrl(url, source = source, coroutineContext = coroutineContext)
-                val html = args.getString("html") ?: analyzeUrl.getStrResponseAwait().body
+                val payload = args.getString(ARG_PAYLOAD_KEY)?.let { payloads[it] }
+                val html = payload?.html ?: analyzeUrl.getStrResponseAwait().body
                 if (html.isNullOrEmpty()) {
                     throw NoStackTraceException("html is NullOrEmpty")
                 }
-                preloadJs = args.getString("preloadJs")
+                preloadJs = payload?.preloadJs
                 val spliceHtml = buildSpliceHtml(html)
                 val bookType = args.getInt("bookType", 0)
                 activity?.runOnUiThread {
@@ -685,6 +704,11 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
                 Base64.decode(data.split(",").getOrNull(1) ?: "", Base64.DEFAULT)
             }.getOrNull()
         }
+    }
+
+    override fun onDestroy() {
+        arguments?.getString(ARG_PAYLOAD_KEY)?.let { payloads.remove(it) }
+        super.onDestroy()
     }
 
     override fun onDestroyView() {

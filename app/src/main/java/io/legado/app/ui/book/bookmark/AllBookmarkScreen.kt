@@ -213,9 +213,21 @@ fun AllBookmarkScreen(
                                     AppActionGroup(
                                         id = "notes_sort",
                                         actions = persistentListOf(
-                                            AppAction("sort_title", stringResource(R.string.notes_sort_title)),
-                                            AppAction("sort_author", stringResource(R.string.notes_sort_author)),
-                                            AppAction("sort_recent", stringResource(R.string.notes_sort_recent)),
+                                            AppAction(
+                                                id = "sort_title",
+                                                label = stringResource(R.string.notes_sort_title),
+                                                selected = state.sort == BookmarkSort.Title,
+                                            ),
+                                            AppAction(
+                                                id = "sort_author",
+                                                label = stringResource(R.string.notes_sort_author),
+                                                selected = state.sort == BookmarkSort.Author,
+                                            ),
+                                            AppAction(
+                                                id = "sort_recent",
+                                                label = stringResource(R.string.notes_sort_recent),
+                                                selected = state.sort == BookmarkSort.RecentRead,
+                                            ),
                                         ),
                                     ),
                                 ),

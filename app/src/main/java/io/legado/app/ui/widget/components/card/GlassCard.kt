@@ -11,6 +11,7 @@ import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -27,6 +28,12 @@ import ui.feice.mochi.shape.MochiRoundedRectangle
 
 /** 紧凑方卡（TinySettingItem 等）的圆角，卡片与菜单触发的裁剪形状共用。 */
 val CompactCardCornerRadius: Dp = 12.dp
+
+/**
+ * 局部容器不透明度（仅 [NormalCard] 生效）。
+ * 阅读界面的「容器不透明度」通过它只影响阅读菜单里的卡片，不波及其他页面的 NormalCard。
+ */
+val LocalCardContainerAlpha = compositionLocalOf { 1f }
 
 /**
  * [BaseCard] 系列卡片实际采用的形状。
@@ -226,7 +233,7 @@ fun NormalCard(
         border = border,
         forcedBorderColor = forcedBorderColor,
         forcedBorderWidthExtra = forcedBorderWidthExtra,
-        alpha = 1f,
+        alpha = LocalCardContainerAlpha.current,
         useItemBackground = false,
         content = content
     )

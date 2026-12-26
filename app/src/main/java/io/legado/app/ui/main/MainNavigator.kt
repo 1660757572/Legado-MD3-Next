@@ -304,6 +304,7 @@ object MainNavigator {
             }
 
             is MainRouteBookCharacterDetail,
+            is MainRouteBookRelationDetail,
             is MainRouteBookCharacterNetwork,
             is MainRouteBookCharacterList,
             is MainRouteBookVoiceCasting,
@@ -317,6 +318,7 @@ object MainNavigator {
                     currentRoute is MainRouteBookInfo ||
                     currentRoute is MainRouteBookInfoEdit ||
                     currentRoute is MainRouteBookCharacterDetail ||
+                    currentRoute is MainRouteBookRelationDetail ||
                     currentRoute is MainRouteBookCharacterNetwork ||
                     currentRoute is MainRouteBookCharacterList ||
                     currentRoute is MainRouteBookVoiceCasting ||

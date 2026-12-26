@@ -3,7 +3,6 @@ package io.legado.app.ui.main.home
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,18 +24,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -45,10 +42,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import io.legado.app.R
 import io.legado.app.data.entities.Book
+import io.legado.app.help.coil.CoverExtras
 import io.legado.app.ui.main.bookCoverSharedElementKey
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.theme.MochiGlow
-import io.legado.app.ui.theme.forGlowTint
 import io.legado.app.ui.theme.rememberImageSeedColor
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.button.series.SmallTonalButton
@@ -66,8 +62,8 @@ import ui.feice.mochi.shape.MochiRoundedRectangle
 /**
  * 首页书列清单的独立二级页（原先是全高 sheet）。
  *
- * 数据与首页共用 [HomeViewModel]：待读 / 在读两条清单本来就是同一份 Book 流派生出来的，
- * 单独复制一套查询会引入两份不一致的排序与私密过滤规则。
+ * 数据与首页口径一致（待读 / 在读），但走独立的轻量 [HomeBookListViewModel]，
+ * 不再为二级页新建一份完整的 [HomeViewModel]。
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -76,7 +72,7 @@ fun HomeBookListRouteScreen(
     onBackClick: () -> Unit,
     onOpenBook: (Book) -> Unit,
     onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
-    viewModel: HomeViewModel = koinViewModel(),
+    viewModel: HomeBookListViewModel = koinViewModel(),
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -122,29 +118,24 @@ fun HomeBookListRouteScreen(
     }
 
     val listState = rememberLazyListState()
-    // 顶部柔光：颜色取排在第一本书的封面，随上滑距离淡出，滑过约 320dp 完全消失。
+    // 主操作按钮的强调色取排在第一本书的封面，和书籍详情页「开始阅读」保持一致。
     val imageLoader = koinInject<ImageLoader>()
-    val glowCoverPath = books.firstOrNull()?.coverPath
-    val glowSeed = rememberImageSeedColor(
+    val firstBook = books.firstOrNull()
+    val firstCoverRequestKey = remember(firstBook?.coverPath, firstBook?.origin) {
+        listOf(firstBook?.coverPath, firstBook?.origin)
+    }
+    val firstCoverSeed = rememberImageSeedColor(
         imageLoader = imageLoader,
-        data = glowCoverPath,
-        requestKey = glowCoverPath,
-    )
-    val glowTint = (glowSeed ?: LegadoTheme.colorScheme.primary)
-        .forGlowTint(LegadoTheme.isDark)
-    val dark = LegadoTheme.isDark
-    val glowFadeDistancePx = with(LocalDensity.current) { GLOW_FADE_DISTANCE.toPx() }
-    // 上滑距离要把「已经滑过去的整行」算进来：只看 firstVisibleItemScrollOffset 时，
-    // 第一行一出顶就归零，看起来像直接消失。行高取当前首个可见行的高度做估算。
-    val glowAlpha by remember(listState, glowFadeDistancePx) {
-        derivedStateOf {
-            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
-                ?: return@derivedStateOf 0f
-            val rowHeight = first.size.takeIf { it > 0 }?.toFloat() ?: glowFadeDistancePx
-            val scrolled = listState.firstVisibleItemIndex * rowHeight +
-                listState.firstVisibleItemScrollOffset
-            (1f - scrolled / glowFadeDistancePx).coerceIn(0f, 1f)
-        }
+        data = firstBook?.coverPath,
+        requestKey = firstCoverRequestKey,
+    ) {
+        extras[CoverExtras.SourceOrigin] = firstBook?.origin
+    }
+    val startContainerColor = firstCoverSeed ?: LegadoTheme.colorScheme.primary
+    val startContentColor = if (startContainerColor.luminance() < 0.45f) {
+        Color.White
+    } else {
+        Color.Black
     }
 
     AppScaffold(
@@ -162,25 +153,6 @@ fun HomeBookListRouteScreen(
             modifier = Modifier
                 .fillMaxSize(),
         ) {
-            if (MochiGlow.enabled && books.isNotEmpty() && glowAlpha > 0f) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val center = Offset(52.dp.toPx(), padding.calculateTopPadding().toPx() + 54.dp.toPx())
-                    // 柔光尺寸在 156dp 基础上放大 35%。
-                    val radius = 210.6.dp.toPx()
-                    val strength = (if (dark) 0.24375f else 0.192f) * glowAlpha
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0f to glowTint.copy(alpha = strength),
-                            0.55f to glowTint.copy(alpha = strength * 0.45f),
-                            1f to glowTint.copy(alpha = 0f),
-                            center = center,
-                            radius = radius,
-                        ),
-                        center = center,
-                        radius = radius,
-                    )
-                }
-            }
             when {
                 // 冷启动还没拿到书架流：先画骨架，不要先闪一屏「还没有书」。
                 !state.listsReady -> BookListSkeleton(padding)
@@ -216,6 +188,8 @@ fun HomeBookListRouteScreen(
                                 index = index,
                                 showProgress = kind == HomeBookListKind.InProgress,
                                 startText = stringResource(startTextRes),
+                                startContainerColor = startContainerColor,
+                                startContentColor = startContentColor,
                                 sharedCoverKey = sharedCoverKey,
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
@@ -252,7 +226,8 @@ private fun ListDivider() {
             modifier = Modifier
                 .fillMaxWidth(LIST_DIVIDER_WIDTH_FRACTION)
                 .align(Alignment.Center),
-            color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+            thickness = 0.25.dp,
+            color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
         )
     }
 }
@@ -263,6 +238,8 @@ private fun BookListRow(
     index: Int,
     showProgress: Boolean,
     startText: String,
+    startContainerColor: Color,
+    startContentColor: Color,
     sharedCoverKey: String?,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
@@ -287,7 +264,7 @@ private fun BookListRow(
         )
         Box(
             modifier = Modifier
-                .width(43.2.dp)
+                .width(BOOK_LIST_COVER_WIDTH)
                 .aspectRatio(5f / 7f),
         ) {
             BookshelfCover(
@@ -343,15 +320,18 @@ private fun BookListRow(
                 }
             }
         }
-        SmallTonalButton(
-            onClick = onStart,
-            modifier = Modifier
-                .width(84.dp)
-                .height(36.dp),
-            text = startText,
-            containerColor = LegadoTheme.colorScheme.surfaceContainerHigh,
-            contentColor = LegadoTheme.colorScheme.onSurface,
-        )
+        // 只有第一本给主操作按钮，其余行只作为打开详情入口。
+        if (index == 0) {
+            SmallTonalButton(
+                onClick = onStart,
+                modifier = Modifier
+                    .width(84.dp)
+                    .height(36.dp),
+                text = startText,
+                containerColor = startContainerColor,
+                contentColor = startContentColor,
+            )
+        }
     }
 }
 
@@ -379,7 +359,7 @@ private fun BookListSkeleton(padding: PaddingValues) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SkeletonBlock(width = 12.dp, height = 12.dp)
-                SkeletonBlock(width = 43.2.dp, height = 60.48.dp)
+                SkeletonBlock(width = BOOK_LIST_COVER_WIDTH, height = BOOK_LIST_COVER_HEIGHT)
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -387,11 +367,13 @@ private fun BookListSkeleton(padding: PaddingValues) {
                     SkeletonBlock(width = 132.dp, height = 14.dp)
                     SkeletonBlock(width = 84.dp, height = 11.dp)
                 }
-                SkeletonBlock(
-                    width = 84.dp,
-                    height = 36.dp,
-                    shape = MochiRoundedRectangle(18.dp),
-                )
+                if (index == 0) {
+                    SkeletonBlock(
+                        width = 84.dp,
+                        height = 36.dp,
+                        shape = MochiRoundedRectangle(18.dp),
+                    )
+                }
             }
             if (index != SKELETON_ROW_COUNT - 1) {
                 ListDivider()
@@ -427,5 +409,6 @@ private fun listBookCoverKey(kind: HomeBookListKind, bookUrl: String): String =
 /** 分割线宽度占行宽的比例（居中放置，两端留白一致）。 */
 private const val LIST_DIVIDER_WIDTH_FRACTION = 0.8f
 
-/** 顶部柔光随滚动淡出的距离。 */
-private val GLOW_FADE_DISTANCE = 320.dp
+/** 清单封面尺寸：在原 43.2dp 基础上增加 20%。 */
+private val BOOK_LIST_COVER_WIDTH = 51.84.dp
+private val BOOK_LIST_COVER_HEIGHT = 72.576.dp

@@ -25,6 +25,8 @@ data class ThemeSettings(
     val themeBackgroundColorNight: Int = 0,
     val labelContainerColorNight: Int = 0,
     val containerOpacity: Int = 100,
+    /** Mochi 按压高光强度（百分比，100 = 默认亮度）。 */
+    val mochiPressGlowStrength: Int = 100,
     val overrideBaseCardCornerRadius: Boolean = false,
     val baseCardCornerRadius: Float = 16f,
     val overrideBaseCardBorder: Boolean = false,

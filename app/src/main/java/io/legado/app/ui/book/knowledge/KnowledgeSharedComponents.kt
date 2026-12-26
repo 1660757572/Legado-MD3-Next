@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
@@ -37,6 +38,77 @@ import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.text.AnimatedTextLine
 import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.collections.immutable.ImmutableList
+import ui.feice.mochi.basic.MochiTextField
+
+/**
+ * 知识/人物表单里的输入框。Mochi 引擎按需切到 [MochiTextField]，
+ * 多行输入不设行数与字数上限。
+ */
+@Composable
+fun KnowledgeTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "",
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    forceMochi: Boolean = false,
+) {
+    if (forceMochi && LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+        MochiTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            placeholder = label,
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+            maxLength = null,
+        )
+    } else {
+        AppTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            label = label,
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(minLines),
+        )
+    }
+}
+
+/** 只读展示 + 点击弹出选择器的表单卡片（角色/章节等）。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun KnowledgeSelectFieldCard(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GlassCard(
+        onClick = onClick,
+        modifier = modifier,
+        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            AppText(
+                text = label,
+                style = LegadoTheme.typography.labelMedium,
+                color = LegadoTheme.colorScheme.onSurfaceVariant,
+            )
+            AnimatedTextLine(
+                text = value.ifBlank { "—" },
+                style = LegadoTheme.typography.bodyMedium,
+                color = if (value.isBlank()) LegadoTheme.colorScheme.onSurfaceVariant else LegadoTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -46,6 +118,7 @@ fun KnowledgeEditFieldCard(
     onValueChange: (String) -> Unit,
     multiline: Boolean = false,
     modifier: Modifier = Modifier,
+    forceMochiInput: Boolean = false,
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var dialogValue by remember(value) { mutableStateOf(value) }
@@ -88,13 +161,14 @@ fun KnowledgeEditFieldCard(
             dismissText = stringResource(R.string.cancel),
             onDismiss = { showDialog = false },
             content = {
-                AppTextField(
+                KnowledgeTextField(
                     value = dialogValue,
                     onValueChange = { dialogValue = it },
                     modifier = Modifier.fillMaxWidth(),
+                    label = label,
                     singleLine = !multiline,
                     minLines = if (multiline) 4 else 1,
-                    maxLines = if (multiline) 12 else 1,
+                    forceMochi = forceMochiInput,
                 )
             },
         )
@@ -109,6 +183,7 @@ fun KnowledgeFlowTagEditor(
     onAddTag: (String) -> Unit,
     onRemoveTag: (Int) -> Unit,
     showCloseIcon: Boolean = true,
+    forceMochiInput: Boolean = false,
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var newTagValue by remember { mutableStateOf("") }
@@ -181,11 +256,12 @@ fun KnowledgeFlowTagEditor(
         dismissText = stringResource(R.string.cancel),
         onDismiss = { showAddDialog = false },
         content = {
-            AppTextField(
+            KnowledgeTextField(
                 value = newTagValue,
                 onValueChange = { newTagValue = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
+                forceMochi = forceMochiInput,
             )
         },
     )

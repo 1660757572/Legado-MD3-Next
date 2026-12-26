@@ -113,7 +113,9 @@ object BookHelp {
                             pendingImageCacheMoves.remove(source, target)
                         }
                     }
-                    imageFiles.trimOnlineCache(File(cachePath), ONLINE_IMAGE_BUDGET)
+                    if (cacheGateway.currentSettings.autoCleanBookCache) {
+                        imageFiles.trimOnlineCache(File(cachePath), ONLINE_IMAGE_BUDGET)
+                    }
                 } catch (error: kotlinx.coroutines.CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -222,25 +224,28 @@ object BookHelp {
      */
     suspend fun clearInvalidCache() {
         withContext(IO) {
+            val autoClean = cacheGateway.currentSettings.autoCleanBookCache
             val bookFolderNames = hashSetOf<String>()
             val originNames = hashSetOf<String>()
             appDb.bookDao.all.forEach {
-                clearComicCache(it)
+                if (autoClean) clearComicCache(it)
                 bookFolderNames.add(it.getFolderName())
                 if (it.isEpub) originNames.add(it.originName)
             }
-            downloadDir.getFile(cacheFolderName)
-                .listFiles()?.forEach { bookFile ->
-                    if (!bookFolderNames.contains(bookFile.name)) {
-                        deleteImageCacheDirectory(bookFile)
+            if (autoClean) {
+                downloadDir.getFile(cacheFolderName)
+                    .listFiles()?.forEach { bookFile ->
+                        if (!bookFolderNames.contains(bookFile.name)) {
+                            deleteImageCacheDirectory(bookFile)
+                        }
                     }
-                }
-            downloadDir.getFile(cacheEpubFolderName)
-                .listFiles()?.forEach { epubFile ->
-                    if (!originNames.contains(epubFile.name)) {
-                        FileUtils.delete(epubFile.absolutePath)
+                downloadDir.getFile(cacheEpubFolderName)
+                    .listFiles()?.forEach { epubFile ->
+                        if (!originNames.contains(epubFile.name)) {
+                            FileUtils.delete(epubFile.absolutePath)
+                        }
                     }
-                }
+            }
             FileUtils.delete(ArchiveUtils.TEMP_PATH)
             val filesDir = appCtx.filesDir
             FileUtils.delete("$filesDir/shareBookSource.json")

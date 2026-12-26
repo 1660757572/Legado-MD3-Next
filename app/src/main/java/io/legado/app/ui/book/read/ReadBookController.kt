@@ -1,11 +1,13 @@
 package io.legado.app.ui.book.read
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.SearchManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.provider.Settings
 import android.text.Layout
 import android.text.StaticLayout
 import android.util.LruCache
@@ -14,6 +16,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -64,6 +67,7 @@ import io.legado.app.help.book.isOnLineTxt
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadStyleResolver
 import io.legado.app.help.readaloud.cast.BgmSceneStore
+import io.legado.app.help.sound.PageTurnSoundPlayer
 import io.legado.app.help.storage.Backup
 import io.legado.app.lib.dialogs.SelectItem
 import io.legado.app.model.CacheBook
@@ -182,6 +186,48 @@ class ReadBookController(
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
         minOf(READER_IMAGE_CACHE_MAX_BYTES, heapBudget).coerceAtLeast(READER_IMAGE_CACHE_BASE_BYTES)
+    }
+
+    init {
+        // 提前把翻页音效的 PCM 解析好并备好静态轨道，避免首次翻页时现建轨道卡一下
+        PageTurnSoundPlayer.preload()
+    }
+
+    /**
+     * 本次翻页的音效是否已经由画布在起帧时报过。
+     *
+     * 分页模式的翻页：画布先报"翻页开始"（音效立刻响），动画播完才提交换窗；
+     * 直接换窗的路径（滚动跨页、电子墨水自动翻页、选区跨页）没有起帧这一步，
+     * 由提交时的 [notifyPageTurnCommitted] 补响一次。用这个标志避免一次翻页响两遍。
+     */
+    private var pageTurnSoundAnnounced = false
+
+    /**
+     * 画布报告"翻页动作开始了"：音效此刻就响，不等翻页动画播完。
+     *
+     * 等动画播完再响会慢半拍，听着像卡了一下；音效必须跟翻页同时起。
+     */
+    fun notifyPageTurnStarted() {
+        pageTurnSoundAnnounced = true
+        playPageTurnSound()
+    }
+
+    /**
+     * 翻页提交（换窗）时调用：起帧时已经响过就不再响第二遍，没有起帧的路径在这里响。
+     */
+    private fun notifyPageTurnCommitted() {
+        val announced = pageTurnSoundAnnounced
+        pageTurnSoundAnnounced = false
+        if (announced) return
+        playPageTurnSound()
+    }
+
+    /** 按当前设置播放一页的音效；静音或音量为 0 时什么都不做。 */
+    private fun playPageTurnSound() {
+        val config = ReadBookConfig.config
+        val effect = config.getPageTurnSound()
+        if (effect == PageTurnSoundPlayer.SOUND_MUTE) return
+        PageTurnSoundPlayer.play(effect, config.getPageTurnVolume())
     }
 
     /**
@@ -1971,12 +2017,20 @@ class ReadBookController(
         onClose?.invoke() ?: activity.finish()
     }
 
-    @SuppressLint("WrongConstant")
+    @Suppress("DEPRECATION")
     override fun upSystemUiVisibility(isInMultiWindow: Boolean, toolBarHide: Boolean) {
         val window = activity.window
+        // 全面屏手势下真正隐藏导航栏会被 ColorOS/MagicOS 等国产 ROM 识别为游戏全屏场景，
+        // 触发侧边返回二次确认（第一次侧滑只把小白条/状态栏呼出，第二次才返回）。
+        // 只对受影响的国产 ROM 保留透明导航栏（不 hide），仍隐藏状态栏，保证一次侧滑即可返回。
+        val gestureNavigationBlocksImmersiveHide = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                activity.isGestureNavigation() &&
+                activity.isDomesticImmersiveGestureOem()
+        val shouldHideNavigationBar = ReadBookConfig.hideNavigationBar &&
+                !gestureNavigationBlocksImmersiveHide
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.insetsController?.run {
-                if (toolBarHide && ReadBookConfig.hideNavigationBar) {
+                if (toolBarHide && shouldHideNavigationBar) {
                     hide(WindowInsets.Type.navigationBars())
                 } else {
                     show(WindowInsets.Type.navigationBars())
@@ -1986,32 +2040,60 @@ class ReadBookController(
                 } else {
                     show(WindowInsets.Type.statusBars())
                 }
+                if (toolBarHide && (ReadBookConfig.hideStatusBar || shouldHideNavigationBar)) {
+                    systemBarsBehavior =
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
             }
-        }
-
-        // Legacy flags
-        var flag = (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                or View.SYSTEM_UI_FLAG_IMMERSIVE
-                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
-        if (!isInMultiWindow) {
-            flag = flag or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-        }
-        if (ReadBookConfig.hideNavigationBar) {
-            flag = flag or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            if (toolBarHide) {
-                flag = flag or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        } else {
+            // Legacy flags 仅用于 Android 10 及以下，避免 R+ 上与 WindowInsetsController 混用。
+            var flag = (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_IMMERSIVE
+                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+            if (!isInMultiWindow) {
+                flag = flag or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             }
+            if (shouldHideNavigationBar) {
+                flag = flag or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                if (toolBarHide) {
+                    flag = flag or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                }
+            }
+            if (ReadBookConfig.hideStatusBar && toolBarHide) {
+                flag = flag or View.SYSTEM_UI_FLAG_FULLSCREEN
+            }
+            window.decorView.systemUiVisibility = flag
         }
-        if (ReadBookConfig.hideStatusBar && toolBarHide) {
-            flag = flag or View.SYSTEM_UI_FLAG_FULLSCREEN
-        }
-        window.decorView.systemUiVisibility = flag
 
         if (toolBarHide) {
             activity.setLightStatusBar(ReadBookConfig.durConfig.curStatusIconDark())
         } else {
             activity.setLightStatusBar(ColorUtils.isColorLight(ReadBookConfig.resolvedMenuBgColor))
         }
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    private fun Activity.isGestureNavigation(): Boolean {
+        val secureMode = runCatching {
+            Settings.Secure.getInt(contentResolver, "navigation_mode", -1)
+        }.getOrDefault(-1)
+        if (secureMode == 2) return true
+        val resId = resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
+        if (resId != 0 && runCatching { resources.getInteger(resId) }.getOrDefault(-1) == 2) {
+            return true
+        }
+        val gestureInsets = runCatching {
+            window.decorView.rootWindowInsets?.getInsets(WindowInsets.Type.systemGestures())
+        }.getOrNull()
+        return gestureInsets != null && (gestureInsets.left > 0 || gestureInsets.right > 0)
+    }
+
+    private fun Activity.isDomesticImmersiveGestureOem(): Boolean {
+        val vendor = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase()
+        return listOf(
+            "oppo", "realme", "oneplus", "honor", "huawei",
+            "xiaomi", "redmi", "vivo", "iqoo", "meizu",
+        ).any { vendor.contains(it) }
     }
 
     fun screenOffTimerStart() {
@@ -2024,6 +2106,14 @@ class ReadBookController(
     }
 
     val pageAnim: Int get() = ReadBook.pageAnim()
+
+    /** 当前非滚动分页下双栏排版是否已生效（供双页仿真翻页判定）。 */
+    val composeDoubleColumnActive: Boolean
+        get() {
+            val viewport = layoutController.viewport.value ?: return false
+            val style = LegacyReaderPaginationStyleFactory.create()
+            return !style.isScroll && style.columnCount(viewport.widthPx, viewport.heightPx) >= 2
+        }
 
     fun onImageLongPress(x: Float, y: Float, src: String) {
         val anchor = activity.window.decorView
@@ -3019,7 +3109,9 @@ class ReadBookController(
             )
         ) return null
         if (navigation.hitBoundary) {
-            return crossComposeChapterBoundary(currentIndex, delta)
+            val window = crossComposeChapterBoundary(currentIndex, delta)
+            if (window != null) notifyPageTurnCommitted()
+            return window
         }
         val oldChapterIndex = fromChapterIndex
         val newChapterIndex = navigation.window.current?.id?.chapterIndex ?: oldChapterIndex
@@ -3048,6 +3140,7 @@ class ReadBookController(
         val window = publishDirectReaderWindow(navigation.pageIndex)
         pageChanged = true
         viewModel.startBackupJob()
+        notifyPageTurnCommitted()
         return window
     }
 

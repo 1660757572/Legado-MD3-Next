@@ -82,6 +82,8 @@ import io.legado.app.ui.book.knowledge.BookCharacterListScreen
 import io.legado.app.ui.book.knowledge.BookCharacterListViewModel
 import io.legado.app.ui.book.knowledge.BookCharacterNetworkScreen
 import io.legado.app.ui.book.knowledge.BookCharacterNetworkViewModel
+import io.legado.app.ui.book.knowledge.BookRelationDetailScreen
+import io.legado.app.ui.book.knowledge.BookRelationDetailViewModel
 import io.legado.app.ui.book.knowledge.BookEventDetailScreen
 import io.legado.app.ui.book.knowledge.BookEventDetailViewModel
 import io.legado.app.ui.book.knowledge.BookEventListScreen
@@ -1086,14 +1088,14 @@ fun MainActivity.mainEntryProvider(
                 onOpenBookCharacter = { bookUrl, characterId ->
                     onNavigateToRoute(MainRouteBookCharacterDetail(bookUrl, characterId))
                 },
-                onOpenBookCharacterNetwork = { bookUrl ->
-                    onNavigateToRoute(MainRouteBookCharacterNetwork(bookUrl))
+                onOpenBookRelation = { bookUrl, relationId ->
+                    onNavigateToRoute(MainRouteBookRelationDetail(bookUrl, relationId))
                 },
                 onOpenBookKnowledge = { bookUrl, entryId ->
                     onNavigateToRoute(MainRouteBookKnowledgeDetail(bookUrl, entryId))
                 },
-                onOpenBookEvent = { bookUrl, eventId ->
-                    onNavigateToRoute(MainRouteBookEventDetail(bookUrl, eventId))
+                onOpenBookEventList = { bookUrl ->
+                    onNavigateToRoute(MainRouteBookEventList(bookUrl))
                 },
                 onOpenSearch = { word, bookUrl, autoFocus ->
                     onNavigateToRoute(
@@ -1541,7 +1543,7 @@ fun MainActivity.mainEntryProvider(
             onBookClick = { name, author ->
                 lifecycleScope.launch {
                     val book = withContext(IO) {
-                        io.legado.app.data.appDb.bookDao.getBook(name, author)
+                        bookRepository.findBookForReadingRecord(name, author)
                     }
                     if (book != null) this@mainEntryProvider.startActivityForBook(book)
                     else {
@@ -1598,7 +1600,7 @@ fun MainActivity.mainEntryProvider(
             onBookClick = { name, author ->
                 lifecycleScope.launch {
                     val book = withContext(IO) {
-                        io.legado.app.data.appDb.bookDao.getBook(name, author)
+                        bookRepository.findBookForReadingRecord(name, author)
                     }
                     if (book != null) this@mainEntryProvider.startActivityForBook(book)
                     else {
@@ -1728,6 +1730,9 @@ fun MainActivity.mainEntryProvider(
             onOpenCharacterNetwork = { bookUrl ->
                 onNavigateToRoute(MainRouteBookCharacterNetwork(bookUrl))
             },
+            onOpenRelationDetail = { bookUrl, relationId ->
+                onNavigateToRoute(MainRouteBookRelationDetail(bookUrl, relationId))
+            },
             onOpenCharacterList = { bookUrl ->
                 onNavigateToRoute(MainRouteBookCharacterList(bookUrl))
             },
@@ -1824,6 +1829,19 @@ fun MainActivity.mainEntryProvider(
                 onNavigateToRoute(MainRouteBookCharacterDetail(route.bookUrl, characterId))
             },
             onRefresh = viewModel::refresh,
+        )
+    }
+
+    entry<MainRouteBookRelationDetail> { route ->
+        val viewModel = koinViewModel<BookRelationDetailViewModel>(
+            key = "BookRelationDetail:${route.bookUrl}:${route.relationId}",
+            parameters = { parametersOf(route.bookUrl, route.relationId) }
+        )
+        BookRelationDetailScreen(
+            state = viewModel.uiState.collectAsStateWithLifecycle().value,
+            onIntent = viewModel::onIntent,
+            effects = viewModel.effects,
+            onBack = { onNavigateBack() },
         )
     }
 

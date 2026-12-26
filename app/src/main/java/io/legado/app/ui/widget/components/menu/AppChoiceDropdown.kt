@@ -29,6 +29,7 @@ import com.itos.coui.topappbar.TopAppBarButton as CouiTopAppBarButton
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
+import io.legado.app.ui.theme.LocalScreenMotionScale
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.widget.components.coui.LocalAppCouiNativeToolbar
 import io.legado.app.ui.widget.components.coui.canUseCouiSettingMenu
@@ -56,6 +57,7 @@ import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiDropdownDefaults
 import ui.feice.mochi.basic.MochiDropdownMenu
 import ui.feice.mochi.basic.MochiItem
+import ui.feice.mochi.theme.MochiTheme
 
 /**
  * 单选菜单的统一入口：业务只提供选项、当前选中 [selectedId] 与稳定 ID 回调 [onSelect]。
@@ -385,6 +387,11 @@ private fun MochiChoice(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isOpen = embeddedExpanded ?: expanded
+    val motionScale = LocalScreenMotionScale.current
+    val mochiMenuMotion = MochiTheme.motionScheme.menu
+    val menuMotion = remember(motionScale, mochiMenuMotion) {
+        mochiMenuMotion.withDurationScale(motionScale)
+    }
     val items = remember(options, unavailableIds, onUnavailableSelected) {
         options.map { option ->
             // 无提示回调的不可用档位真正禁用；有回调时保持可点并由回调说明原因。
@@ -459,6 +466,7 @@ private fun MochiChoice(
             } else {
                 MochiDropdownDefaults.MenuWidth
             },
+            motion = menuMotion,
             commitAfterDismiss = commitAfterDismiss,
         )
     }

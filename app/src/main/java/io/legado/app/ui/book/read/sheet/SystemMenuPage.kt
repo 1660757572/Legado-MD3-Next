@@ -17,11 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import io.legado.app.help.config.LocalConfig
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,9 +52,11 @@ import io.legado.app.ui.book.read.topBarActionButtonInfos
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.SectionTitle
 import io.legado.app.ui.widget.components.dialog.ColorPickerSheet
+import io.legado.app.ui.widget.components.card.LocalCardContainerAlpha
 import io.legado.app.ui.widget.components.pager.pagerHeight
 import io.legado.app.ui.widget.components.pager.rememberPagerAnimatedHeight
 import io.legado.app.ui.widget.components.pager.rememberPagerFlingPassThroughConnection
+import io.legado.app.ui.widget.components.settingItem.LocalTinySettingCornerRadius
 import io.legado.app.ui.widget.components.settingItem.TinyClearColorModeSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinyClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinyColorModeSettingItem
@@ -122,77 +120,85 @@ internal fun SystemMenuPage(
         }
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
+    // 容器不透明度只作用于阅读界面面板里的设置卡片；下面的颜色选择器/图标配置等 sheet 不继承
+    CompositionLocalProvider(
+        LocalCardContainerAlpha provides (preferences.readMenuContainerOpacity / 100f).coerceIn(0f, 1f),
+        LocalTinySettingCornerRadius provides ReadMenuContainerCornerRadius,
     ) {
-        val tabTitles = listOf(
-            stringResource(R.string.read_config_menu_system),
-            stringResource(R.string.read_menu_bottom_bar_layout),
-            stringResource(R.string.title_bar_layout),
-        )
-        CardTabRow(
-            tabTitles = tabTitles,
-            selectedTabIndex = selectedTab,
-            onTabSelected = { index ->
-                selectedTab = index
-                clickScrollCount++
-                scope.launch {
-                    try {
-                        pagerState.animateScrollToPage(
-                            page = index,
-                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-                        )
-                    } finally {
-                        clickScrollCount = (clickScrollCount - 1).coerceAtLeast(0)
+        Column(
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            val tabTitles = listOf(
+                stringResource(R.string.read_config_menu_system),
+                stringResource(R.string.read_menu_bottom_bar_layout),
+                stringResource(R.string.title_bar_layout),
+            )
+            CardTabRow(
+                tabTitles = tabTitles,
+                selectedTabIndex = selectedTab,
+                onTabSelected = { index ->
+                    selectedTab = index
+                    clickScrollCount++
+                    scope.launch {
+                        try {
+                            pagerState.animateScrollToPage(
+                                page = index,
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                            )
+                        } finally {
+                            clickScrollCount = (clickScrollCount - 1).coerceAtLeast(0)
+                        }
                     }
-                }
-            },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-        )
+                },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
 
-        HorizontalPager(
-            state = pagerState,
-            verticalAlignment = Alignment.Top,
-            pageNestedScrollConnection = childPagerNestedScrollConnection,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .clipToBounds()
-                .pagerHeight(animatedHeight),
-        ) { page ->
-            Box(
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = false,
+                verticalAlignment = Alignment.Top,
+                pageNestedScrollConnection = childPagerNestedScrollConnection,
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .onSizeChanged { size ->
-                        pageHeights[page] = size.height
+                    .clipToBounds()
+                    .pagerHeight(animatedHeight),
+            ) { page ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { size ->
+                            pageHeights[page] = size.height
+                        }
+                ) {
+                    when (page) {
+                        0 -> GlobalMenuTab(
+                            preferences = preferences,
+                            styleConfig = styleConfig,
+                            onIntent = onIntent,
+                            onShowColorPicker = { id, initial ->
+                                colorPickerId = id
+                                colorPickerInitial = initial
+                                showColorPicker = true
+                            },
+                        )
+
+                        1 -> BottomBarTab(
+                            preferences = preferences,
+                            customIcons = customIcons,
+                            bottomBarLeftButton = bottomBarLeftButton,
+                            bottomBarRightButton = bottomBarRightButton,
+                            onIntent = onIntent,
+                            onShowIconSheet = { showIconSheet = true },
+                            onShowColorPicker = { id, initial ->
+                                colorPickerId = id
+                                colorPickerInitial = initial
+                                showColorPicker = true
+                            },
+                        )
+
+                        2 -> TopBarTab(preferences = preferences, onIntent = onIntent)
                     }
-            ) {
-                when (page) {
-                    0 -> GlobalMenuTab(
-                        preferences = preferences,
-                        styleConfig = styleConfig,
-                        onIntent = onIntent,
-                        onShowColorPicker = { id, initial ->
-                            colorPickerId = id
-                            colorPickerInitial = initial
-                            showColorPicker = true
-                        },
-                    )
-
-                    1 -> BottomBarTab(
-                        preferences = preferences,
-                        customIcons = customIcons,
-                        bottomBarLeftButton = bottomBarLeftButton,
-                        bottomBarRightButton = bottomBarRightButton,
-                        onIntent = onIntent,
-                        onShowIconSheet = { showIconSheet = true },
-                        onShowColorPicker = { id, initial ->
-                            colorPickerId = id
-                            colorPickerInitial = initial
-                            showColorPicker = true
-                        },
-                    )
-
-                    2 -> TopBarTab(preferences = preferences, onIntent = onIntent)
                 }
             }
         }
@@ -465,6 +471,15 @@ private fun GlobalMenuTab(
                 onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.MenuBlurAlpha(it.toInt())))
             },
         )
+        TinySliderSettingItem(
+            title = stringResource(R.string.read_menu_container_opacity),
+            value = preferences.readMenuContainerOpacity.toFloat(),
+            valueRange = 0f..100f,
+            steps = 99,
+            onValueChange = {
+                onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.MenuContainerOpacity(it.toInt())))
+            },
+        )
         TinyClearColorModeSettingItem(
             title = stringResource(R.string.read_menu_text_color),
             description = stringResource(R.string.read_menu_text_color_summary),
@@ -571,14 +586,9 @@ private fun BottomBarTab(
     onShowColorPicker: (Int, Int) -> Unit,
 ) {
     val floatingBottomBar = preferences.readMenuFloatingBottomBar
-    val bottomBarBlurMode = if (
-        !floatingBottomBar &&
-        preferences.readMenuBottomBarBlurMode == ReadMenuBlurMode.LiquidGlass
-    ) {
-        ReadMenuBlurMode.Haze
-    } else {
-        preferences.readMenuBottomBarBlurMode
-    }
+    // 液态玻璃属于展开后的阅读菜单，是否生效由菜单实际形态决定；
+    // 设置页里的开关始终读取保存的原始值，不因“悬浮底栏”关闭而被改写。
+    val bottomBarBlurMode = preferences.readMenuBottomBarBlurMode
     val context = LocalContext.current
     val sideButtonInfos = remember(context) {
         (topBarActionButtonInfos(context) + readMenuButtonInfos(context))
@@ -609,6 +619,13 @@ private fun BottomBarTab(
             entryValues = readSliderModeValues,
             onValueChange = {
                 onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ReadSliderMode(it)))
+            },
+        )
+        TinySwitchSettingItem(
+            title = stringResource(R.string.read_menu_slider_show_ticks),
+            checked = preferences.readMenuSliderShowTicks,
+            onCheckedChange = {
+                onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.SliderShowTicks(it)))
             },
         )
 
@@ -732,8 +749,8 @@ private fun BottomBarTab(
         TinySliderSettingItem(
             title = stringResource(R.string.read_menu_bottom_corner_radius),
             value = preferences.readMenuBottomCornerRadius.toFloat(),
-            valueRange = 0f..32f,
-            steps = 31,
+            valueRange = 0f..40f,
+            steps = 39,
             onValueChange = {
                 onIntent(
                     ReadBookIntent.UpdateConfig(
@@ -747,6 +764,13 @@ private fun BottomBarTab(
             checked = floatingBottomBar,
             onCheckedChange = {
                 onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.FloatingBottomBar(it)))
+            },
+        )
+        TinySwitchSettingItem(
+            title = stringResource(R.string.read_menu_floating_menu),
+            checked = preferences.readMenuFloatingMenu,
+            onCheckedChange = {
+                onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.FloatingMenu(it)))
             },
         )
         TinySwitchSettingItem(
@@ -783,7 +807,8 @@ private fun BottomBarTab(
                 },
             )
         }
-        AnimatedVisibility(visible = floatingBottomBar) {
+        // 液态玻璃背景属于展开后的阅读菜单，跟随“悬浮菜单”开关显隐
+        AnimatedVisibility(visible = preferences.readMenuFloatingMenu) {
             TinySwitchSettingItem(
                 title = stringResource(R.string.read_menu_bar_liquid_glass),
                 description = stringResource(R.string.read_menu_bar_liquid_glass_summary),

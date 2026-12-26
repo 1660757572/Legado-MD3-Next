@@ -371,6 +371,7 @@ class ReadBookStyleConfigRepository(
             ReadStyleIntKey.FooterFontSize -> mutateEffective { it.copy(footerFontSize = value) }
             ReadStyleIntKey.PageAnim -> mutateEffective { it.withCurPageAnim(value) }
             ReadStyleIntKey.PageAnimSpeed -> mutateEffective { it.withPageAnimSpeed(value) }
+            ReadStyleIntKey.PageTurnSound -> mutateEffective { it.withPageTurnSound(value) }
             ReadStyleIntKey.UnderlineHeight -> mutateEffective { it.copy(underlineHeight = value) }
             ReadStyleIntKey.UnderlinePadding -> mutateEffective { it.copy(underlinePadding = value) }
             ReadStyleIntKey.PaddingTop -> mutateEffective { it.copy(paddingTop = value) }
@@ -407,6 +408,7 @@ class ReadBookStyleConfigRepository(
             ReadStyleFloatKey.ShadowDy -> mutateEffective { it.copy(shadowDy = value) }
             ReadStyleFloatKey.DottedBase -> mutateCurrentStyle { it.copy(dottedBase = value) }
             ReadStyleFloatKey.DottedRatio -> mutateCurrentStyle { it.copy(dottedRatio = value) }
+            ReadStyleFloatKey.PageTurnVolume -> mutateEffective { it.withPageTurnVolume(value) }
         }
     }
 

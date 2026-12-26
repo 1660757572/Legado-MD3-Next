@@ -77,6 +77,12 @@ class AiPromptConfigViewModel(
             defaultPromptResId = R.string.ai_prompt_default_identify_characters
         ),
         TaskPromptMeta(
+            taskType = AiTaskType.IDENTIFY_EVENTS,
+            nameResId = R.string.ai_prompt_task_identify_events,
+            descResId = R.string.ai_prompt_task_identify_events_desc,
+            defaultPromptResId = R.string.ai_prompt_default_identify_events
+        ),
+        TaskPromptMeta(
             taskType = AiTaskType.BOOKSHELF_AUTO_GROUP,
             nameResId = R.string.ai_prompt_task_bookshelf_auto_group,
             descResId = R.string.ai_prompt_task_bookshelf_auto_group_desc,

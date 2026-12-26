@@ -25,6 +25,7 @@ data class ReadConfigUiState(
     val useUnderline: Boolean = false,
     val readSliderMode: String = "0",
     val doubleHorizontalPage: String = "0",
+    val showBookGutter: Boolean = true,
     val progressBarBehavior: String = "page",
     val mouseWheelPage: Boolean = true,
     val volumeKeyPage: Boolean = true,
@@ -97,6 +98,7 @@ sealed interface ReadConfigIntent {
     data class UseUnderlineChanged(val value: Boolean) : ReadConfigIntent
     data class ReadSliderModeChanged(val value: String) : ReadConfigIntent
     data class DoubleHorizontalPageChanged(val value: String) : ReadConfigIntent
+    data class ShowBookGutterChanged(val value: Boolean) : ReadConfigIntent
     data class ProgressBarBehaviorChanged(val value: String) : ReadConfigIntent
     data class MouseWheelPageChanged(val value: Boolean) : ReadConfigIntent
     data class VolumeKeyPageChanged(val value: Boolean) : ReadConfigIntent

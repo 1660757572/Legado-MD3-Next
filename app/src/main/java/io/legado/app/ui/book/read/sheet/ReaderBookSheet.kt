@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadForOffline
@@ -60,9 +61,11 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -124,6 +127,7 @@ import io.legado.app.utils.HtmlFormatter
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -135,7 +139,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import io.legado.app.data.repository.ReadRecordRepository
+import io.legado.app.utils.formatReadDuration
 import io.legado.app.utils.toastOnUi
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Timeline
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 enum class ReaderBookSheetTab {
     Information,
     Toc,
@@ -174,13 +184,45 @@ fun ReaderBookSheetRoute(
     book: Book? = null,
     /** 目录页“全书搜索”：把当前关键词带到全文搜索 sheet。 */
     onSearchFullText: (String) -> Unit = {},
-    /** 知识页下钻：人物 / 关系网 / 知识条目 / 剧情事件的详情页；null 时退回书籍详情页。 */
+    /** 知识页下钻：人物 / 关系详情 / 世界知识条目 / 剧情事件列表；null 时退回书籍详情页。 */
     onOpenBookCharacter: ((bookUrl: String, characterId: String) -> Unit)? = null,
-    onOpenBookCharacterNetwork: ((bookUrl: String) -> Unit)? = null,
+    onOpenBookRelation: ((bookUrl: String, relationId: String) -> Unit)? = null,
     onOpenBookKnowledge: ((bookUrl: String, entryId: String) -> Unit)? = null,
-    onOpenBookEvent: ((bookUrl: String, eventId: String) -> Unit)? = null,
+    onOpenBookEventList: ((bookUrl: String) -> Unit)? = null,
+    /** 分段切换回传给宿主，用于从二级页返回后恢复到离开前的分段。 */
+    onTabChanged: (ReaderBookSheetTab) -> Unit = {},
     viewModel: TocViewModel = koinViewModel(key = "reader-book-sheet-$bookUrl"),
 ) {
+    val readRecordRepository = org.koin.compose.koinInject<ReadRecordRepository>()
+    val readStats by remember(bookUrl, book?.name, book?.author) {
+        if (book != null) {
+            combine(
+                readRecordRepository.getBookCopyReadTime(bookUrl, book.name, book.author),
+                readRecordRepository.getBookCopyStartReadingTime(bookUrl, book.name, book.author),
+            ) { duration, startTime -> duration to startTime }
+        } else {
+            flowOf(0L to 0L)
+        }
+    }.collectAsState(initial = 0L to 0L)
+    // 当前活跃会话每 2 分钟才自动落库一次，未落库部分实时补上，避免信息页只在离开阅读页后跳动。
+    val readSessionKey = Triple(bookUrl, book?.name, book?.author) to show
+    val liveReadDuration by produceState(
+        initialValue = 0L,
+        readSessionKey,
+    ) {
+        while (show) {
+            value = if (book != null) {
+                ReadBook.activeSessionReadDurationMillis(
+                    bookUrl = bookUrl,
+                    bookName = book.name,
+                    bookAuthor = book.author.orEmpty(),
+                )
+            } else {
+                0L
+            }
+            delay(1_000L)
+        }
+    }
     // 组合期同步绑定，早于订阅建立：首次打开不再赌 LaunchedEffect
     // 与订阅的先后顺序，也不再赌 flowBook 是否已从 books 表发射。
     viewModel.bindBook(bookUrl, book)
@@ -245,21 +287,24 @@ fun ReaderBookSheetRoute(
         onOpenKnowledgeCharacter = onOpenBookCharacter?.let { callback ->
             { characterId: String -> callback(bookUrl, characterId) }
         },
-        onOpenKnowledgeNetwork = onOpenBookCharacterNetwork?.let { callback ->
-            { callback(bookUrl) }
+        onOpenKnowledgeNetwork = onOpenBookRelation?.let { callback ->
+            { relationId: String -> callback(bookUrl, relationId) }
         },
         onOpenKnowledgeEntry = onOpenBookKnowledge?.let { callback ->
             { entryId: String -> callback(bookUrl, entryId) }
         },
-        onOpenKnowledgeEvent = onOpenBookEvent?.let { callback ->
-            { eventId: String -> callback(bookUrl, eventId) }
+        onOpenKnowledgeEventList = onOpenBookEventList?.let { callback ->
+            { callback(bookUrl) }
         },
+        readDurationMillis = readStats.first + liveReadDuration,
+        startReadingTimeMillis = readStats.second,
         bookSource = bookSource,
         onOpenFullBookInfo = onOpenFullBookInfo,
         onOpenChapterUrl = onOpenChapterUrl,
         onToggleReadUrlInBrowser = onToggleReadUrlInBrowser,
         sourceActions = sourceActions,
         chapterPayable = chapterPayable,
+        onTabChanged = onTabChanged,
     )
 }
 
@@ -281,18 +326,27 @@ private fun ReaderBookSheet(
     onExportBookmarks: (isMarkdown: Boolean, fileName: String) -> Unit,
     onSearchFullText: (String) -> Unit,
     onOpenKnowledgeCharacter: ((String) -> Unit)? = null,
-    onOpenKnowledgeNetwork: (() -> Unit)? = null,
+    onOpenKnowledgeNetwork: ((String) -> Unit)? = null,
     onOpenKnowledgeEntry: ((String) -> Unit)? = null,
-    onOpenKnowledgeEvent: ((String) -> Unit)? = null,
+    onOpenKnowledgeEventList: (() -> Unit)? = null,
+    readDurationMillis: Long = 0L,
+    startReadingTimeMillis: Long = 0L,
     bookSource: BookSource? = null,
     onOpenFullBookInfo: () -> Unit = {},
     onOpenChapterUrl: () -> Unit = {},
     onToggleReadUrlInBrowser: () -> Unit = {},
     sourceActions: ReaderBookSourceActions? = null,
     chapterPayable: Boolean = false,
+    onTabChanged: (ReaderBookSheetTab) -> Unit = {},
 ) {
     val initialPage = initialTab.ordinal
     val pagerState = rememberPagerState(initialPage = initialPage) { ReaderBookSheetTab.entries.size }
+    val currentOnTabChanged by rememberUpdatedState(onTabChanged)
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            ReaderBookSheetTab.entries.getOrNull(page)?.let(currentOnTabChanged)
+        }
+    }
     val scope = rememberCoroutineScope()
     var editingBookmark by remember { mutableStateOf<Bookmark?>(null) }
 
@@ -308,8 +362,14 @@ private fun ReaderBookSheet(
         Modifier.heightIn(max = maxHeight)
     }
 
+    // 只在本次 sheet 首次显示时定位到入口分段；进入详情页再返回时保留用户停留的分段，
+    // 不能被 show=false→true 重置回初始分段。
+    var needInitialPageJump by rememberSaveable(initialPage) { mutableStateOf(true) }
     LaunchedEffect(show, initialPage) {
-        if (show) pagerState.scrollToPage(initialPage)
+        if (show && needInitialPageJump) {
+            pagerState.scrollToPage(initialPage)
+            needInitialPageJump = false
+        }
     }
     AppModalBottomSheet(
         show = show,
@@ -390,6 +450,8 @@ private fun ReaderBookSheet(
                 when (ReaderBookSheetTab.entries[page]) {
                     ReaderBookSheetTab.Information -> ReaderBookInformation(
                         book = state.book,
+                        readDurationMillis = readDurationMillis,
+                        startReadingTimeMillis = startReadingTimeMillis,
                     )
 
                     ReaderBookSheetTab.Toc -> ReaderBookTocPage(
@@ -415,9 +477,9 @@ private fun ReaderBookSheet(
                         bookUrl = state.book?.bookUrl,
                         onOpenBookInfo = onOpenFullBookInfo,
                         onOpenCharacter = onOpenKnowledgeCharacter,
-                        onOpenRelationNetwork = onOpenKnowledgeNetwork,
+                        onOpenRelation = onOpenKnowledgeNetwork,
                         onOpenKnowledge = onOpenKnowledgeEntry,
-                        onOpenEvent = onOpenKnowledgeEvent,
+                        onOpenEventList = onOpenKnowledgeEventList,
                     )
                 }
             }
@@ -696,6 +758,8 @@ internal fun ReaderBookHeader(state: ReaderBookHeaderState) {
 @Composable
 private fun ReaderBookInformation(
     book: Book?,
+    readDurationMillis: Long = 0L,
+    startReadingTimeMillis: Long = 0L,
 ) {
     // 简介直接以 book.intro 原样塑进 Text 会有问题：部分书源的简介带
     // <usehtml>/<useweb>/<md> 前缀、<button>@onclick:JS</button> 与 HTML 标签，
@@ -711,11 +775,33 @@ private fun ReaderBookInformation(
     val formattedIntro = remember(rawIntro) {
         rawIntro?.let { HtmlFormatter.formatDetailIntroText(it) }
     }
+    val startReadingTimeText = remember(startReadingTimeMillis) {
+        if (startReadingTimeMillis > 0L) {
+            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+                .format(Date(startReadingTimeMillis))
+        } else {
+            "--"
+        }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item {
+            InformationRow(
+                label = stringResource(R.string.home_total_reading_time),
+                value = formatReadDuration(readDurationMillis),
+                icon = Icons.Default.Timeline,
+            )
+        }
+        item {
+            InformationRow(
+                label = stringResource(R.string.start_reading_time),
+                value = startReadingTimeText,
+                icon = Icons.Default.PlayArrow,
+            )
+        }
         item {
             InformationRow(
                 label = stringResource(R.string.author),
@@ -754,12 +840,11 @@ private fun InformationIntroCard(
         value.split('\n').filter { it.isNotBlank() }
     }
     NormalCard(
-        cornerRadius = 14.dp,
         containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.5.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Row(
@@ -798,12 +883,11 @@ private fun InformationRow(
     icon: ImageVector? = null,
     ) {
     NormalCard(
-        cornerRadius = 14.dp,
         containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.5.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Row(
@@ -949,6 +1033,7 @@ private fun ReaderBookTocPage(
     val cancelText = stringResource(R.string.cancel)
     val deleteAssignmentText = stringResource(R.string.cast_assignment_delete)
     val deleteAudioText = stringResource(R.string.read_aloud_audio_download_delete)
+    val deleteCacheText = stringResource(R.string.delete_selected_chapter_cache)
     val fabItems = remember(
         selected,
         action.selectedIds,
@@ -958,6 +1043,7 @@ private fun ReaderBookTocPage(
         downloadSelectedText,
         deleteAssignmentText,
         deleteAudioText,
+        deleteCacheText,
         cancelText,
     ) {
         listOf(
@@ -978,6 +1064,9 @@ private fun ReaderBookTocPage(
             },
             FabMenuItem(Icons.Default.DownloadForOffline, deleteAudioText) {
                 onIntent(TocIntent.DeleteAudioDownloadsForSelected)
+            },
+            FabMenuItem(Icons.Default.Delete, deleteCacheText) {
+                onIntent(TocIntent.DeleteCacheForSelected)
             },
             FabMenuItem(Icons.Default.Clear, cancelText) {
                 onIntent(TocIntent.ClearSelection)
@@ -1149,14 +1238,14 @@ private fun ReaderSheetVolumeItem(
 ) {
     NormalCard(
         onClick = onClick,
-        cornerRadius = 12.dp,
+        cornerRadius = 16.dp,
         containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
             .padding(start = (item.tocLevel.coerceIn(0, 6) * 10).dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 13.8.dp, vertical = 9.2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIcon(
@@ -1201,7 +1290,7 @@ private fun ReaderSheetChapterItem(
     NormalCard(
         onClick = onClick,
         onLongClick = onLongClick,
-        cornerRadius = 12.dp,
+        cornerRadius = 16.dp,
         containerColor = containerColor,
         contentColor = contentColor,
         modifier = modifier
@@ -1209,7 +1298,7 @@ private fun ReaderSheetChapterItem(
             .padding(start = (item.tocLevel.coerceIn(0, 6) * 10).dp),
     ) {
         Column(
-            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 15.21.dp, end = 5.07.dp, top = 15.21.dp, bottom = 15.21.dp),
         ) {
             // 尾部状态图标跟随标题行居中，而不是跟随「标题 + 附加信息」整列居中，
             // 否则有 tag 时图标会落在两行之间，且没有 tag 时还会被标题行的底部留白顶偏。

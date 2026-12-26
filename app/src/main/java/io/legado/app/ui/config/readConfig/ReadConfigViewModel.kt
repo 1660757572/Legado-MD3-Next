@@ -143,6 +143,7 @@ private fun ReadConfigIntent.toSettingsTransform(): (ReadSettings) -> ReadSettin
     is ReadConfigIntent.UseUnderlineChanged -> { settings -> settings.copy(useUnderline = value) }
     is ReadConfigIntent.ReadSliderModeChanged -> { settings -> settings.copy(readSliderMode = value) }
     is ReadConfigIntent.DoubleHorizontalPageChanged -> { settings -> settings.copy(doubleHorizontalPage = value) }
+    is ReadConfigIntent.ShowBookGutterChanged -> { settings -> settings.copy(showBookGutter = value) }
     is ReadConfigIntent.ProgressBarBehaviorChanged -> { settings -> settings.copy(progressBarBehavior = value) }
     is ReadConfigIntent.MouseWheelPageChanged -> { settings -> settings.copy(mouseWheelPage = value) }
     is ReadConfigIntent.VolumeKeyPageChanged -> { settings -> settings.copy(volumeKeyPage = value) }
@@ -231,6 +232,7 @@ private fun ReadSettings.toUiState(
         useUnderline = useUnderline,
         readSliderMode = readSliderMode,
         doubleHorizontalPage = doubleHorizontalPage,
+        showBookGutter = showBookGutter,
         progressBarBehavior = progressBarBehavior,
         mouseWheelPage = mouseWheelPage,
         volumeKeyPage = volumeKeyPage,

@@ -195,7 +195,8 @@ internal fun IosCurlPageStack(
         Canvas(Modifier.fillMaxSize()) {
             val config = turn.config
             val values = turn.values // 动画状态只在绘制阶段读取，避免组合阶段频繁重组。
-            if (!prepared || config == null || !graphics.draw(drawContext.canvas.nativeCanvas, config, values, background)) {
+            val spreadNext = if (turn.doubleSided) direction == ReaderTurnDirection.NEXT else null
+            if (!prepared || config == null || !graphics.draw(drawContext.canvas.nativeCanvas, config, values, background, spreadNext)) {
                 // 图片加载中或 GL 资源不可用时不能露出空白画面，回退到静态页面快照。
                 val endpoints = config?.let(CurlControl::endpoints)
                 val progress = endpoints?.let { (values.time - it.from.time) / (it.to.time - it.from.time) } ?: 0.0
@@ -240,6 +241,7 @@ internal class IosCurlGraphics : AutoCloseable {
     private var submittedValues: CurlValues? = null
     private var submittedConfig: CurlConfig? = null
     private var submittedBackground: Color? = null
+    private var submittedSpreadNext: Boolean? = null
     // 用于把渲染线程的错误回调切回主线程处理。
     private val main = Handler(Looper.getMainLooper())
     // 窗口代次，用于丢弃过期的异步渲染错误回调。
@@ -364,46 +366,71 @@ internal class IosCurlGraphics : AutoCloseable {
      *
      * @return true 表示本帧已由硬件 Canvas 或 TextureView 窗口输出；false 表示调用方应回退到页面快照。
      */
-    fun draw(canvas: android.graphics.Canvas, config: CurlConfig, inputValues: CurlValues, background: Color): Boolean {
+    fun draw(
+        canvas: android.graphics.Canvas,
+        config: CurlConfig,
+        inputValues: CurlValues,
+        background: Color,
+        spreadNext: Boolean? = null,
+    ): Boolean {
         if (closed || failed) return false
         var direct = windowReady && renderer?.hasWindow == true
         val values = inputValues.renderValues()
         // TextureView 的重绘回调不能变成第二个动画时钟：参数未变时直接返回上一次结果。
-        if (direct && submittedValues == values && submittedConfig == config && submittedBackground == background) {
+        if (direct && spreadNext == submittedSpreadNext && submittedValues == values && submittedConfig == config && submittedBackground == background) {
             return windowPresented
         }
         try {
-            // 根据控制点构建网格布局，并决定使用哪张纹理作为正面。
-            val layout = CurlLayout.build(config)
-            val texture = if (layout.passes.single().source.nativeValue < 2) 0 else 1  // 0 为当前页，1 为目标页
-            // 背面颜色由页面背景色派生，阴影固定为半透明黑。
-            val material = CurlMaterial().copy(
-                back = CurlColor(background.red.toDouble(), background.green.toDouble(),
-                    background.blue.toDouble(), .6), // 原始为背面颜色透明度为 80%
-                shadow = CurlColor(0.0, 0.0, 0.0, .45), // 阴影颜色透明度为 55%
-            )
+            // 双页中缝采用双面独立纹理，不走单页 CurlLayout 槽位计划；非双页保持原有单页逻辑。
+            val material = if (spreadNext != null) {
+                CurlMaterial().copy(
+                    back = CurlColor(background.red.toDouble(), background.green.toDouble(),
+                        background.blue.toDouble(), 0.0),
+                    // 双页投影保持轻薄柔和，避免宽灰影带压过页脚与底边。
+                    shadow = CurlColor(0.0, 0.0, 0.0, .30),
+                )
+            } else {
+                CurlMaterial().copy(
+                    back = CurlColor(background.red.toDouble(), background.green.toDouble(),
+                        background.blue.toDouble(), .6), // 原始为背面颜色透明度为 80%
+                    shadow = CurlColor(0.0, 0.0, 0.0, .405), // 阴影削弱 10%（0.45 → 0.405）
+                )
+            }
             // 按输出位图与实际视口的比例缩放网格，避免不同分辨率下卷曲幅度失真。
             val scale = (outputRect.width() / config.width).coerceIn(.1, 4.0)  // 限制缩放比例在 10% 到 400% 之间
-            val frame = mesh.build(CurlMeshInput(values, config.width, config.height,
-                scale, material = material), coalesceTriangleStrips = true)
-            // underlay 为卷曲下方需要额外绘制的区域，与纹理索引配对。
-            val underlays = layout.underlays.map { (if (it.source.nativeValue < 2) 0 else 1) to it.frame }
+            // 双页按半页宽生成网格，配合 SpreadCurlMeshMapper 的 1:1 平移让卷曲弧度与单页 iOS 仿真一致。
+            val meshWidth = if (spreadNext != null) config.width * 0.5 else config.width
+            // 极端边界（手指贴齐边缘）下原生 update 半径可能为 0，内核要求 radius > 0，统一兜底 1dp。
+            val safeValues = if (values.radius > 0.0) values else values.copy(radius = 1.0)
+            val frame = mesh.build(CurlMeshInput(safeValues, meshWidth, config.height,
+                scale, material = material, shadowSoftness = if (spreadNext != null) 1.1 else 1.0),
+                coalesceTriangleStrips = true)
+            val (texture, underlays) = if (spreadNext != null) {
+                0 to emptyList()
+            } else {
+                val layout = CurlLayout.build(config)
+                val singleTexture = if (layout.passes.single().source.nativeValue < 2) 0 else 1
+                singleTexture to layout.underlays.map { (if (it.source.nativeValue < 2) 0 else 1) to it.frame }
+            }
             val native = canvasRenderer
             if (Build.VERSION.SDK_INT >= 34 && native != null) {
                 if (canvas.isHardwareAccelerated && native.canDraw(config.width, config.height,
-                        underlays, background.alpha == 1f)) {
+                        underlays, background.alpha == 1f, spreadNext)) {
                     try {
                         // 阅读页 Canvas 会在内容之前记录完整背景，因此可启用不透明合成。
                         native.draw(canvas, frame, config.width, config.height, texture,
-                            1 - texture, underlays, opaquePageBackground = background.alpha == 1f)
+                            1 - texture, underlays, opaquePageBackground = background.alpha == 1f, spreadNext = spreadNext)
                         return true
                     } catch (error: RuntimeException) {
                         unavailableCanvas(error)
                     } catch (error: OutOfMemoryError) {
                         unavailableCanvas(error)
                     }
-                } else {
+                } else if (spreadNext == null) {
                     unavailableCanvas()
+                } else {
+                    // 双页仅因背景半透明等条件不满足而回退 GLES，不关闭 Canvas 能力。
+                    canvasRenderer = null
                 }
                 // Canvas 通道不可用，改走 GLES 通道。
                 prepareGl(native.current, native.target)
@@ -416,7 +443,7 @@ internal class IosCurlGraphics : AutoCloseable {
                 // 窗口可用时异步渲染，错误回调需校验代次与渲染器实例，避免误伤新窗口。
                 val generation = windowGeneration
                 renderer.renderAsync(frame, config.width.toFloat(), config.height.toFloat(), texture,
-                    1 - texture, underlays) { error ->
+                    1 - texture, underlays, spreadNext) { error ->
                     if (error != null) main.post {
                         if (generation == windowGeneration && this.renderer === renderer) {
                             unavailableWindow(error)
@@ -426,12 +453,13 @@ internal class IosCurlGraphics : AutoCloseable {
                 submittedValues = values
                 submittedConfig = config
                 submittedBackground = background
+                submittedSpreadNext = spreadNext
                 // 在首个缓冲区被锁存前保持快照位于窗口之上。
                 return windowPresented
             }
             // 无窗口时渲染到离屏位图，再翻转 Y 轴贴到 Canvas（GL 输出原点在左下）。
             renderer.render(frame, config.width.toFloat(), config.height.toFloat(), texture,
-                1 - texture, underlays)
+                1 - texture, underlays, spreadNext)
             val saved = canvas.save()
             try {
                 canvas.translate(0f, outputRect.height())

@@ -41,7 +41,7 @@ fun Modifier.readerMenuLiquidGlass(
     val haptics = LocalHapticFeedback.current
     val interactiveHighlight = if (interactive) {
         remember(animationScope, haptics) {
-            InteractiveHighlight(animationScope) { pressed ->
+            InteractiveHighlight(animationScope, intensity = 2f) { pressed ->
                 if (pressed) {
                     // SegmentTick 是最短的一档「嗒」，比 SegmentFrequentTick 更干脆，
                     // 像实体键被按到底的那一下。

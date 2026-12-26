@@ -164,6 +164,10 @@ platform implementations (Android/JVM/iOS/...)
 .\gradlew.bat assembleAppCoreNoR8
 .\gradlew.bat assembleAppComicRelease
 
+# 交付给用户的 release 包（默认口径，用户另有说明时以其为准）
+# 只出 core 的 release、只出 arm64-v8a，不再额外出 armeabi-v7a / universal：
+.\gradlew.bat assembleAppCoreRelease -PabiSplitOnly=arm64-v8a
+
 # Web 前端
 pnpm --dir modules/web build
 ```

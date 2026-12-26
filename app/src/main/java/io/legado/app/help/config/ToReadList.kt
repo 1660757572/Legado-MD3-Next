@@ -52,6 +52,15 @@ object ToReadList {
         }.toList()
     }
 
+    /** 备份恢复用：用备份里的待读清单覆盖本机列表（去重并保持顺序）。 */
+    fun replaceAll(entries: List<Entry>) {
+        val seenUrls = hashSetOf<String>()
+        val unique = entries.filter { entry ->
+            entry.bookUrl.isNotBlank() && seenUrls.add(entry.bookUrl)
+        }
+        write(unique)
+    }
+
     fun contains(bookUrl: String, name: String, author: String): Boolean {
         return entries().any { it.matches(bookUrl, name, author) }
     }

@@ -13,6 +13,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -103,6 +104,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.legado.app.R
 import io.legado.app.data.entities.Book
+import io.legado.app.data.repository.BookRepository
 import io.legado.app.feature.explore.ExploreMainRoute
 import io.legado.app.ui.book.readRecord.ReadRecordOverviewRouteScreen
 import io.legado.app.ui.book.bookmark.AllBookmarkRouteScreen
@@ -170,9 +172,13 @@ import io.legado.app.ui.widget.components.pager.rememberPagerFlingPassThroughCon
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.utils.sendToClip
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.NavigationRailDefaults
 import top.yukonga.miuix.kmp.basic.NavigationRailValue
@@ -251,6 +257,7 @@ fun MainScreen(
     val context = LocalContext.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
+    val bookRepository = koinInject<BookRepository>()
     val readerSharedElementEnabled =
         LocalAppUiConfiguration.current.appShell.readerSharedElementEnabled
 
@@ -323,6 +330,9 @@ fun MainScreen(
     // 跨页跳转的渐显系数：整页位移动画会把中间几页依次组合并重采玻璃背景（Mochi 下明显掉帧），
     // 所以远距离跳转直接落位，再用这个 alpha 让新页面渐显，避免硬切。
     val pageFadeAlpha = remember { Animatable(1f) }
+    // 连续点底部导航时，上一段跨页切换必须先取消并让出；否则多个协程同时改同一个
+    // Animatable，旧协程的 finally 会在新渐显中途把 alpha 还原成 1，造成闪烁甚至卡在半透明。
+    val mainTabSwitchMutex = remember { MutatorMutex() }
 
     fun handleMainDestinationClick(index: Int, destination: MainDestination) {
         if (pagerState.currentPage == index && pagerState.targetPage == index) {
@@ -338,24 +348,29 @@ fun MainScreen(
             return
         }
         coroutineScope.launch {
-            val distance = kotlin.math.abs(index - pagerState.currentPage)
-            // 跨 3 页及以上「回到首页」不再渐显：首页首帧组合本身最重，再叠一层 260ms 渐显
-            // 反而让人看到「先亮一半再亮完」，观感上更卡。这种情况直接落位、立即全不透明。
-            val jumpHomeWithoutFade = destination == MainDestination.Home && distance >= 3
-            if (jumpHomeWithoutFade) {
-                pageFadeAlpha.snapTo(1f)
-                pagerState.scrollToPage(index)
-            } else if (distance >= 1) {
-                pagerState.scrollToPage(index)
-                pageFadeAlpha.snapTo(0f)
-                try {
-                    pageFadeAlpha.animateTo(1f, animationSpec = tween(durationMillis = 260))
-                } finally {
-                    // 动画被打断（连点导航）时也要把整页透明度还原，避免页面停在半透明状态。
-                    if (pageFadeAlpha.value < 1f) pageFadeAlpha.snapTo(1f)
+            mainTabSwitchMutex.mutate {
+                val distance = kotlin.math.abs(index - pagerState.currentPage)
+                // 跨 3 页及以上「回到首页」不再渐显：首页首帧组合本身最重，再叠一层 260ms 渐显
+                // 反而让人看到「先亮一半再亮完」，观感上更卡。这种情况直接落位、立即全不透明。
+                val jumpHomeWithoutFade = destination == MainDestination.Home && distance >= 3
+                if (jumpHomeWithoutFade) {
+                    pageFadeAlpha.snapTo(1f)
+                    pagerState.scrollToPage(index)
+                } else if (distance >= 1) {
+                    pagerState.scrollToPage(index)
+                    pageFadeAlpha.snapTo(0f)
+                    try {
+                        pageFadeAlpha.animateTo(1f, animationSpec = tween(durationMillis = 260))
+                    } finally {
+                        // 被下一次点击取消时也先还原，下一次切换随后会重新 snapTo(0) 渐显；
+                        // 用 NonCancellable 保证取消路径下也能执行。
+                        withContext(NonCancellable) {
+                            if (pageFadeAlpha.value < 1f) pageFadeAlpha.snapTo(1f)
+                        }
+                    }
+                } else {
+                    pagerState.animateScrollToPage(index)
                 }
-            } else {
-                pagerState.animateScrollToPage(index)
             }
         }
     }
@@ -1022,7 +1037,25 @@ fun MainScreen(
                                 onBackClick = {},
                                 showBackButton = false,
                                 onBookClick = { name, author ->
-                                    onNavigateToBookInfo(name, author, "", "", null, null)
+                                    coroutineScope.launch {
+                                        val book = withContext(Dispatchers.IO) {
+                                            bookRepository.findBookForReadingRecord(name, author)
+                                        }
+                                        if (book != null) {
+                                            onNavigateToBookInfo(
+                                                book.name,
+                                                book.author,
+                                                book.bookUrl,
+                                                book.origin,
+                                                book.getDisplayCover(),
+                                                null
+                                            )
+                                        } else {
+                                            // 书架里确实找不到时去搜索页，不能带空 bookUrl 进详情页
+                                            // 触发「没有源」的误导提示。
+                                            onNavigateToSearch(name)
+                                        }
+                                    }
                                 },
                             )
                             MainDestination.Achievement -> AchievementRouteScreen(

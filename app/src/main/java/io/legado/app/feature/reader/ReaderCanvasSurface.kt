@@ -51,7 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
@@ -94,6 +96,7 @@ import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
@@ -164,6 +167,7 @@ import io.legado.app.feature.reader.core.transition.ReaderTransitionDecision
 import io.legado.app.feature.reader.core.transition.ReaderTransitionMode
 import io.legado.app.feature.reader.core.transition.ReaderTransitionTransforms
 import io.legado.app.feature.reader.core.transition.ReaderTurnDirection
+import io.legado.app.feature.reader.core.transition.SpreadCurlPolicy
 import io.legado.app.feature.reader.core.transition.ReaderViewportLayerPolicy
 import io.legado.app.feature.reader.core.transition.ioscurl.gesture.CurlTouchKind
 import io.legado.app.feature.reader.core.transition.transforms
@@ -194,6 +198,17 @@ import kotlin.math.sin
 // 把手圆挂在行底部下方、顶端圆周与竖线末端相切；圆区域在拖动命中时视作竖线的延伸。
 private val SelectionHandleRadius = 7.dp
 private val SelectionHandleStrokeWidth = 2.dp
+
+// 辅助选择文字放大镜：平台默认 135dp × 62dp 放大 15% 后再缩小两次 10%，
+// 圆角取高度的一半，形成胶囊形（两端全圆角）。
+private val SelectionMagnifierWidth = 135.dp * 1.15f * 0.9f * 0.9f
+private val SelectionMagnifierHeight = 62.dp * 1.15f * 0.9f * 0.9f
+private val SelectionMagnifierCornerRadius = SelectionMagnifierHeight / 2
+private const val SelectionMagnifierZoom = 1.2f
+// 放大镜中心在文字端点基础上上移，避免面板被手指遮住。
+// 上移量还必须大于「半高 + 采样区半高 + 外描边」，否则自绘白环的底弧会落进
+// 平台 Magnifier 的采样区域，被放大成面板内部的一道横线（64dp 留出约 8dp 余量）。
+private val SelectionMagnifierVerticalLift = 64.dp
 private const val SelectionHandleFadeOutMillis = 90
 private const val SelectionHandleFadeInMillis = 140
 
@@ -225,6 +240,13 @@ fun ReaderCanvasSurface(
     onPreviousPage: () -> ReaderPageWindow?,
     onNextPage: () -> ReaderPageWindow?,
     onPageBoundaryReached: (ReaderTurnDirection) -> Unit,
+    /**
+     * 翻页动作起帧时回调一次（拖拽释放、点击、按键、自动翻页都算）。
+     *
+     * 翻页音效必须跟翻页同时起：等动画播完、窗口提交了再响会慢半拍，听着像卡了一下。
+     * 直接换窗、没有起帧的路径（滚动跨页等）不经过这里，由宿主在提交时补响。
+     */
+    onPageTurnStarted: () -> Unit = {},
     /**
      * 书中业务上是否存在邻章（对照旧 View `ReadView.hasNextChapter()` / `hasPrevChapter()`）。
      * 邻章排版可能滞后于阅读进度，此时窗口里还没有邻页，但翻页必须照常放行，
@@ -262,6 +284,10 @@ fun ReaderCanvasSurface(
     /** 宿主要求建立选区（全文搜索命中）：旧 View 的命中就是一次真选区，带手柄与菜单。 */
     externalSelections: Flow<ReaderSelection>,
     onVisibleBodyTextPositionProvider: ((() -> ReaderVisibleTextPosition?)?) -> Unit,
+    /** 非滚动且双栏排版已生效；为 true 时「模拟」「iOS仿真」升级为中缝双页仿真，大图页回退整页翻。 */
+    doubleColumnActive: Boolean = false,
+    /** 双栏排版时是否在中央绘制书沟（装订缝）阴影。 */
+    showBookGutter: Boolean = false,
 ) {
     // 所有翻页同步换窗：宿主回调直接返回新窗口，先写入 pending 供绘制与
     // 手势立即使用；宿主 StateFlow 回声（同一实例）或外部窗口变化会将其清除。
@@ -284,6 +310,23 @@ fun ReaderCanvasSurface(
     }
     val animationScope = rememberCoroutineScope()
     val iosCurl = remember { IosCurlTurn() }
+    val latestDoubleColumnActive by rememberUpdatedState(doubleColumnActive)
+    /** 双栏下「模拟」复用 iOS 双面卷曲手势/渲染管线；单页或回退整页时同一管线内用 Left 配置。 */
+    fun activeTurnMode(): ReaderTransitionMode =
+        if (SpreadCurlPolicy.usesCurlPipeline(transitionMode, latestDoubleColumnActive)) {
+            ReaderTransitionMode.IOS_CURL
+        } else {
+            transitionMode
+        }
+    fun spreadTurnFor(direction: ReaderTurnDirection, window: ReaderPageWindow): Boolean {
+        val target = if (direction == ReaderTurnDirection.NEXT) window.next else window.previous
+        return SpreadCurlPolicy.shouldUseSpreadTurn(
+            transitionMode,
+            latestDoubleColumnActive,
+            window.current,
+            target,
+        )
+    }
     var googleCurlReady by remember { mutableStateOf(false) }
     val curlDensity = LocalDensity.current.density
     val hapticFeedback = LocalHapticFeedback.current
@@ -322,6 +365,7 @@ fun ReaderCanvasSurface(
     val latestPreviousPage by rememberUpdatedState(onPreviousPage)
     val latestNextPage by rememberUpdatedState(onNextPage)
     val latestPageBoundaryReached by rememberUpdatedState(onPageBoundaryReached)
+    val latestPageTurnStarted by rememberUpdatedState(onPageTurnStarted)
     val latestHasNextChapter by rememberUpdatedState(hasNextChapter)
     val latestHasPreviousChapter by rememberUpdatedState(hasPreviousChapter)
 
@@ -429,6 +473,25 @@ fun ReaderCanvasSurface(
     // API 28+ 的平台放大镜直接采样当前 Compose View；未指定 sourceCenter 时会立即隐藏。
     // 采样点始终是正在移动的文字端点，而不是被把手遮挡的手指位置。
     var selectionMagnifierSource by remember { mutableStateOf<Offset?>(null) }
+    var readerSurfaceSize by remember { mutableStateOf(IntSize.Zero) }
+    val magnifierHalfWidthPx = with(LocalDensity.current) { SelectionMagnifierWidth.toPx() / 2f }
+    val magnifierHalfHeightPx = with(LocalDensity.current) { SelectionMagnifierHeight.toPx() / 2f }
+    val magnifierVerticalLiftPx = with(LocalDensity.current) { SelectionMagnifierVerticalLift.toPx() }
+    val magnifierCenterProvider: () -> Offset = {
+        val source = selectionMagnifierSource
+        if (source == null || readerSurfaceSize.width == 0 || readerSurfaceSize.height == 0) {
+            source ?: Offset.Unspecified
+        } else {
+            val maxX = (readerSurfaceSize.width - magnifierHalfWidthPx)
+                .coerceAtLeast(magnifierHalfWidthPx)
+            val maxY = (readerSurfaceSize.height - magnifierHalfHeightPx)
+                .coerceAtLeast(magnifierHalfHeightPx)
+            Offset(
+                source.x.coerceIn(magnifierHalfWidthPx, maxX),
+                (source.y - magnifierVerticalLiftPx).coerceIn(magnifierHalfHeightPx, maxY),
+            )
+        }
+    }
     // 拖动中的圆柄属于指针反馈，不属于吸附后的文字布局。二者分离后，端点跨行
     // 可以更新竖线和选区，而圆柄仍沿手指的连续轨迹移动。
     var selectionDragHandleCenter by remember { mutableStateOf<Offset?>(null) }
@@ -557,9 +620,10 @@ fun ReaderCanvasSurface(
         }
     }
     fun settlePageTurn(decision: ReaderTransitionDecision, iosVelocity: Double = 0.0) {
+        val turnMode = activeTurnMode()
         pageMotionJob?.cancel()
         curlRevealJob?.cancel()
-        if (transitionMode == ReaderTransitionMode.SIMULATION) {
+        if (turnMode == ReaderTransitionMode.SIMULATION) {
             transition.direction?.let { direction ->
                 curlTouchX = ReaderCurlTouchPolicy.revealX(
                     direction,
@@ -572,7 +636,10 @@ fun ReaderCanvasSurface(
         }
         pendingTurn = transition.direction.takeIf { decision.commit }
         pendingTurnOrigin = currentPageWindow().current?.id
-        if (transitionMode == ReaderTransitionMode.IOS_CURL) {
+        // 翻页音效在动作起帧时就响：等动画播完、窗口提交了再响会慢半拍。
+        // 拖拽回弹（commit=false）不算翻页，不响。
+        if (decision.commit) latestPageTurnStarted()
+        if (turnMode == ReaderTransitionMode.IOS_CURL) {
             pageMotionJob = animationScope.launch {
                 iosCurl.settle(decision.commit, iosVelocity, latestPageTurnSpeed)
                 displayOffset = decision.targetOffsetPx
@@ -580,7 +647,7 @@ fun ReaderCanvasSurface(
             }
             return
         }
-        if (transitionMode == ReaderTransitionMode.NONE) {
+        if (turnMode == ReaderTransitionMode.NONE) {
             completePendingTurn()
             displayOffset = 0f
             applyTransition(ReaderPageTransition())
@@ -591,7 +658,7 @@ fun ReaderCanvasSurface(
         } ?: curlTouchX
         // 速度挡位只换折算基准：提交判定、目标位移与折页几何都不变。
         val baseDurationMillis = latestPageTurnSpeed.baseDurationMillis
-        val durationMillis = if (transitionMode == ReaderTransitionMode.SIMULATION) {
+        val durationMillis = if (turnMode == ReaderTransitionMode.SIMULATION) {
             ReaderCurlTouchPolicy.settleDurationMillis(
                 curlTouchX,
                 targetCurlX,
@@ -600,7 +667,7 @@ fun ReaderCanvasSurface(
             )
         } else {
             ReaderPageTransitionPolicy.settleDurationMillis(
-                transitionMode, displayOffset, decision.targetOffsetPx, transition.pageExtentPx,
+                turnMode, displayOffset, decision.targetOffsetPx, transition.pageExtentPx,
                 baseDurationMillis = baseDurationMillis,
             )
         }
@@ -618,7 +685,7 @@ fun ReaderCanvasSurface(
         )
         // 仿真收尾用匀速：折页滑出屏幕是收尾的主体动作，减速收尾会让它
         // 在结束帧前停滞（对照原版 delegate 的 LinearEasing）。
-        val settleEasing = if (transitionMode == ReaderTransitionMode.SIMULATION) {
+        val settleEasing = if (turnMode == ReaderTransitionMode.SIMULATION) {
             LinearEasing
         } else {
             FastOutSlowInEasing
@@ -627,7 +694,7 @@ fun ReaderCanvasSurface(
             // Cold page capture must finish before a tap/keyboard turn consumes its duration.
             // 等待必须有上限：就绪信号由翻页栈发出，一旦丢失（组合层重启 / 翻页栈未进入
             // 组合 / 捕获被取消），无上限等待会让本次翻页的偏移动画永远不开始。
-            if (transitionMode == ReaderTransitionMode.GOOGLE_CURL) {
+            if (turnMode == ReaderTransitionMode.GOOGLE_CURL) {
                 var frames = 0
                 while (!googleCurlReady && frames < MAX_GOOGLE_CURL_READY_WAIT_FRAMES) {
                     withFrameNanos { }
@@ -639,7 +706,7 @@ fun ReaderCanvasSurface(
                 tween(durationMillis, easing = settleEasing),
             ) {
                 displayOffset = value
-                if (transitionMode == ReaderTransitionMode.SIMULATION) {
+                if (turnMode == ReaderTransitionMode.SIMULATION) {
                     val distance = decision.targetOffsetPx - startOffset
                     val fraction = if (distance == 0f) 1f else ((value - startOffset) / distance).coerceIn(0f, 1f)
                     curlTouchX = startCurlX + (targetCurlX - startCurlX) * fraction
@@ -661,11 +728,16 @@ fun ReaderCanvasSurface(
             return
         }
         val width = window.current?.widthPx?.toFloat() ?: return
-        if (transitionMode == ReaderTransitionMode.IOS_CURL) {
+        val turnMode = activeTurnMode()
+        if (turnMode == ReaderTransitionMode.IOS_CURL) {
+            val target = if (direction == ReaderTurnDirection.NEXT) window.next else window.previous
             iosCurl.begin(direction, window.current.widthPx, window.current.heightPx,
-                curlDensity, animationScope, automatic = true, speed = latestPageTurnSpeed)
+                curlDensity, animationScope, automatic = true, speed = latestPageTurnSpeed,
+                spread = SpreadCurlPolicy.shouldUseSpreadTurn(
+                    transitionMode, latestDoubleColumnActive, window.current, target,
+                ))
         }
-        if (transitionMode == ReaderTransitionMode.SIMULATION) {
+        if (turnMode == ReaderTransitionMode.SIMULATION) {
             curlRevealProgress = 1f
             curlTouchX = ReaderCurlTouchPolicy.programmaticX(direction, width)
             curlTouchY = ReaderCurlTouchPolicy.programmaticY(
@@ -1049,7 +1121,14 @@ fun ReaderCanvasSurface(
         .clipToBounds()
         .background(backgroundColor)
         // Foundation 在 API 28 以下将其降级为 no-op；这里无需另建低版本的昂贵位图快照。
-        .magnifier(sourceCenter = { selectionMagnifierSource ?: Offset.Unspecified }, zoom = 1.2f)
+        .magnifier(
+            sourceCenter = { selectionMagnifierSource ?: Offset.Unspecified },
+            magnifierCenter = { magnifierCenterProvider() },
+            zoom = SelectionMagnifierZoom,
+            size = DpSize(SelectionMagnifierWidth, SelectionMagnifierHeight),
+            cornerRadius = SelectionMagnifierCornerRadius,
+        )
+        .onSizeChanged { readerSurfaceSize = it }
         .pointerInput(transitionMode, current.widthPx, current.heightPx, configuredTouchSlopPx) {
             val pageTouchSlop = ReaderGestureSettingsPolicy.touchSlopPx(
                 viewConfiguration.touchSlop,
@@ -1079,7 +1158,7 @@ fun ReaderCanvasSurface(
                     displayOffset = 0f
                     applyTransition(ReaderPageTransition())
                 }
-                if (transitionMode == ReaderTransitionMode.IOS_CURL) {
+                if (activeTurnMode() == ReaderTransitionMode.IOS_CURL) {
                     iosCurl.reset()
                     iosCurl.down(size.width, size.height, density, down.position.x, down.position.y,
                         down.uptimeMillis, canTurn(ReaderTurnDirection.PREVIOUS, currentPageWindow()),
@@ -1210,7 +1289,7 @@ fun ReaderCanvasSurface(
                         val event = awaitPointerEvent(PointerEventPass.Main)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (change.isConsumed) break
-                        if (transitionMode == ReaderTransitionMode.IOS_CURL) {
+                        if (activeTurnMode() == ReaderTransitionMode.IOS_CURL) {
                             event.changes.filter { it.id != down.id && it.pressed && !it.previousPressed }
                                 .forEach { iosCurl.event(CurlTouchKind.Down, it.position.x,
                                     it.position.y, it.uptimeMillis, pointer = 1) }
@@ -1360,16 +1439,17 @@ fun ReaderCanvasSurface(
                             }
                             scrollDrag = transitionMode == ReaderTransitionMode.SCROLL &&
                                     ReaderMainAxisPolicy.isVerticalDominant(total.x, total.y)
+                            val turnModeNow = activeTurnMode()
                             horizontalTurn = !bookmarkDrag && !scrollDrag &&
-                                    (if (transitionMode == ReaderTransitionMode.IOS_CURL)
+                                    (if (turnModeNow == ReaderTransitionMode.IOS_CURL)
                                         iosCurl.recognizedDirection != null
-                                    else ReaderMainAxisPolicy.canStartPageTurn(total.x, transitionMode))
+                                    else ReaderMainAxisPolicy.canStartPageTurn(total.x, turnModeNow))
                             if (horizontalTurn) {
-                                horizontalDrag = if (transitionMode == ReaderTransitionMode.IOS_CURL)
+                                horizontalDrag = if (turnModeNow == ReaderTransitionMode.IOS_CURL)
                                     iosCurl.recognizedDirection?.let { ReaderHorizontalDrag(total.x, it) }
                                 else ReaderHorizontalDrag.capture(total.x)
                                 horizontalCapturedY = change.position.y
-                                if (transitionMode == ReaderTransitionMode.SIMULATION) startCurlRevealSnap()
+                                if (turnModeNow == ReaderTransitionMode.SIMULATION) startCurlRevealSnap()
                             }
                         }
                         if (bookmarkDrag) {
@@ -1393,16 +1473,17 @@ fun ReaderCanvasSurface(
                                 // turns travel diagonally and can persist until the next DOWN.
                                 bookmarkArmed = false
                                 bookmarkOffset = 0f
+                                val turnModeNow = activeTurnMode()
                                 horizontalTurn =
-                                    (if (transitionMode == ReaderTransitionMode.IOS_CURL)
+                                    (if (turnModeNow == ReaderTransitionMode.IOS_CURL)
                                         iosCurl.recognizedDirection != null
-                                    else ReaderMainAxisPolicy.canStartPageTurn(total.x, transitionMode))
+                                    else ReaderMainAxisPolicy.canStartPageTurn(total.x, turnModeNow))
                                 if (horizontalTurn) {
-                                    horizontalDrag = if (transitionMode == ReaderTransitionMode.IOS_CURL)
+                                    horizontalDrag = if (turnModeNow == ReaderTransitionMode.IOS_CURL)
                                         iosCurl.recognizedDirection?.let { ReaderHorizontalDrag(total.x, it) }
                                     else ReaderHorizontalDrag.capture(total.x)
                                     horizontalCapturedY = change.position.y
-                                    if (transitionMode == ReaderTransitionMode.SIMULATION) startCurlRevealSnap()
+                                    if (turnModeNow == ReaderTransitionMode.SIMULATION) startCurlRevealSnap()
                                 }
                             }
                         }
@@ -1420,7 +1501,7 @@ fun ReaderCanvasSurface(
                                     ),
                                 ) ?: ReaderPageTransition(pageExtentPx = size.width.toFloat())
                             )
-                            transition.direction?.takeIf { transitionMode == ReaderTransitionMode.SIMULATION }
+                            transition.direction?.takeIf { activeTurnMode() == ReaderTransitionMode.SIMULATION }
                                 ?.let {
                                     curlTouchX = ReaderCurlTouchPolicy.dragX(
                                         it,
@@ -1438,10 +1519,12 @@ fun ReaderCanvasSurface(
                                     )
                                 }
                             displayOffset = transition.offsetPx
-                            if (transitionMode == ReaderTransitionMode.IOS_CURL && transition.dragging) {
+                            if (activeTurnMode() == ReaderTransitionMode.IOS_CURL && transition.dragging) {
                                 if (iosCurl.config == null) {
-                                    iosCurl.begin(requireNotNull(transition.direction), size.width, size.height,
-                                        density, animationScope, automatic = false, speed = latestPageTurnSpeed)
+                                    val dir = requireNotNull(transition.direction)
+                                    iosCurl.begin(dir, size.width, size.height,
+                                        density, animationScope, automatic = false, speed = latestPageTurnSpeed,
+                                        spread = spreadTurnFor(dir, currentPageWindow()))
                                 }
                                 iosCurl.drag()
                             }
@@ -1569,7 +1652,7 @@ fun ReaderCanvasSurface(
                     }
                 } else if (horizontalTurn && transition.dragging) {
                     val fade = transitionMode == ReaderTransitionMode.FADE
-                    if (transitionMode == ReaderTransitionMode.IOS_CURL) {
+                    if (activeTurnMode() == ReaderTransitionMode.IOS_CURL) {
                         val direction = requireNotNull(transition.direction)
                         val (commit, velocity) = iosCurl.release(direction, cancelled = !released)
                         val target = if (!commit) 0f else if (direction == ReaderTurnDirection.NEXT)
@@ -1668,7 +1751,7 @@ fun ReaderCanvasSurface(
                     loadImage = loadImage,
                 )
             }
-        } else if (transitionMode == ReaderTransitionMode.IOS_CURL) {
+        } else if (activeTurnMode() == ReaderTransitionMode.IOS_CURL) {
             IosCurlPageStack(
                 pages = pages,
                 direction = composedTurnDirection,
@@ -1710,7 +1793,7 @@ fun ReaderCanvasSurface(
                     selectionPreviewStyle, cachedImage, loadImage, drawBookmarkBadge = false,
                     redrawSignal = redrawSignal)
             }
-        } else if (transitionMode == ReaderTransitionMode.SIMULATION && composedTurnDirection != null) {
+        } else if (activeTurnMode() == ReaderTransitionMode.SIMULATION && composedTurnDirection != null) {
             SimulationPageStack(
                 redrawSignal = redrawSignal,
                 pages = pages,
@@ -1958,6 +2041,28 @@ fun ReaderCanvasSurface(
                 )
             }
         }
+        // 横屏双页书沟：静止双栏时在中央两列之间画柔和装订缝阴影；双页卷曲翻页过程中由卷弧自身阴影接管中缝。
+        if (doubleColumnActive && showBookGutter && composedTurnDirection == null) {
+            Canvas(Modifier.fillMaxSize()) {
+                val halfWidth = 18.dp.toPx()
+                val centerX = size.width * 0.5f
+                drawRect(
+                    Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.3f to Color.Black.copy(alpha = 0.035f),
+                            0.5f to Color.Black.copy(alpha = 0.14f),
+                            0.7f to Color.Black.copy(alpha = 0.035f),
+                            1.0f to Color.Transparent,
+                        ),
+                        startX = centerX - halfWidth,
+                        endX = centerX + halfWidth,
+                    ),
+                    topLeft = Offset(centerX - halfWidth, 0f),
+                    size = Size(halfWidth * 2f, size.height),
+                )
+            }
+        }
         if (transitionMode != ReaderTransitionMode.SCROLL && autoPageActive) {
             // 自动翻页的"下一页揭示"，对照旧 `AutoPager.onDraw`：
             // `canvasRecorder.recordIfNeeded(readView.nextPage)` 只录一次，之后每帧只有
@@ -2116,6 +2221,54 @@ fun ReaderCanvasSurface(
                             rect.top,
                             rect.bottom,
                             selection.visualEndEndpoint(),
+                        )
+                    }
+                }
+            }
+        }
+        // 平台 Magnifier 是独立的 View 浮层，无法直接给它的面板描边；
+        // 按同一中心在面板外沿画一圈细白色高光，浮层本体不遮挡这圈外描边。
+        val magnifierSource = selectionMagnifierSource
+        if (magnifierSource != null) {
+            val center = magnifierCenterProvider()
+            if (center != Offset.Unspecified) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val widthPx = SelectionMagnifierWidth.toPx()
+                    val heightPx = SelectionMagnifierHeight.toPx()
+                    val radiusPx = SelectionMagnifierCornerRadius.toPx()
+                    val left = center.x - widthPx / 2f
+                    val top = center.y - heightPx / 2f
+                    val glowSpread = 1.0.dp.toPx()
+                    val ringSpread = 0.75.dp.toPx()
+                    // 平台 Magnifier 采样 source 周围 width/zoom × height/zoom 的区域。
+                    // 若白环（含描边）与采样区相交，会被一起放大成面板里的多余弧线：
+                    // 正常 64dp 上移不会相交；仅在贴近屏幕上沿被 clamp 等极端情况跳过描边。
+                    val ringOuterMargin = glowSpread + 1.5.dp.toPx()
+                    val sampleHalfWidth = widthPx / SelectionMagnifierZoom / 2f
+                    val sampleHalfHeight = heightPx / SelectionMagnifierZoom / 2f
+                    val ringLeft = left - ringOuterMargin
+                    val ringTop = top - ringOuterMargin
+                    val ringRight = left + widthPx + ringOuterMargin
+                    val ringBottom = top + heightPx + ringOuterMargin
+                    val overlapsSample =
+                        ringRight >= magnifierSource.x - sampleHalfWidth &&
+                            ringLeft <= magnifierSource.x + sampleHalfWidth &&
+                            ringBottom >= magnifierSource.y - sampleHalfHeight &&
+                            ringTop <= magnifierSource.y + sampleHalfHeight
+                    if (!overlapsSample) {
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.28f),
+                            topLeft = Offset(left - glowSpread, top - glowSpread),
+                            size = Size(widthPx + glowSpread * 2f, heightPx + glowSpread * 2f),
+                            cornerRadius = CornerRadius(radiusPx + glowSpread),
+                            style = Stroke(width = 3.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.95f),
+                            topLeft = Offset(left - ringSpread, top - ringSpread),
+                            size = Size(widthPx + ringSpread * 2f, heightPx + ringSpread * 2f),
+                            cornerRadius = CornerRadius(radiusPx + ringSpread),
+                            style = Stroke(width = 1.5.dp.toPx()),
                         )
                     }
                 }

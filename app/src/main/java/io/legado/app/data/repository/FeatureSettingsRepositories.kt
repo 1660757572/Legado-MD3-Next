@@ -168,6 +168,7 @@ internal fun Preferences.toDownloadCacheSettings(): DownloadCacheSettings =
                 "Chrome/${BuildConfig.Cronet_Main_Version} Safari/537.36"
         },
         cronetEnabled = compatDsBoolean(PreferKey.cronet) ?: false,
+        autoCleanBookCache = compatDsBoolean(PreferKey.autoCleanBookCache) ?: true,
     )
 
 internal fun DownloadCacheSettings.toPrefMap(): Map<String, Any?> = mapOf(
@@ -179,6 +180,7 @@ internal fun DownloadCacheSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.cacheBookThreadCount to cacheBookThreadCount,
     PreferKey.userAgent to userAgent,
     PreferKey.cronet to cronetEnabled,
+    PreferKey.autoCleanBookCache to autoCleanBookCache,
 )
 
 internal fun Preferences.toCoverSettings(): CoverSettings = CoverSettings(
@@ -342,6 +344,7 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     mochiNavCollapseOnScroll =
         compatDsBoolean(PreferKey.mochiNavCollapseOnScroll) ?: false,
     pagerSwipeEnabled = compatDsBoolean(PreferKey.pagerSwipeEnabled) ?: true,
+    notesSortMode = compatDsString(PreferKey.notesSortMode) ?: "title",
     tabletInterface = compatDsString(PreferKey.tabletInterface) ?: "auto",
     multiPaneMode = compatDsString(PreferKey.multiPaneMode) ?: "auto",
     labelVisibilityMode = compatDsString(PreferKey.labelVisibilityMode) ?: "auto",
@@ -391,6 +394,7 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.useFloatingBottomBarLiquidGlass to useFloatingBottomBarLiquidGlass,
     PreferKey.mochiNavCollapseOnScroll to mochiNavCollapseOnScroll,
     PreferKey.pagerSwipeEnabled to pagerSwipeEnabled,
+    PreferKey.notesSortMode to notesSortMode,
     PreferKey.tabletInterface to tabletInterface,
     PreferKey.multiPaneMode to multiPaneMode,
     PreferKey.labelVisibilityMode to labelVisibilityMode,
@@ -437,6 +441,8 @@ internal fun Preferences.toThemeSettings(): ThemeSettings = ThemeSettings(
     themeBackgroundColorNight = compatDsInt(PreferKey.themeBackgroundColorNight) ?: 0,
     labelContainerColorNight = compatDsInt(PreferKey.labelContainerColorNight) ?: 0,
     containerOpacity = compatDsInt(PreferKey.containerOpacity) ?: 100,
+    mochiPressGlowStrength =
+        (compatDsInt(PreferKey.mochiPressGlowStrength) ?: 100).coerceIn(0, 300),
     overrideBaseCardCornerRadius =
         compatDsBoolean(PreferKey.overrideBaseCardCornerRadius) ?: false,
     baseCardCornerRadius = compatDsFloat(PreferKey.baseCardCornerRadius) ?: 16f,
@@ -556,6 +562,7 @@ internal fun ThemeSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.themeBackgroundColorNight to themeBackgroundColorNight,
     PreferKey.labelContainerColorNight to labelContainerColorNight,
     PreferKey.containerOpacity to containerOpacity,
+    PreferKey.mochiPressGlowStrength to mochiPressGlowStrength,
     PreferKey.overrideBaseCardCornerRadius to overrideBaseCardCornerRadius,
     PreferKey.baseCardCornerRadius to baseCardCornerRadius,
     PreferKey.overrideBaseCardBorder to overrideBaseCardBorder,

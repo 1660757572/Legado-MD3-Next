@@ -62,6 +62,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.text.AppText
 import ui.feice.mochi.basic.MochiSlider
+import ui.feice.mochi.basic.MochiSliderDefaults
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
 import kotlin.math.roundToInt
@@ -75,6 +76,7 @@ internal fun ReadMenuSlider(
     enabled: Boolean = true,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
+    showTicks: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
     onValueCommit: ((Float) -> Unit)? = null,
     backdrop: Backdrop?,
@@ -95,6 +97,11 @@ internal fun ReadMenuSlider(
             enabled = enabled,
             valueRange = valueRange,
             steps = steps,
+            colors = if (showTicks) {
+                MochiSliderDefaults.colors()
+            } else {
+                MochiSliderDefaults.colors(tick = Color.Transparent)
+            },
             onValueChangeFinished = commitAction,
         )
         return

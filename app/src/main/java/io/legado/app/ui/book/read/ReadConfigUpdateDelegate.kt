@@ -130,6 +130,8 @@ class ReadConfigUpdateDelegate(
             }
             is ConfigUpdate.PageAnim -> Unit
             is ConfigUpdate.PageAnimSpeed -> Unit
+            is ConfigUpdate.PageTurnSound -> Unit
+            is ConfigUpdate.PageTurnVolume -> Unit
 
             // --- Menu appearance ---
             is ConfigUpdate.MenuBgColor -> {
@@ -328,28 +330,36 @@ class ReadConfigUpdateDelegate(
                 host.updateMenuConfig { it.copy(readMenuBottomBarCapsule = update.value) }
             }
             is ConfigUpdate.MenuBottomCornerRadius -> {
-                val value = update.value.coerceIn(0, 32)
+                val value = update.value.coerceIn(0, 40)
                 scope.launch {
                     readSettingsRepository.setReadMenuBottomCornerRadius(value)
                 }
                 host.updateMenuConfig { it.copy(readMenuBottomCornerRadius = value) }
             }
             is ConfigUpdate.FloatingBottomBar -> {
-                val needsBlurFallback = !update.value &&
-                        host.menuConfig.readMenuBottomBarBlurMode ==
-                        ReadMenuBlurMode.LiquidGlass
+                // 悬浮底栏只控制底栏形态，不再顺带改写菜单的模糊模式：
+                // 液态玻璃背景属于“悬浮菜单”，显隐与取值都不跟随“悬浮底栏”。
                 scope.launch {
                     readSettingsRepository.setReadMenuFloatingBottomBar(update.value)
-                    if (needsBlurFallback) {
-                        readSettingsRepository.setReadMenuBottomBarBlurMode(ReadMenuBlurMode.Haze)
-                    }
                 }
                 host.updateMenuConfig {
-                    it.copy(
-                        readMenuFloatingBottomBar = update.value,
-                        readMenuBottomBarBlurMode = if (needsBlurFallback) ReadMenuBlurMode.Haze
-                        else it.readMenuBottomBarBlurMode,
-                    )
+                    it.copy(readMenuFloatingBottomBar = update.value)
+                }
+            }
+            is ConfigUpdate.FloatingMenu -> {
+                scope.launch {
+                    readSettingsRepository.setReadMenuFloatingMenu(update.value)
+                }
+                host.updateMenuConfig {
+                    it.copy(readMenuFloatingMenu = update.value)
+                }
+            }
+            is ConfigUpdate.SliderShowTicks -> {
+                scope.launch {
+                    readSettingsRepository.setReadMenuSliderShowTicks(update.value)
+                }
+                host.updateMenuConfig {
+                    it.copy(readMenuSliderShowTicks = update.value)
                 }
             }
             is ConfigUpdate.ShowMenuIcon -> {
@@ -462,6 +472,12 @@ class ReadConfigUpdateDelegate(
                     readSettingsRepository.setReadMenuBlurAlpha(update.value)
                 }
                 host.updateMenuConfig { it.copy(readMenuBlurAlpha = update.value) }
+            }
+            is ConfigUpdate.MenuContainerOpacity -> {
+                scope.launch {
+                    readSettingsRepository.setReadMenuContainerOpacity(update.value)
+                }
+                host.updateMenuConfig { it.copy(readMenuContainerOpacity = update.value) }
             }
             is ConfigUpdate.MenuBlurColor -> {
                 scope.launch {
@@ -750,6 +766,11 @@ class ReadConfigUpdateDelegate(
                     readSettingsRepository.setUseNewTocSheet(update.value)
                 }
             }
+            is ConfigUpdate.MoreActionsLayout -> {
+                scope.launch {
+                    readSettingsRepository.setMoreActionsLayout(update.value)
+                }
+            }
             is ConfigUpdate.MaxLengthWithNoToc -> {
                 scope.launch {
                     readSettingsRepository.setMaxLengthWithNoToc(update.value)
@@ -917,6 +938,8 @@ class ReadConfigUpdateDelegate(
         is ConfigUpdate.TipDividerColor -> colorMutation(ReadStyleColorKey.TipDivider, color)
         is ConfigUpdate.PageAnim -> intMutation(ReadStyleIntKey.PageAnim, value)
         is ConfigUpdate.PageAnimSpeed -> intMutation(ReadStyleIntKey.PageAnimSpeed, value)
+        is ConfigUpdate.PageTurnSound -> intMutation(ReadStyleIntKey.PageTurnSound, value)
+        is ConfigUpdate.PageTurnVolume -> floatMutation(ReadStyleFloatKey.PageTurnVolume, value)
         is ConfigUpdate.TextShadow -> booleanMutation(ReadStyleBooleanKey.TextShadow, value)
         is ConfigUpdate.ShadowRadius -> floatMutation(ReadStyleFloatKey.ShadowRadius, value)
         is ConfigUpdate.ShadowDx -> floatMutation(ReadStyleFloatKey.ShadowDx, value)

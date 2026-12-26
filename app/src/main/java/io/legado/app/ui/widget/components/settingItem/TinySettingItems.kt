@@ -102,6 +102,18 @@ class SliderDragState {
  */
 val LocalSliderDragState = staticCompositionLocalOf<SliderDragState?> { null }
 
+/** 局部覆盖设置行容器的圆角；null 时沿用 [CompactCardCornerRadius]。 */
+val LocalTinySettingCornerRadius = staticCompositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
+
+/** 局部覆盖设置行容器的内边距倍率，阅读菜单使用 1.2f（上下左右 +20%）。 */
+val LocalTinySettingPaddingScale = staticCompositionLocalOf { 1f }
+
+/**
+ * 在 [LocalTinySettingPaddingScale] 基础上单独缩放设置行容器的**上下**内边距（左右不受影响）；
+ * 行高随上下内边距等量收缩，保证内容区高度不变。默认 1f（不额外缩放）。
+ */
+val LocalTinySettingVerticalPaddingScale = staticCompositionLocalOf { 1f }
+
 @Composable
 fun TinySettingItem(
     title: String,
@@ -136,6 +148,25 @@ fun TinySettingItem(
         Modifier
     }
 
+    val paddingScale = LocalTinySettingPaddingScale.current
+    val rowModifier = if (paddingScale == 1f) {
+        Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .padding(horizontal = 12.dp)
+    } else {
+        val horizontalPadding = 12.dp * paddingScale
+        val verticalPadding = horizontalPadding * LocalTinySettingVerticalPaddingScale.current
+        Modifier
+            .fillMaxWidth()
+            // 上下内边距收了多少，行高就减多少，内容区高度保持不变
+            .height(60.dp * paddingScale - (horizontalPadding - verticalPadding) * 2)
+            .padding(
+                horizontal = horizontalPadding,
+                vertical = verticalPadding,
+            )
+    }
+
     NormalCard(
         onClick = rowClick,
         onLongClick = rowLongClick,
@@ -152,16 +183,13 @@ fun TinySettingItem(
                 }
                 if (!enabled) disabled()
             },
-        cornerRadius = CompactCardCornerRadius,
+        cornerRadius = LocalTinySettingCornerRadius.current ?: CompactCardCornerRadius,
         containerColor = color?.copy(alpha = alpha),
         contentColor = LegadoTheme.colorScheme.onSurface.copy(alpha = alpha),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 12.dp),
+                modifier = rowModifier,
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -224,7 +252,11 @@ fun TinySettingItem(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            .padding(
+                            start = 12.dp * paddingScale,
+                            end = 12.dp * paddingScale,
+                            bottom = 12.dp * paddingScale,
+                        ),
                     ) {
                         expandContent.invoke(this)
                     }

@@ -2,6 +2,7 @@ package io.legado.app.data.repository
 
 import io.legado.app.domain.model.settings.READ_STYLE_PRESET_COUNT
 import io.legado.app.help.DefaultData
+import io.legado.app.help.config.AppConfigStore
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.utils.move
@@ -42,6 +43,31 @@ class ReadStyleConfigStore(private val readStyleRepository: ReadStyleRepository)
         val fallback = synchronized(lock) { configList.getOrNull(READ_STYLE_PRESET_COUNT) } ?: ReadBookConfig.Config()
         val config = readStyleRepository.readShareConfig(fallback)
         synchronized(lock) { shareConfigRef = config }
+    }
+
+    /**
+     * 旧版本翻页音效默认值是 0（静音），用户只拖大音量也永远听不到声音。
+     * 升级到默认开启薄纸音效后，一次性把已落盘的 0 迁移为 1；迁移过之后
+     * 用户再主动选择「静音」会正常保存并保留。
+     */
+    fun migrateDefaultPageTurnSoundIfNeeded() {
+        val key = "read_page_turn_sound_default_migrated_v1"
+        if (AppConfigStore.getBoolean(key) == true) return
+        var changed = false
+        synchronized(lock) {
+            for (index in configList.indices) {
+                if (configList[index].getPageTurnSound() == 0) {
+                    configList[index] = configList[index].withPageTurnSound(1)
+                    changed = true
+                }
+            }
+            if (::shareConfigRef.isInitialized && shareConfigRef.getPageTurnSound() == 0) {
+                shareConfigRef = shareConfigRef.withPageTurnSound(1)
+                changed = true
+            }
+        }
+        AppConfigStore.putBoolean(key, true)
+        if (changed) save()
     }
 
     /** 按下标取用。配置文件缺斤少两时先恢复默认，保证 5 份预设始终在。 */

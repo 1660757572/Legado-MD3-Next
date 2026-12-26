@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -80,7 +81,9 @@ import io.legado.app.constant.ReadMenuBlurMode
 import io.legado.app.data.repository.ReadPreferences
 import io.legado.app.domain.model.settings.ReadAloudTimerMode
 import io.legado.app.ui.book.read.sheet.AutoReadContent
+import io.legado.app.ui.book.read.sheet.PageTurnConfigContent
 import io.legado.app.ui.book.read.sheet.ReadAloudContent
+import io.legado.app.ui.book.read.sheet.ReadMenuContainerCornerRadius
 import io.legado.app.ui.book.read.sheet.ReadStyleContent
 import io.legado.app.ui.book.read.sheet.ThemeListContent
 import io.legado.app.ui.book.read.sheet.TypographyPage
@@ -100,8 +103,12 @@ import io.legado.app.ui.widget.components.reader.readerMenuHazeEffect
 import io.legado.app.ui.widget.components.reader.readerMenuLiquidGlassAvailable
 import io.legado.app.ui.widget.components.reader.readerMenuSurfaceBrush
 import io.legado.app.ui.widget.components.settingItem.LocalSliderDragState
+import io.legado.app.ui.widget.components.settingItem.LocalTinySettingCornerRadius
+import io.legado.app.ui.widget.components.settingItem.LocalTinySettingPaddingScale
+import io.legado.app.ui.widget.components.settingItem.LocalTinySettingVerticalPaddingScale
 import io.legado.app.ui.widget.components.settingItem.SliderDragState
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.widget.components.tabRow.CardTabRow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
@@ -118,6 +125,9 @@ fun ReadBookMenuBar(
     backdrop: Backdrop? = null,
     hazeState: HazeState? = null,
     seekState: StateFlow<ReadSeekUiState>,
+    onOpenTextSelectMenuConfig: () -> Unit = {},
+    onPickBookmarkBadgeImage: () -> Unit = {},
+    onResetBookmarkBadge: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val currentRoute = state.menuState.currentRoute
@@ -135,13 +145,20 @@ fun ReadBookMenuBar(
     var readStylePage by remember { mutableIntStateOf(0) }
     val sliderDragState = remember { SliderDragState() }
     LaunchedEffect(currentRoute) {
-        if (currentRoute != ReadBookMenuRoute.ReadStyle) {
+        // 仅在回到主菜单时重置子页位置；从“信息”弹窗切回“全局/菜单/更多”时需保留目标页
+        if (currentRoute == ReadBookMenuRoute.Main) {
             readStylePage = 0
         }
         sliderDragState.stopDragging()
     }
     val hideTopBar = dialogLikeRoute
     val menuColors = readMenuColors(preferences.readBarStyle)
+    val configuration = LocalConfiguration.current
+    val largeLandscapeSideMenu = configuration.screenWidthDp > configuration.screenHeightDp &&
+            configuration.screenWidthDp >= 840
+    // 只有展开的菜单面板走右侧 1/3 悬浮；Main 路由的底栏（按钮、进度条）仍按底栏自身设置。
+    val sideMenuPanel = largeLandscapeSideMenu &&
+            currentRoute != ReadBookMenuRoute.Main && !searchMenuVisible
 
     CompositionLocalProvider(LocalSliderDragState provides sliderDragState) {
     Box(Modifier.fillMaxSize()) {
@@ -288,9 +305,10 @@ fun ReadBookMenuBar(
         // 屏幕底部，只滑自身高度会让面板上面一截还留在屏幕里；一整屏高 ⇒ 抬升多少都必定完全离场。
         val editSlideDistancePx = LocalWindowInfo.current.containerSize.height.toFloat()
 
-        // Bottom menu + floating icon row (bottom positions)
+        // 大屏横屏时展开的菜单使用右侧 1/3 悬浮面板；底栏仍走正常底部布局。
         ReaderMenuAnimatedBottom(
             visible = panelVisible || keepPanelAlive,
+            alignment = if (sideMenuPanel) Alignment.BottomEnd else Alignment.BottomCenter,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -338,6 +356,9 @@ fun ReadBookMenuBar(
                     progressBarBehavior = preferences.progressBarBehavior,
                     onBrightnessPreview = onBrightnessPreview,
                     seekState = seekState,
+                    onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
+                    onPickBookmarkBadgeImage = onPickBookmarkBadgeImage,
+                    onResetBookmarkBadge = onResetBookmarkBadge,
                 )
             }
         }
@@ -366,6 +387,9 @@ private fun ReadBookMenuSurface(
     progressBarBehavior: String,
     onBrightnessPreview: (Int) -> Unit,
     seekState: StateFlow<ReadSeekUiState>,
+    onOpenTextSelectMenuConfig: () -> Unit = {},
+    onPickBookmarkBadgeImage: () -> Unit = {},
+    onResetBookmarkBadge: () -> Unit = {},
 ) {
     val route = when (contentTarget) {
         ReadBookMenuContent.Search -> ReadBookMenuRoute.Main
@@ -386,7 +410,12 @@ private fun ReadBookMenuSurface(
     // + 两根滑块 + 底部五个动作），沿用官方那 64% 的高度装不下，只能上下滑才看全，
     // 所以只给这一路抬高上限，其它路由的观感保持不变。
     val maxHeight = with(density) {
-        val fraction = if (route == ReadBookMenuRoute.ReadAloud) 0.92f else 0.64f
+        val fraction = when {
+            route == ReadBookMenuRoute.ReadAloud -> 0.92f
+            // “菜单页”和“更多页”使用 70% 高度，“全局页”保持 64% 原高度
+            route == ReadBookMenuRoute.ReadStyle && (readStylePage == 1 || readStylePage == 2) -> 0.70f
+            else -> 0.64f
+        }
         windowSize.height.toDp() * fraction
     }
     val screenWidth = with(density) { windowSize.width.toDp() }
@@ -396,8 +425,18 @@ private fun ReadBookMenuSurface(
     } else {
         560.dp
     }
-    val isFloating = state.menuConfig.readMenuFloatingBottomBar
-    val orientation = LocalConfiguration.current.orientation
+    val configuration = LocalConfiguration.current
+    val orientation = configuration.orientation
+    val largeLandscapeSideMenu = expanded &&
+            configuration.screenWidthDp > configuration.screenHeightDp &&
+            configuration.screenWidthDp >= 840
+    val isFloatingBottomBar = state.menuConfig.readMenuFloatingBottomBar
+    val isFloatingMenu = state.menuConfig.readMenuFloatingMenu || largeLandscapeSideMenu
+    val isFloating = when {
+        largeLandscapeSideMenu -> true
+        expanded -> isFloatingMenu
+        else -> isFloatingBottomBar
+    }
     val currentNavBarHeight = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     var lastValidNavBarHeightValue by rememberSaveable(orientation) { mutableFloatStateOf(currentNavBarHeight.value) }
     if (currentNavBarHeight.value > 0f && lastValidNavBarHeightValue != currentNavBarHeight.value) {
@@ -413,12 +452,21 @@ private fun ReadBookMenuSurface(
     val floatingHorizontalMargin = if (isFloating) 16.dp else 0.dp
     val floatingBottomMargin = if (isFloating) 16.dp + navBarHeight else 0.dp
     val mainHorizontalMargin =
-        if (expanded && !isFloating) 0.dp else floatingHorizontalMargin
+        if (largeLandscapeSideMenu || (expanded && !isFloating)) 0.dp else floatingHorizontalMargin
+    val mainEndMargin = if (largeLandscapeSideMenu) 16.dp else mainHorizontalMargin
     val mainBottomMargin =
-        if (expanded && !isFloating) 0.dp else floatingBottomMargin
+        if (largeLandscapeSideMenu) 16.dp + navBarHeight
+        else if (expanded && !isFloating) 0.dp else floatingBottomMargin
     val mainCorner = state.menuConfig.readMenuBottomCornerRadius.dp
-    val mainWidth = (screenWidth - mainHorizontalMargin * 2).coerceAtLeast(0.dp)
-    val surfaceWidth = if (expanded) {
+    val mainWidth = if (largeLandscapeSideMenu) {
+        // 右侧三分之一区域：含右边距的总宽取 1/3 屏宽。
+        (screenWidth / 3f - mainEndMargin).coerceAtLeast(0.dp)
+    } else {
+        (screenWidth - mainHorizontalMargin * 2).coerceAtLeast(0.dp)
+    }
+    val surfaceWidth = if (largeLandscapeSideMenu) {
+        mainWidth
+    } else if (expanded) {
         if (isFloating && !dialogLikeRoute) mainWidth
         else lerp(screenWidth, dialogWidth, morphProgress)
     } else {
@@ -428,8 +476,16 @@ private fun ReadBookMenuSurface(
         targetValue = if (expanded && !isFloating) 24.dp else 0.dp,
         label = "ReadBookMenuCorner",
     )
-    val corner = lerp(bottomTopCorner, 28.dp, morphProgress)
-    val bottomCorner = lerp(0.dp, 28.dp, morphProgress)
+    // “边距 / 信息”弹窗菜单的圆角跟随底栏圆角；其它弹窗仍保持 28dp。
+    val dialogCorner = if (route == ReadBookMenuRoute.InformationConfig ||
+        route == ReadBookMenuRoute.PaddingConfig
+    ) {
+        mainCorner
+    } else {
+        28.dp
+    }
+    val corner = lerp(bottomTopCorner, dialogCorner, morphProgress)
+    val bottomCorner = lerp(0.dp, dialogCorner, morphProgress)
     val surfaceShape = if (expanded) {
         if (isFloating && !dialogLikeRoute) {
             RoundedCornerShape(mainCorner)
@@ -510,7 +566,7 @@ private fun ReadBookMenuSurface(
         modifier = Modifier
             .padding(
                 start = mainHorizontalMargin,
-                end = mainHorizontalMargin,
+                end = mainEndMargin,
                 bottom = mainBottomMargin,
             )
             .then(
@@ -526,7 +582,22 @@ private fun ReadBookMenuSurface(
             .heightIn(max = maxHeight)
             .onSizeChanged { surfaceHeightPx = it.height }
             .offset {
-                val dialogLiftPx = ((windowSize.height - surfaceHeightPx) / 2f) * morphProgress
+                // 面板布局盒贴在屏幕底部；抬升后顶边落在 (屏幕高 − 面板高) / 2，
+                // 即真正居中。先把底部留白（悬浮菜单外边距 / 非悬浮弹窗的导航栏内边距）
+                // 扣掉，否则面板会整体偏上而看起来不居中。
+                val bottomOffsetPx = with(density) {
+                    val insetBottom = if (!isFloating && !extendSurfaceToNavigationBar) {
+                        navBarHeight
+                    } else {
+                        0.dp
+                    }
+                    (mainBottomMargin + insetBottom).toPx()
+                }
+                val dialogLiftPx = if (largeLandscapeSideMenu) {
+                    0f
+                } else {
+                    (((windowSize.height - surfaceHeightPx) / 2f) - bottomOffsetPx) * morphProgress
+                }
                 IntOffset(x = 0, y = -dialogLiftPx.roundToInt())
             }
             .then(
@@ -552,7 +623,7 @@ private fun ReadBookMenuSurface(
                         shape = surfaceShape,
                         menuConfig = state.menuConfig,
                         visualState = bottomBarVisualState,
-                        blurRadiusDp = if (expanded) 32 else null,
+                        blurRadiusDp = null,
                         surfaceAlphaOverride = animatedSurfaceAlpha.roundToInt(),
                     )
                 } else {
@@ -639,6 +710,8 @@ private fun ReadBookMenuSurface(
                         onIntent = onIntent,
                         context = context,
                         bottomPadding = if (extendSurfaceToNavigationBar) navBarHeight + 16.dp else 16.dp,
+                        floating = isFloatingBottomBar,
+                        showSliderTicks = state.menuConfig.readMenuSliderShowTicks,
                         buttonGlassEnabled = useBottomBarButtonGlass,
                         backdrop = backdrop,
                         labelColor = bottomBarTextColor,
@@ -663,9 +736,9 @@ private fun ReadBookMenuSurface(
                                 onOpenPaddingConfig = {
                                     onIntent(ReadBookIntent.OpenReadMenuRoute(ReadBookMenuRoute.PaddingConfig))
                                 },
-                                onOpenMoreConfig = {
-                                    onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.MoreConfig))
-                                },
+                                onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
+                                onPickBookmarkBadgeImage = onPickBookmarkBadgeImage,
+                                onResetBookmarkBadge = onResetBookmarkBadge,
                                 onOpenBgTextConfig = { index ->
                                     onIntent(ReadBookIntent.OpenBgTextConfig(index))
                                 },
@@ -687,6 +760,7 @@ private fun ReadBookMenuSurface(
                                 eyeProtectionEnabled = eyeProtectionActive,
                                 onIntent = onIntent,
                                 styleConfig = state.styleConfig,
+                                initialPage = readStylePage,
                             )
                         }
                     }
@@ -726,7 +800,29 @@ private fun ReadBookMenuSurface(
                         }
                     }
 
+                    ReadBookMenuRoute.PageTurn -> {
+                        ReadBookMenuRoutePage(
+                            title = stringResource(R.string.page_turn),
+                            maxHeight = maxHeight,
+                            scrollContent = false,
+                            animateSize = false,
+                            bottomPadding = if (extendSurfaceToNavigationBar) navBarHeight else 0.dp,
+                            onBack = { onIntent(ReadBookIntent.ReadMenuBack) },
+                        ) {
+                            PageTurnConfigContent(
+                                styleConfig = state.styleConfig,
+                                onIntent = onIntent,
+                            )
+                        }
+                    }
+
                     ReadBookMenuRoute.InformationConfig -> {
+                        val infoTabTitles = listOf(
+                            stringResource(R.string.read_config_global_theme),
+                            stringResource(R.string.read_config_menu_system),
+                            stringResource(R.string.information),
+                            stringResource(R.string.more_setting),
+                        )
                         ReadBookMenuRoutePage(
                             title = stringResource(R.string.information),
                             maxHeight = maxHeight,
@@ -734,6 +830,30 @@ private fun ReadBookMenuSurface(
                             animateSize = false,
                             bottomPadding = if (extendSurfaceToNavigationBar) navBarHeight else 0.dp,
                             onBack = { onIntent(ReadBookIntent.ReadMenuBack) },
+                            footer = {
+                                CardTabRow(
+                                    tabTitles = infoTabTitles,
+                                    selectedTabIndex = 2,
+                                    onTabSelected = { index ->
+                                        when (index) {
+                                            0, 1 -> {
+                                                onReadStylePageChanged(index)
+                                                onIntent(ReadBookIntent.ReadMenuBack)
+                                            }
+                                            2 -> Unit
+                                            3 -> {
+                                                onReadStylePageChanged(2)
+                                                onIntent(ReadBookIntent.ReadMenuBack)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.padding(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 8.dp,
+                                    ),
+                                )
+                            },
                         ) {
                             TypographyPage(
                                 config = state.sheetConfig,
@@ -920,15 +1040,22 @@ private fun ReadBookMenuRoutePage(
     bottomPadding: Dp = 0.dp,
     animateSize: Boolean = true,
     onBack: () -> Unit,
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = maxHeight)
-            .let { if (animateSize) it.animateContentSize() else it }
-            .padding(top = 16.dp, bottom = 16.dp + bottomPadding),
+    CompositionLocalProvider(
+        LocalTinySettingPaddingScale provides 1.2f,
+        // 主菜单所有容器上下内边距同步缩小 20%，左右保持 14.4dp。
+        LocalTinySettingVerticalPaddingScale provides 0.8f,
+        LocalTinySettingCornerRadius provides ReadMenuContainerCornerRadius,
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxHeight)
+                .let { if (animateSize) it.animateContentSize() else it }
+                .padding(top = 16.dp, bottom = 16.dp + bottomPadding),
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -961,8 +1088,19 @@ private fun ReadBookMenuRoutePage(
             ) {
                 content()
             }
+        } else if (footer != null) {
+            // 带底部分段选择器的页面（如“信息”）：内容区占用剩余高度，保证选择器始终可见
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+            ) {
+                content()
+            }
+            footer()
         } else {
             content()
+        }
         }
     }
 }

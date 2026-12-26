@@ -540,7 +540,6 @@ internal fun ReadMenuGlassButtonSurface(
                             shape = shape,
                             useTopBarStyle = true,
                             useLens = true,
-                            blurRadius = 32.dp,
                             interactive = true,
                             menuConfig = menuConfig,
                         )
@@ -636,7 +635,6 @@ private fun RowScope.TitleCapsuleGlassLayout(
                         shape = pillShape,
                         useTopBarStyle = true,
                         useLens = false,
-                        blurRadius = 32.dp,
                         interactive = true,
                         menuConfig = state.menuConfig,
                     )
@@ -940,7 +938,6 @@ private fun MenuTitleBarMergedGlassButton(
                             shape = pillShape,
                             useTopBarStyle = true,
                             useLens = true,
-                            blurRadius = 32.dp,
                             interactive = true,
                             menuConfig = state.menuConfig,
                         )

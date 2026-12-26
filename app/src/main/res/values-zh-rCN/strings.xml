@@ -593,6 +593,16 @@
     <string name="page_anim_speed_fast">快速</string>
     <string name="page_anim_speed_moderate">适中</string>
     <string name="page_anim_speed_elegant">优雅</string>
+    <string name="page_turn">翻页</string>
+    <string name="page_turn_anim_tab">动画</string>
+    <string name="page_turn_speed_tab">速度</string>
+    <string name="page_turn_sound_tab">音效</string>
+    <string name="page_turn_sound_volume">音量</string>
+    <string name="page_turn_sound_mute">静音</string>
+    <string name="page_turn_sound_light_paper">薄纸</string>
+    <string name="page_turn_sound_thin_paper">轻薄纸</string>
+    <string name="page_turn_sound_thick_paper">厚纸</string>
+    <string name="page_turn_sound_soft">轻柔</string>
     <string name="up_change_source_last_chapter_t">后台更新换源最新章节</string>
     <string name="up_change_source_last_chapter_s">开启则会在软件打开 1 分钟后开始更新</string>
     <string name="behavior_main_t">书架工具栏自动隐藏</string>
@@ -1092,6 +1102,9 @@
     <string name="qq_collection_qr_code">QQ 收款二维码</string>
     <string name="contributors_summary">gedoor、Invinciblelee 和 Xwite 等，详情请在 GitHub 中查看</string>
     <string name="clear_cache_summary">清除已下载书籍和字体缓存</string>
+    <string name="auto_clean_book_cache">自动清理书籍缓存</string>
+    <string name="auto_clean_book_cache_summary">自动清理已删除书籍的缓存、超出保留范围的漫画章节及超出上限的在线图片缓存；关闭后仅手动清理</string>
+    <string name="system_mode">系统</string>
     <string name="default_cover">默认封面</string>
     <string name="restore_ignore">恢复忽略列表</string>
     <string name="restore_ignore_summary">选择恢复忽略内容</string>
@@ -2197,7 +2210,10 @@
     <string name="cover_restrict_ratio">限制封面比例</string>
     <string name="cover_restrict_ratio_summary">开启时封面固定 5:7 显示；关闭后搜索、发现与书籍详情页封面按原图宽高比自适应</string>
     <string name="enable_slider_vibrator">滑动进度条时震动</string>
-    <string name="use_new_toc_sheet">使用新版目录</string>
+    <string name="delete_selected_chapter_cache">删除选中章节缓存</string>
+    <string name="deleted_chapter_cache_count">已删除 %1$d 章缓存</string>
+    <string name="selected_chapters_not_cached">所选章节没有缓存</string>
+        <string name="use_new_toc_sheet">使用新版目录</string>
     <string name="no_toc_split_length_title">无规则匹配时章节分割字数</string>
     <string name="no_toc_split_length_summary">未匹配到目录规则时每个章节的分割字数（当前 %s 字）</string>
     <string name="edit_remark">编辑备注</string>
@@ -2223,6 +2239,8 @@
     <string name="splash_mask_image_clear">清除启动遮罩背景图</string>
     <string name="splash_mask_image_clear_summary">恢复为纯色遮罩</string>
     <string name="container_opacity_summary">%d</string>
+    <string name="mochi_press_glow_strength">按压高光强度</string>
+    <string name="mochi_press_glow_strength_summary">%d%%</string>
     <string name="top_bar_opacity">顶栏不透明度</string>
     <string name="top_bar_opacity_summary">%d</string>
     <string name="bottom_bar_opacity">底栏不透明度</string>
@@ -2727,6 +2745,9 @@
     <string name="read_menu_bottom_bar_layout">底栏布局</string>
     <string name="read_menu_bottom_corner_radius">底栏圆角</string>
     <string name="read_menu_floating_bottom_bar">悬浮底栏</string>
+    <string name="read_menu_floating_menu">悬浮菜单</string>
+    <string name="read_menu_slider_show_ticks">显示滑块刻度</string>
+    <string name="read_menu_container_opacity">容器不透明度</string>
     <string name="read_menu_blur_mode">模糊模式</string>
     <string name="read_menu_blur_mode_none">关闭</string>
     <string name="read_menu_bar_liquid_glass_summary">为悬浮底栏应用液态玻璃效果，需要 Android 13 及以上系统</string>
@@ -2805,6 +2826,7 @@
 
     <!-- 护眼模式 -->
     <string name="eye_protection">护眼模式</string>
+    <string name="eye_protection_short">护眼</string>
     <string name="eye_protection_on">护眼模式开</string>
     <string name="eye_protection_off">护眼模式关</string>
     <string name="haptic_feedback">触感反馈</string>
@@ -4393,4 +4415,18 @@
     <string name="not_rated">未评分</string>
     <string name="book_cover_change">在线封面</string>
     <string name="book_cover_pick_local">本地图片</string>
-    <string name="book_cover_restore_default">默认封面</string></resources>
+    <string name="book_cover_restore_default">默认封面</string>    <string name="world_knowledge">世界知识</string>
+    <string name="ai_identify_events">AI 识别事件</string>
+    <string name="ai_identify_events_hint">AI 会阅读已下载章节并给出主要剧情事件候选，确认后才会保存。</string>
+    <string name="ai_identify_events_save">保存选中事件</string>
+    <string name="ai_prompt_task_identify_events">事件识别</string>
+    <string name="ai_prompt_task_identify_events_desc">阅读已下载章节并提取主要剧情事件与相关角色</string>
+    <string name="ai_prompt_default_identify_events">请使用只读工具查看已下载的本地章节与现有角色。只返回 JSON：{"events":[{"chapterTitle":string,"characters":[string],"eventTimeText":string,"content":string,"importance":1-5,"evidence":string,"confidence":number}]}。只关注推动剧情或人物关系变化的主要事件。characters 只填写该事件中出现的角色名，优先使用已有角色名。不要虚构事实。</string>
+    <string name="event_select_characters">选择角色</string>
+    <string name="event_select_chapter">选择章节</string>
+    <string name="event_character_pool_empty">角色池中暂无角色，可手动输入。</string>
+    <string name="event_chapter_empty">暂无可选章节</string>
+<string name="relation_detail">关系详情</string>
+    <string name="relation_not_found">该关系记录已不存在</string>
+    <string name="start_reading_time">开始阅读时间</string>
+</resources>

@@ -92,7 +92,7 @@ class BookRestorePlannerTest {
     }
 
     @Test
-    fun `newer backup at a different url preserves existing shelf progress`() {
+    fun `newer backup at a different url replaces existing shelf source`() {
         val existing = onlineBook("https://source-a/book", durChapterIndex = 120, durChapterTime = 1_000)
         val restored = onlineBook("https://source-b/book", durChapterIndex = 3, durChapterTime = 2_000)
 
@@ -103,8 +103,9 @@ class BookRestorePlannerTest {
             locationStatus = { LocalBookLocationStatus.Missing },
         )
 
-        assertTrue(plan.booksToUpsert.isEmpty())
-        assertTrue(plan.booksToDelete.isEmpty())
+        assertEquals(listOf(restored.bookUrl), plan.booksToInsert.map { it.bookUrl })
+        assertEquals(listOf(existing.bookUrl), plan.booksToDelete.map { it.bookUrl })
+        assertTrue(plan.booksToUpdate.isEmpty())
     }
 
     @Test
@@ -127,7 +128,7 @@ class BookRestorePlannerTest {
     }
 
     @Test
-    fun `multi-row cloud group without local overlap is not imported`() {
+    fun `multi-row cloud group is deduped and replaces existing shelf source`() {
         val existing = onlineBook("https://source-a/book")
         val first = onlineBook("https://source-b/book")
         val second = onlineBook("https://source-c/book")
@@ -139,12 +140,12 @@ class BookRestorePlannerTest {
             locationStatus = { LocalBookLocationStatus.Missing },
         )
 
-        assertTrue(plan.booksToUpsert.isEmpty())
-        assertTrue(plan.booksToDelete.isEmpty())
+        assertEquals(listOf(first.bookUrl), plan.booksToInsert.map { it.bookUrl })
+        assertEquals(listOf(existing.bookUrl), plan.booksToDelete.map { it.bookUrl })
     }
 
     @Test
-    fun `multiple existing shelf copies are kept when backup offers a third`() {
+    fun `backup source replaces all existing shelf copies of the same work`() {
         val existingA = onlineBook("https://source-a/book", durChapterTime = 1_000)
         val existingB = onlineBook("https://source-b/book", durChapterTime = 1_000)
         val restored = onlineBook("https://source-c/book", durChapterIndex = 9, durChapterTime = 2_000)
@@ -156,40 +157,51 @@ class BookRestorePlannerTest {
             locationStatus = { LocalBookLocationStatus.Missing },
         )
 
-        assertTrue(plan.booksToUpsert.isEmpty())
-        assertTrue(plan.booksToDelete.isEmpty())
+        assertEquals(listOf(restored.bookUrl), plan.booksToInsert.map { it.bookUrl })
+        assertEquals(
+            setOf(existingA.bookUrl, existingB.bookUrl),
+            plan.booksToDelete.map { it.bookUrl }.toSet(),
+        )
     }
 
     @Test
     fun `blank author disables online grouping`() {
         val existing = onlineBook("https://source-a/book", author = "天蚕土豆")
-        val restored = onlineBook("https://source-b/book", author = "")
+        val restoredB = onlineBook("https://source-b/book", author = "")
+        val restoredC = onlineBook("https://source-c/book", author = "")
 
         val plan = planBookRestore(
-            restoredBooks = listOf(restored),
+            restoredBooks = listOf(restoredB, restoredC),
             existingBooks = listOf(existing),
             ignoreLocalBook = false,
             locationStatus = { LocalBookLocationStatus.Missing },
         )
 
-        assertEquals(listOf(restored.bookUrl), plan.booksToInsert.map { it.bookUrl })
-        assertTrue(plan.booksToDelete.isEmpty())
+        assertEquals(
+            listOf(restoredB.bookUrl, restoredC.bookUrl),
+            plan.booksToInsert.map { it.bookUrl },
+        )
+        assertEquals(listOf(existing.bookUrl), plan.booksToDelete.map { it.bookUrl })
     }
 
     @Test
     fun `different work authors are not grouped`() {
         val existing = onlineBook("https://source-a/book", author = "甲")
-        val restored = onlineBook("https://source-b/book", author = "乙")
+        val otherAuthor = onlineBook("https://source-b/book", author = "乙")
+        val sameAuthorNewSource = onlineBook("https://source-c/book", author = "甲")
 
         val plan = planBookRestore(
-            restoredBooks = listOf(restored),
+            restoredBooks = listOf(otherAuthor, sameAuthorNewSource),
             existingBooks = listOf(existing),
             ignoreLocalBook = false,
             locationStatus = { LocalBookLocationStatus.Missing },
         )
 
-        assertEquals(listOf(restored.bookUrl), plan.booksToInsert.map { it.bookUrl })
-        assertTrue(plan.booksToDelete.isEmpty())
+        assertEquals(
+            listOf(otherAuthor.bookUrl, sameAuthorNewSource.bookUrl),
+            plan.booksToInsert.map { it.bookUrl },
+        )
+        assertEquals(listOf(existing.bookUrl), plan.booksToDelete.map { it.bookUrl })
     }
 
     @Test
@@ -227,7 +239,8 @@ class BookRestorePlannerTest {
             locationStatus = { LocalBookLocationStatus.Missing },
         )
 
-        assertTrue(plan.booksToUpsert.isEmpty())
+        assertEquals(listOf(otherUrl.bookUrl), plan.booksToInsert.map { it.bookUrl })
+        assertTrue(plan.booksToUpdate.isEmpty())
         assertTrue(plan.booksToDelete.isEmpty())
     }
 
@@ -266,8 +279,8 @@ class BookRestorePlannerTest {
             existingLocations = emptySet(),
         )
 
-        assertTrue(plan.booksToUpsert.isEmpty())
-        assertTrue(plan.booksToDelete.isEmpty())
+        assertEquals(listOf(restored.bookUrl), plan.booksToUpdate.map { it.bookUrl })
+        assertEquals(listOf(existing.bookUrl), plan.booksToDelete.map { it.bookUrl })
     }
 
     @Test
@@ -290,7 +303,7 @@ class BookRestorePlannerTest {
     }
 
     @Test
-    fun `unused backup row never deletes locally newer progress`() {
+    fun `backup source removes obsolete shelf copy even with locally newer progress`() {
         val existing = onlineBook("https://source-a/book", durChapterIndex = 100, durChapterTime = 2_000)
         val restored = onlineBook("https://source-b/book", durChapterTime = 1_000)
 
@@ -301,25 +314,26 @@ class BookRestorePlannerTest {
             locationStatus = { LocalBookLocationStatus.Missing },
         )
 
-        assertTrue(plan.booksToInsert.isEmpty())
+        assertEquals(listOf(restored.bookUrl), plan.booksToInsert.map { it.bookUrl })
+        assertEquals(listOf(existing.bookUrl), plan.booksToDelete.map { it.bookUrl })
         assertTrue(plan.booksToUpdate.isEmpty())
-        assertTrue(plan.booksToDelete.isEmpty())
     }
 
     @Test
-    fun `used but older backup row does not delete locally newer progress`() {
-        val existing = onlineBook("https://source-a/book", durChapterIndex = 100, durChapterTime = 9_000)
-        val restored = onlineBook("https://source-b/book", durChapterIndex = 30, durChapterTime = 2_000)
+    fun `deleted shelf book in backup is removed from target device`() {
+        val removed = onlineBook("https://deleted/book", name = "已删除的书")
+        val kept = onlineBook("https://kept/book", name = "保留的书")
 
         val plan = planBookRestore(
-            restoredBooks = listOf(restored),
-            existingBooks = listOf(existing),
+            restoredBooks = listOf(kept),
+            existingBooks = listOf(removed, kept),
             ignoreLocalBook = false,
             locationStatus = { LocalBookLocationStatus.Missing },
         )
 
+        assertEquals(listOf(kept.bookUrl), plan.booksToUpdate.map { it.bookUrl })
+        assertEquals(listOf(removed.bookUrl), plan.booksToDelete.map { it.bookUrl })
         assertTrue(plan.booksToInsert.isEmpty())
-        assertTrue(plan.booksToDelete.isEmpty())
     }
 
     @Test
@@ -343,7 +357,7 @@ class BookRestorePlannerTest {
         )
 
         assertEquals(listOf(shelved.bookUrl), plan.booksToInsert.map { it.bookUrl })
-        assertTrue(plan.booksToUpdate.isEmpty())
+        assertEquals(listOf(existing.bookUrl), plan.booksToUpdate.map { it.bookUrl })
         assertTrue(plan.booksToDelete.isEmpty())
     }
 

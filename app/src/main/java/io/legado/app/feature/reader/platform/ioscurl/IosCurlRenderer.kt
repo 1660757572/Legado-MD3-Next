@@ -59,6 +59,7 @@ internal class IosCurlRenderer : AutoCloseable {
         val underTexture: Int,
         val underlays: List<Pair<Int, CurlRect>>,
         val complete: (Throwable?) -> Unit,
+        val spreadNext: Boolean? = null,
     )
 
     init { onWorker(::initialize) }
@@ -252,10 +253,11 @@ internal class IosCurlRenderer : AutoCloseable {
         turningTexture: Int,
         underTexture: Int,
         underlays: List<Pair<Int, CurlRect>>,
+        spreadNext: Boolean? = null,
         complete: (Throwable?) -> Unit,
     ) {
         val request = PendingFrame(generation.get(), frame, logicalWidth, logicalHeight,
-            turningTexture, underTexture, underlays.toList(), complete)
+            turningTexture, underTexture, underlays.toList(), complete, spreadNext)
         synchronized(queueLock) {
             if (closed.get()) return
             pending = request
@@ -288,7 +290,7 @@ internal class IosCurlRenderer : AutoCloseable {
             if (closed.get() || request.generation != generation.get() || !hasWindow) return
             try {
                 render(request.frame, request.width, request.height, request.turningTexture,
-                    request.underTexture, request.underlays)
+                    request.underTexture, request.underlays, request.spreadNext)
                 null
             } catch (error: RuntimeException) {
                 error
@@ -311,7 +313,8 @@ internal class IosCurlRenderer : AutoCloseable {
         logicalHeight: Float,
         turningTexture: Int,
         underTexture: Int,
-        underlays: List<Pair<Int, CurlRect>>
+        underlays: List<Pair<Int, CurlRect>>,
+        spreadNext: Boolean? = null,
     ) = onWorker {
         val window = windowSurface
         val drawToWindow = window != EGL14.EGL_NO_SURFACE
@@ -327,6 +330,24 @@ internal class IosCurlRenderer : AutoCloseable {
         ); GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
             matrix.fill(0f); matrix[0] = 2f / logicalWidth; matrix[5] =
             -2f / logicalHeight; matrix[10] = 1f; matrix[12] = -1f; matrix[13] = 1f; matrix[15] = 1f
+            val tw = frame.width.toFloat()
+            val th = frame.height.toFloat()
+            if (spreadNext != null) {
+                val halfW = logicalWidth * 0.5f
+                // GLES 的 V 原点在纹理底部而位图上传未翻转（与原有 flat() 全页贴图保持同一约定）。
+                val leftTex = if (spreadNext) 0 else 1
+                val rightTex = if (spreadNext) 1 else 0
+                flat(leftTex, CurlRect(0.0, 0.0, (logicalWidth * 0.5).toDouble(), logicalHeight.toDouble()), tw, th, 0f, tw * 0.5f)
+                flat(rightTex, CurlRect((logicalWidth * 0.5).toDouble(), 0.0, (logicalWidth * 0.5).toDouble(), logicalHeight.toDouble()), tw, th, tw * 0.5f, tw)
+                val roles = SpreadCurlMeshMapper.classify(frame.batches)
+                for (i in frame.batches.indices) {
+                    val batch = frame.batches[i]
+                    val role = roles[i]
+                    if (role == SpreadCurlMeshMapper.Role.OVERLAY) continue
+                    val slot = if (role == SpreadCurlMeshMapper.Role.BACK) 1 else 0
+                    draw(batch, slot, logicalWidth, tw, th, spreadForward = spreadNext, role = role)
+                }
+            } else {
             if (underlays.isEmpty()) flat(
                 underTexture,
                 CurlRect(0.0, 0.0, logicalWidth.toDouble(), logicalHeight.toDouble()),
@@ -342,9 +363,11 @@ internal class IosCurlRenderer : AutoCloseable {
             for (batch in frame.batches) draw(
                 batch,
                 turningTexture,
+                logicalWidth,
                 frame.width.toFloat(),
                 frame.height.toFloat()
             )
+            }
             if (drawToWindow) {
                 checkGl("window rasterization")
                 check(EGL14.eglSwapBuffers(display, window)) { "Curl window presentation failed" }
@@ -388,30 +411,60 @@ internal class IosCurlRenderer : AutoCloseable {
         bitmapTargetHeight = bitmap.height
     }
 
-    private fun flat(texture: Int, r: CurlRect, tw: Float, th: Float) {
-        val x = r.x.toFloat();
-        val y = r.y.toFloat();
-        val w = r.width.toFloat();
+    private fun flat(
+        texture: Int,
+        r: CurlRect,
+        tw: Float,
+        th: Float,
+        uStart: Float = 0f,
+        uEnd: Float = tw,
+    ) {
+        val x = r.x.toFloat()
+        val y = r.y.toFloat()
+        val w = r.width.toFloat()
         val h = r.height.toFloat()
-        vertexBuffer.clear(); for (p in arrayOf(
-            floatArrayOf(x, y, 0f, 0f),
-            floatArrayOf(x, y + h, 0f, th),
-            floatArrayOf(x + w, y, tw, 0f),
-            floatArrayOf(x + w, y + h, tw, th)
-        ))
+        vertexBuffer.clear()
+        for (p in arrayOf(
+            floatArrayOf(x, y, uStart, 0f),
+            floatArrayOf(x, y + h, uStart, th),
+            floatArrayOf(x + w, y, uEnd, 0f),
+            floatArrayOf(x + w, y + h, uEnd, th),
+        )) {
             vertexBuffer.put(floatArrayOf(p[0], p[1], 0f, 1f, p[2], p[3], 1f, 1f, 1f, 1f))
+        }
         bind(1, texture, tw, th, false); GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
     }
 
-    private fun draw(batch: CurlDrawBatch, texture: Int, tw: Float, th: Float) {
+    private fun draw(
+        batch: CurlDrawBatch,
+        texture: Int,
+        logicalWidth: Float,
+        tw: Float,
+        th: Float,
+        spreadForward: Boolean? = null,
+        role: SpreadCurlMeshMapper.Role? = null,
+    ) {
         if (vertexBuffer.capacity() < batch.vertexCount * 10) vertexBuffer =
             ByteBuffer.allocateDirect(batch.vertexCount * 40).order(ByteOrder.nativeOrder())
                 .asFloatBuffer()
-        vertexBuffer.clear();
+        vertexBuffer.clear()
         val input = ByteBuffer.wrap(batch.vertices).order(ByteOrder.LITTLE_ENDIAN)
         for (i in 0 until batch.vertexCount) {
             val at = i * 64
-            for (k in 0..5) vertexBuffer.put(input.getFloat(at + k * 4))
+            for (k in 0..5) {
+                val v = input.getFloat(at + k * 4)
+                vertexBuffer.put(
+                    when {
+                        spreadForward == null -> v
+                        k == 0 -> SpreadCurlMeshMapper.mapLogicalX(v, logicalWidth, spreadForward)
+                        k == 4 && batch.mode == 3 && role == SpreadCurlMeshMapper.Role.BACK ->
+                            SpreadCurlMeshMapper.mapBackTextureU(v, tw, spreadForward)
+                        k == 4 && batch.mode == 3 ->
+                            SpreadCurlMeshMapper.mapFrontTextureU(v, tw, spreadForward)
+                        else -> v
+                    }
+                )
+            }
             for (k in 0..3) vertexBuffer.put(
                 half(
                     input.getShort(at + 40 + k * 2).toInt() and 65535

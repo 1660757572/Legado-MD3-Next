@@ -39,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,8 @@ import io.legado.app.help.config.BookRatings
 import io.legado.app.ui.book.info.ChangeCoverSheet
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalScreenMotionScale
 import io.legado.app.ui.theme.fadingEdge
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.book.RatingStars
@@ -115,7 +118,11 @@ fun BookInfoEditScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
+    // 编辑页内的面板、弹窗、下拉菜单与列表项过渡统一跟随外观设置的动画速率。
+    val screenMotionScale =
+        LocalAppUiConfiguration.current.appShell.navigationAnimationSpeed.durationScale
 
+    CompositionLocalProvider(LocalScreenMotionScale provides screenMotionScale) {
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -160,6 +167,7 @@ fun BookInfoEditScreen(
             }
         }
     )
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

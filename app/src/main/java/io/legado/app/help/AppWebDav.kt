@@ -3,11 +3,15 @@ package io.legado.app.help
 import android.net.Uri
 import io.legado.app.R
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.BookType
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.domain.gateway.BackupSettingsGateway
+import io.legado.app.help.book.addType
+import io.legado.app.help.book.isDropped
+import io.legado.app.help.book.removeType
 import io.legado.app.help.config.LocalConfig
 import io.legado.app.help.storage.Backup
 import io.legado.app.help.storage.BackupRestoreLock
@@ -463,6 +467,14 @@ object AppWebDav {
                 return@forEach
             }
             getBookProgress(book)?.let { bookProgress ->
+                var changed = false
+                // 弃读标记独立于章节进度同步；旧云端文件没有该字段时保持本机标记。
+                bookProgress.isDropped?.let { dropped ->
+                    if (dropped != book.isDropped) {
+                        if (dropped) book.addType(BookType.drop) else book.removeType(BookType.drop)
+                        changed = true
+                    }
+                }
                 if (bookProgress.durChapterIndex > book.durChapterIndex
                     || (bookProgress.durChapterIndex == book.durChapterIndex
                             && bookProgress.durChapterPos > book.durChapterPos)
@@ -471,6 +483,9 @@ object AppWebDav {
                     book.durChapterPos = bookProgress.durChapterPos
                     book.durChapterTitle = bookProgress.durChapterTitle
                     book.durChapterTime = bookProgress.durChapterTime
+                    changed = true
+                }
+                if (changed) {
                     book.syncTime = System.currentTimeMillis()
                     appDb.bookDao.update(book)
                 }

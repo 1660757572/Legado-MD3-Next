@@ -41,9 +41,9 @@ fun ReaderBookKnowledgePage(
     onOpenBookInfo: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenCharacter: ((String) -> Unit)? = null,
-    onOpenRelationNetwork: (() -> Unit)? = null,
+    onOpenRelation: ((String) -> Unit)? = null,
     onOpenKnowledge: ((String) -> Unit)? = null,
-    onOpenEvent: ((String) -> Unit)? = null,
+    onOpenEventList: (() -> Unit)? = null,
     viewModel: ReaderBookKnowledgeViewModel = koinViewModel(),
 ) {
     LaunchedEffect(bookUrl) { viewModel.load(bookUrl) }
@@ -55,7 +55,7 @@ fun ReaderBookKnowledgePage(
             tabTitles = listOf(
                 stringResource(R.string.book_characters),
                 stringResource(R.string.character_network),
-                stringResource(R.string.knowledge),
+                stringResource(R.string.world_knowledge),
                 stringResource(R.string.plot_events),
             ),
             selectedTabIndex = tab,
@@ -98,9 +98,9 @@ fun ReaderBookKnowledgePage(
 
                 1 -> BookInfoRelationList(
                     relations = state.relations,
-                    onRelationClick = {
-                        if (onOpenRelationNetwork != null) {
-                            onOpenRelationNetwork.invoke()
+                    onRelationClick = { relationId ->
+                        if (onOpenRelation != null) {
+                            onOpenRelation.invoke(relationId)
                         } else {
                             onOpenBookInfo()
                         }
@@ -122,9 +122,9 @@ fun ReaderBookKnowledgePage(
 
                 else -> BookInfoEventList(
                     events = state.events,
-                    onEventsClick = { eventId ->
-                        if (onOpenEvent != null) {
-                            onOpenEvent.invoke(eventId)
+                    onEventsClick = {
+                        if (onOpenEventList != null) {
+                            onOpenEventList.invoke()
                         } else {
                             onOpenBookInfo()
                         }

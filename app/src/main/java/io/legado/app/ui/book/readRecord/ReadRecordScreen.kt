@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -1613,7 +1614,9 @@ fun LatestReadItem(
                 style = LegadoTheme.typography.titleMedium,
                 color = LegadoTheme.colorScheme.outline,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(26.dp),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.widthIn(min = 26.dp),
             )
 
             SelectionCheckmark(inSelectionMode, isSelected)
@@ -1625,6 +1628,7 @@ fun LatestReadItem(
                     name = record.bookName,
                     author = record.bookAuthor,
                     path = coverPath,
+                    radius = 5.29.dp,
                     modifier = Modifier
                         .width(56.dp)
                         .aspectRatio(5f / 7f),
@@ -1634,6 +1638,7 @@ fun LatestReadItem(
                     name = record.bookName,
                     author = record.bookAuthor,
                     path = coverPath,
+                    radius = 5.29.dp,
                     modifier = Modifier
                         .width(56.dp)
                         .aspectRatio(5f / 7f)
@@ -1679,7 +1684,7 @@ fun LatestReadItem(
                         "最后阅读 $lastReadText"
                     ),
                     style = LegadoTheme.typography.bodyMedium,
-                    color = LegadoTheme.colorScheme.onSurface,
+                    color = LegadoTheme.colorScheme.primary,
                     fontSize = 12.8.sp,
                     lineHeight = 17.sp,
                     maxLines = 1,
@@ -1811,8 +1816,9 @@ fun TimelineSessionItem(
                         name = session.bookName,
                         author = session.bookAuthor,
                         path = coverPath,
+                        radius = 5.29.dp,
                         modifier = Modifier
-                            .width(44.dp)
+                            .width(51.dp)
                             .aspectRatio(5f / 7f),
                     )
                 } else {
@@ -1820,7 +1826,8 @@ fun TimelineSessionItem(
                         name = session.bookName,
                         author = session.bookAuthor,
                         path = coverPath,
-                        modifier = Modifier.width(44.dp)
+                        radius = 5.29.dp,
+                        modifier = Modifier.width(51.dp)
                     )
                 }
                 SelectionCheckmark(inSelectionMode, isSelected)
@@ -1879,6 +1886,11 @@ fun ReadRecordItem(
     // 私密且未获准：封面走模糊、文字一律不渲染，读屏描述同样不给
     val lockedKey = PrivateRecordKey(detail.bookName, detail.bookAuthor)
     val locked = lockedKey in rememberPrivateLockedRecords(listOf(lockedKey))
+    val displayName = if (detail.bookName.length > 12) {
+        detail.bookName.take(12) + "…"
+    } else {
+        detail.bookName
+    }
 
     Row(
         modifier = modifier
@@ -1903,8 +1915,9 @@ fun ReadRecordItem(
                 name = detail.bookName,
                 author = detail.bookAuthor,
                 path = coverPath,
+                radius = 5.29.dp,
                 modifier = Modifier
-                    .width(44.dp)
+                    .width(53.dp)
                     .aspectRatio(5f / 7f),
             )
         } else {
@@ -1912,7 +1925,8 @@ fun ReadRecordItem(
                 name = detail.bookName,
                 author = detail.bookAuthor,
                 path = coverPath,
-                modifier = Modifier.width(44.dp)
+                radius = 5.29.dp,
+                modifier = Modifier.width(53.dp)
             )
         }
 
@@ -1922,7 +1936,7 @@ fun ReadRecordItem(
 
         Column(modifier = Modifier.weight(1f)) {
             AppText(
-                text = if (locked) "" else detail.bookName,
+                text = if (locked) "" else displayName,
                 style = LegadoTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

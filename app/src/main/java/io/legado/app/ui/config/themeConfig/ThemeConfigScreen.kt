@@ -794,6 +794,23 @@ fun ThemeConfigScreen(
                                 }
                         )
                     }
+                    SearchableSetting("theme.mochi_press_glow_strength") {
+                        SliderSettingItem(
+                            title = stringResource(R.string.mochi_press_glow_strength),
+                            description = stringResource(
+                                R.string.mochi_press_glow_strength_summary,
+                                theme.mochiPressGlowStrength,
+                            ),
+                            value = theme.mochiPressGlowStrength.toFloat(),
+                            defaultValue = 100f,
+                            valueRange = 0f..300f,
+                            onValueChange = { value ->
+                                updateTheme {
+                                    it.copy(mochiPressGlowStrength = value.toInt().coerceIn(0, 300))
+                                }
+                            }
+                        )
+                    }
                     SearchableSetting("theme.splash_mask_image") {
                         ClickableSettingItem(
                             title = stringResource(R.string.splash_mask_image),

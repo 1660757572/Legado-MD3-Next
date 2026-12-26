@@ -28,6 +28,7 @@ fun SmallTonalButton(
     containerColor: Color? = null,
     selectedContainerColor: Color = LegadoTheme.colorScheme.primaryContainer,
     selectedContentColor: Color = LegadoTheme.colorScheme.onPrimaryContainer,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
     contentDescription: String? = null
 ) {
     SeriesButton(
@@ -52,7 +53,7 @@ fun SmallTonalButton(
             iconSize = smallIconSize,
             textStyle = LegadoTheme.typography.labelMedium,
             contentColor = contentColor,
-            padding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            padding = contentPadding,
             spacing = 4.dp
         )
     }

@@ -19,6 +19,7 @@ import io.legado.app.help.config.BubblePackageManager
 import io.legado.app.help.config.LocalConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ThemeConfigStore
+import io.legado.app.help.config.ToReadList
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.model.BookCover
 import io.legado.app.utils.FileUtils
@@ -100,6 +101,7 @@ object Backup {
             "bookCharacterRelations.json",
             "bookCharacterEvents.json",
             "bookKnowledgeEntries.json",
+            "toReadList.json",
             "servers.json",
             DirectLinkUpload.ruleFileName,
             ReadBookConfig.configFileName,
@@ -246,6 +248,10 @@ object Backup {
                 }
             }
         }
+        // 待读清单保存在独立 SharedPreferences，不进 Room 也不在 config.xml；
+        // 空列表也写出空数组，这样恢复时能区分「旧备份没带」与「另一台设备清空了待读」。
+        FileUtils.createFileIfNotExist(backupPath + File.separator + "toReadList.json")
+            .writeText(GSON.toJson(ToReadList.entries()))
         currentCoroutineContext().ensureActive()
         BackupProgress.update(0.5f)
         if (!BackupConfig.backupIgnoreReadConfig) {

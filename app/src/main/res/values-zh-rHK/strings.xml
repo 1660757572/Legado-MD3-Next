@@ -494,6 +494,16 @@
     <string name="page_anim_speed_fast">快速</string>
     <string name="page_anim_speed_moderate">適中</string>
     <string name="page_anim_speed_elegant">優雅</string>
+    <string name="page_turn">翻頁</string>
+    <string name="page_turn_anim_tab">動畫</string>
+    <string name="page_turn_speed_tab">速度</string>
+    <string name="page_turn_sound_tab">音效</string>
+    <string name="page_turn_sound_volume">音量</string>
+    <string name="page_turn_sound_mute">靜音</string>
+    <string name="page_turn_sound_light_paper">薄紙</string>
+    <string name="page_turn_sound_thin_paper">輕薄紙</string>
+    <string name="page_turn_sound_thick_paper">厚紙</string>
+    <string name="page_turn_sound_soft">輕柔</string>
     <string name="up_change_source_last_chapter_t">後台更新換源最新章節</string>
     <string name="up_change_source_last_chapter_s">開啟則會在軟件打開 1 分鐘後開始更新</string>
     <string name="behavior_main_t">書架 ToolBar 自動隱藏</string>
@@ -1877,6 +1887,8 @@
     <string name="container_background_color">容器背景色</string>
     <string name="container_opacity">容器不透明度</string>
     <string name="container_opacity_summary">%d</string>
+    <string name="mochi_press_glow_strength">按壓高光強度</string>
+    <string name="mochi_press_glow_strength_summary">%d%%</string>
     <string name="content_disabled_format">%1$s 正文已禁用</string>
     <string name="contrast_source_manual_summary">來源：手動輸入</string>
     <string name="contrast_source_system_summary">來源：系統對比度</string>
@@ -1949,7 +1961,10 @@
     <string name="enable_rule">啟用規則</string>
     <string name="enable_select_vibrator">選擇文字時震動</string>
     <string name="enable_slider_vibrator">滑動進度條時震動</string>
-    <string name="end_chapter">結束章節</string>
+    <string name="delete_selected_chapter_cache">刪除選取章節快取</string>
+    <string name="deleted_chapter_cache_count">已刪除 %1$d 章快取</string>
+    <string name="selected_chapters_not_cached">所選章節沒有快取</string>
+        <string name="end_chapter">結束章節</string>
     <string name="enter_directory_path">輸入目錄路徑</string>
     <string name="epi_3">第 3 期</string>
     <string name="error_details">錯誤詳情</string>
@@ -2258,6 +2273,9 @@
     <string name="read_menu_custom_icons_count">%1$d 個自訂圖標</string>
     <string name="read_menu_custom_icons_none">使用預設圖標</string>
     <string name="read_menu_floating_bottom_bar">懸浮底部欄</string>
+    <string name="read_menu_floating_menu">懸浮選單</string>
+    <string name="read_menu_slider_show_ticks">顯示滑塊刻度</string>
+    <string name="read_menu_container_opacity">容器不透明度</string>
     <string name="read_menu_icon_container_style">圖標容器樣式</string>
     <string name="read_menu_icon_row_count">圖標行數</string>
     <string name="read_menu_icon_style">圖標樣式</string>
@@ -3220,4 +3238,18 @@
     <string name="hyper_os4_components">HyperOS 4 風格元件</string>
     <string name="hyper_os4_components_summary">在 Miuix 主題下使用玻璃頂欄、標籤頁與下拉選單。需要 Android 13 與系統模糊支援。</string>
     <string name="paragraph_comment_height_percent">%1$d%%</string>
+    <string name="world_knowledge">世界知識</string>
+    <string name="ai_identify_events">AI 識別事件</string>
+    <string name="ai_identify_events_hint">AI 會閱讀已下載章節並給出主要劇情事件候選，確認後才會儲存。</string>
+    <string name="ai_identify_events_save">儲存選取事件</string>
+    <string name="ai_prompt_task_identify_events">事件識別</string>
+    <string name="ai_prompt_task_identify_events_desc">閱讀已下載章節並擷取主要劇情事件與相關角色</string>
+    <string name="ai_prompt_default_identify_events">請使用唯讀工具查看已下載的本機章節與現有角色。只回傳 JSON：{"events":[{"chapterTitle":string,"characters":[string],"eventTimeText":string,"content":string,"importance":1-5,"evidence":string,"confidence":number}]}。只關注推動劇情或人物關係變化的主要事件。characters 只填寫該事件中出現的角色名，優先使用已有角色名。不要虛構事實。</string>
+    <string name="event_select_characters">選擇角色</string>
+    <string name="event_select_chapter">選擇章節</string>
+    <string name="event_character_pool_empty">角色池中暫無角色，可手動輸入。</string>
+    <string name="event_chapter_empty">暫無可選章節</string>
+<string name="relation_detail">關係詳情</string>
+    <string name="relation_not_found">該關係記錄已不存在</string>
+    <string name="start_reading_time">開始閱讀時間</string>
 </resources>

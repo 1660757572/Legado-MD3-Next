@@ -192,18 +192,21 @@ private fun CharacterDetailContent(
             onAddTag = { onIntent(CharacterDetailIntent.AddTag(it)) },
             onRemoveTag = { onIntent(CharacterDetailIntent.RemoveTag(it)) },
             showCloseIcon = true,
+            forceMochiInput = true,
         )
         KnowledgeEditFieldCard(
             label = stringResource(R.string.character_personality),
             value = state.personality,
             onValueChange = { onIntent(CharacterDetailIntent.SetPersonality(it)) },
             multiline = true,
+            forceMochiInput = true,
         )
         KnowledgeEditFieldCard(
             label = stringResource(R.string.character_summary),
             value = state.summary,
             onValueChange = { onIntent(CharacterDetailIntent.SetSummary(it)) },
             multiline = true,
+            forceMochiInput = true,
         )
         CharacterReadonlySection(
             title = stringResource(R.string.character_events),
@@ -250,19 +253,21 @@ private fun CharacterDetailContent(
         onDismiss = { showProfileDialog = false },
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppTextField(
+                KnowledgeTextField(
                     value = dialogName,
                     onValueChange = { dialogName = it },
                     label = stringResource(R.string.character_name),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    forceMochi = true,
                 )
-                AppTextField(
+                KnowledgeTextField(
                     value = dialogAliases,
                     onValueChange = { dialogAliases = it },
                     label = stringResource(R.string.character_aliases),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    forceMochi = true,
                 )
                 ProfileRoleDropdown(
                     selectedRole = dialogRole,
@@ -461,11 +466,11 @@ private fun CharacterHeader(
                         onError = { avatarLoadFailed.value = true },
                     )
                 } else {
-                    AppIcon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                        tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                    AppText(
+                        text = name.trim().firstOrNull()?.uppercaseChar()?.toString()
+                            .orEmpty().ifBlank { "?" },
+                        style = LegadoTheme.typography.headlineSmallEmphasized,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

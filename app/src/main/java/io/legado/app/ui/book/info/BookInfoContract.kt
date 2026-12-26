@@ -281,6 +281,8 @@ sealed interface BookInfoIntent {
     data class DownloadChapter(val index: Int) : BookInfoIntent
     /** 一键缓存目录里所有还没缓存的章节。 */
     data object DownloadAllChapters : BookInfoIntent
+    /** 删除详情页内嵌目录里选中章节的本地缓存。 */
+    data class DeleteSelectedChapterCache(val indices: Set<Int>) : BookInfoIntent
     data object CoverClick : BookInfoIntent
     data object CoverLongClick : BookInfoIntent
     data object GroupClick : BookInfoIntent
@@ -346,6 +348,7 @@ sealed interface BookInfoIntent {
     data class CharacterClick(val characterId: String) : BookInfoIntent
     data object AddCharacterClick : BookInfoIntent
     data object CharacterNetworkClick : BookInfoIntent
+    data class RelationClick(val relationId: String) : BookInfoIntent
     data object CharacterListClick : BookInfoIntent
     data object KnowledgeListClick : BookInfoIntent
     data object EventListClick : BookInfoIntent
@@ -418,6 +421,11 @@ sealed interface BookInfoEffect {
 
     data class OpenCharacterNetwork(
         val bookUrl: String,
+    ) : BookInfoEffect
+
+    data class OpenRelationDetail(
+        val bookUrl: String,
+        val relationId: String,
     ) : BookInfoEffect
 
     data class OpenCharacterList(

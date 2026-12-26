@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
@@ -280,6 +281,7 @@ fun TocScreen(
     val addBookmarkText = stringResource(R.string.bookmark_add)
     val deleteAssignmentText = stringResource(R.string.cast_assignment_delete)
     val deleteAudioText = stringResource(R.string.read_aloud_audio_download_delete)
+    val deleteCacheText = stringResource(R.string.delete_selected_chapter_cache)
     val bookmarkDefaultFileName = stringResource(R.string.bookmark)
 
     val topBarTitle = remember(
@@ -380,7 +382,8 @@ fun TocScreen(
         selectFollowingText,
         addBookmarkText,
         deleteAssignmentText,
-        deleteAudioText
+        deleteAudioText,
+        deleteCacheText
     ) {
         listOf(
             ActionItem(
@@ -407,6 +410,11 @@ fun TocScreen(
                 text = deleteAudioText,
                 icon = Icons.Default.Download,
                 onClick = { onIntent(TocIntent.DeleteAudioDownloadsForSelected) }
+            ),
+            ActionItem(
+                text = deleteCacheText,
+                icon = Icons.Default.Delete,
+                onClick = { onIntent(TocIntent.DeleteCacheForSelected) }
             )
         )
     }

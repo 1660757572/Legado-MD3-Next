@@ -10,6 +10,7 @@ data class DownloadCacheConfigUiState(
     val mangaCacheSizeMb: Double = 0.0,
     val bookCacheSizeMb: Double = 0.0,
     val fontCacheSizeMb: Double = 0.0,
+    val cacheSizesLoading: Boolean = true,
     val dialog: DownloadCacheConfigDialog? = null,
 )
 
@@ -29,6 +30,7 @@ sealed interface DownloadCacheConfigIntent {
     data class SetImageRetainNum(val value: Int) : DownloadCacheConfigIntent
     data class SetUserAgent(val value: String) : DownloadCacheConfigIntent
     data class SetCronetEnabled(val value: Boolean) : DownloadCacheConfigIntent
+    data class SetAutoCleanBookCache(val value: Boolean) : DownloadCacheConfigIntent
     data class ShowDialog(val dialog: DownloadCacheConfigDialog) : DownloadCacheConfigIntent
     data object DismissDialog : DownloadCacheConfigIntent
     data object ConfirmDialog : DownloadCacheConfigIntent

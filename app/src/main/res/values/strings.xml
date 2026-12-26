@@ -623,6 +623,16 @@
     <string name="page_anim_speed_fast">Fast</string>
     <string name="page_anim_speed_moderate">Moderate</string>
     <string name="page_anim_speed_elegant">Elegant</string>
+    <string name="page_turn">Page Turn</string>
+    <string name="page_turn_anim_tab">Animation</string>
+    <string name="page_turn_speed_tab">Speed</string>
+    <string name="page_turn_sound_tab">Sound</string>
+    <string name="page_turn_sound_volume">Volume</string>
+    <string name="page_turn_sound_mute">Mute</string>
+    <string name="page_turn_sound_light_paper">Light Paper</string>
+    <string name="page_turn_sound_thin_paper">Thin Paper</string>
+    <string name="page_turn_sound_thick_paper">Thick Paper</string>
+    <string name="page_turn_sound_soft">Soft</string>
     <string name="up_change_source_last_chapter_t">Update the latest chapter after changed origin in the background</string>
     <string name="up_change_source_last_chapter_s">If enabled,the update will start 1 minute later when the software is run</string>
     <string name="behavior_main_t">Auto Hide Toolbar</string>
@@ -1122,6 +1132,10 @@
     <string name="qq_collection_qr_code">QQ Collection QR code</string>
     <string name="contributors_summary">gedoor,Invinciblelee,Xwite etc. Checking in github for details</string>
     <string name="clear_cache_summary">Clear the cache of the downloaded books and fonts</string>
+    <string name="auto_clean_book_cache">Auto-clean book cache</string>
+    <string name="auto_clean_book_cache_summary">Automatically remove cache of deleted books, expired comic chapters and oversized online image cache; turn off to keep cache until manually cleared</string>
+    <string name="eye_protection_short">Eye care</string>
+    <string name="system_mode">System</string>
     <string name="default_cover">Default Cover</string>
     <string name="restore_ignore">Bypass List</string>
     <string name="restore_ignore_summary">Ignore some contents while restoring</string>
@@ -2254,7 +2268,10 @@
     <string name="cover_restrict_ratio">Restrict Cover Ratio</string>
     <string name="cover_restrict_ratio_summary">When on, covers are fixed to 5:7; turn off to let search, explore and book info covers follow the original image aspect ratio</string>
     <string name="enable_slider_vibrator">Vibrate While Sliding Progress Bar</string>
-    <string name="use_new_toc_sheet">Use New TOC Sheet</string>
+    <string name="delete_selected_chapter_cache">Delete selected chapter cache</string>
+    <string name="deleted_chapter_cache_count">Deleted cached content of %1$d chapters</string>
+    <string name="selected_chapters_not_cached">The selected chapters have no cached content</string>
+        <string name="use_new_toc_sheet">Use New TOC Sheet</string>
     <string name="no_toc_split_length_title">Chapter Split Length (No Rule Match)</string>
     <string name="no_toc_split_length_summary">Characters per chapter when no TOC rule matches (currently %s)</string>
     <string name="edit_remark">Edit remark</string>
@@ -2280,6 +2297,8 @@
     <string name="splash_mask_image_clear">Clear splash mask background</string>
     <string name="splash_mask_image_clear_summary">Restore the plain color mask</string>
     <string name="container_opacity_summary">%d</string>
+    <string name="mochi_press_glow_strength">Press glow strength</string>
+    <string name="mochi_press_glow_strength_summary">%d%%</string>
     <string name="top_bar_opacity">Top Bar Opacity</string>
     <string name="top_bar_opacity_summary">%d</string>
     <string name="bottom_bar_opacity">Bottom Bar Opacity</string>
@@ -2751,6 +2770,9 @@
     <string name="read_menu_bottom_bar_layout">Bottom Bar Layout</string>
     <string name="read_menu_bottom_corner_radius">Bottom bar corner radius</string>
     <string name="read_menu_floating_bottom_bar">Floating bottom bar</string>
+    <string name="read_menu_floating_menu">Floating menu</string>
+    <string name="read_menu_slider_show_ticks">Show slider ticks</string>
+    <string name="read_menu_container_opacity">Container opacity</string>
     <string name="read_menu_blur_mode">Menu blur mode</string>
     <string name="read_menu_blur_mode_none">None</string>
     <string name="read_menu_bar_liquid_glass_summary">Use liquid glass for the floating bottom bar. Requires Android 13+</string>
@@ -4397,4 +4419,18 @@
     <string name="not_rated">Not rated</string>
     <string name="book_cover_change">Online cover</string>
     <string name="book_cover_pick_local">Local image</string>
-    <string name="book_cover_restore_default">Default cover</string></resources>
+    <string name="book_cover_restore_default">Default cover</string>    <string name="world_knowledge">World knowledge</string>
+    <string name="ai_identify_events">Identify events with AI</string>
+    <string name="ai_identify_events_hint">AI reads downloaded chapters and suggests major plot events. Nothing is saved until you confirm.</string>
+    <string name="ai_identify_events_save">Save selected events</string>
+    <string name="ai_prompt_task_identify_events">Event Identification</string>
+    <string name="ai_prompt_task_identify_events_desc">Read downloaded chapters and extract major plot events with characters</string>
+    <string name="ai_prompt_default_identify_events">Use read-only tools to inspect downloaded local chapters and existing characters. Return JSON only: {"events":[{"chapterTitle":string,"characters":[string],"eventTimeText":string,"content":string,"importance":1-5,"evidence":string,"confidence":number}]}. Focus on major plot events that change the story or relationships. Only include characters that appear in the event; prefer names from existing characters. Do not invent facts.</string>
+    <string name="event_select_characters">Select characters</string>
+    <string name="event_select_chapter">Select chapter</string>
+    <string name="event_character_pool_empty">No characters in the pool yet, enter a name manually.</string>
+    <string name="event_chapter_empty">No chapters available</string>
+<string name="relation_detail">Relation details</string>
+    <string name="relation_not_found">This relation record no longer exists</string>
+    <string name="start_reading_time">Started reading</string>
+</resources>

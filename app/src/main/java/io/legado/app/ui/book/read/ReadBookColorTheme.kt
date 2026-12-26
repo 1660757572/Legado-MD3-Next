@@ -11,7 +11,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.core.graphics.toColorInt
+import androidx.compose.runtime.CompositionLocalProvider
 import io.legado.app.data.repository.ReadPreferences
+import io.legado.app.ui.widget.components.LocalSliderShowTicks
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadStyleResolver
 import io.legado.app.model.ReadSessionState
@@ -23,14 +25,19 @@ import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.buildThemeOverrideState
 import io.legado.app.ui.theme.extractSeedColor
 import io.legado.app.ui.theme.toSafeBitmap
+import io.legado.app.ui.theme.withOpaqueContainers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiMaterialsScope
+import ui.feice.mochi.theme.MochiTheme
 
 @Composable
 fun ReadBookColorTheme(
     styleConfig: ReadBookStyleConfig,
     preferences: ReadPreferences,
     isDarkTheme: Boolean,
+    showSliderTicks: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     ProvideThemeOverride(
@@ -39,7 +46,30 @@ fun ReadBookColorTheme(
             preferences = preferences,
             isAppDark = isDarkTheme,
         ),
-        content = content
+        content = {
+            // 阅读页的弹窗 / 下拉菜单必须保持实色底：既关闭全屏玻璃材质，
+            // 也把外层被「容器不透明度」调成半透明的 Mochi 容器色恢复为 1f，
+            // 否则下层正文会透过来导致菜单文字重叠难读。
+            val baseMochiColors = MochiTheme.colorScheme
+            val opaqueMochiColors = remember(baseMochiColors) {
+                baseMochiColors.withOpaqueContainers()
+            }
+            MochiTheme(
+                colors = opaqueMochiColors,
+                textStyles = MochiTheme.textStyles,
+                shapes = MochiTheme.shapes,
+                motionScheme = MochiTheme.motionScheme,
+                systemBarAppearance = false,
+                materials = MochiMaterials(),
+                shadows = MochiTheme.shadows,
+            ) {
+                MochiMaterialsScope(MochiMaterials()) {
+                    CompositionLocalProvider(LocalSliderShowTicks provides showSliderTicks) {
+                        content()
+                    }
+                }
+            }
+        }
     )
 }
 

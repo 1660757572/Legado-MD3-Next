@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,13 +22,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.SpaceBar
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,21 +64,21 @@ import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadBookMenuRoute
 import io.legado.app.ui.book.read.ReadBookSheet
 import io.legado.app.ui.book.read.ReadBookStyleConfig
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.fadingEdge
 import io.legado.app.ui.widget.components.button.series.SmallTonalButton
 import io.legado.app.ui.widget.components.card.CompactCardCornerRadius
 import io.legado.app.ui.widget.components.card.NormalCard
-import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.card.resolveBaseCardShape
 import io.legado.app.ui.widget.components.icon.AppIcon
-import io.legado.app.ui.widget.components.menu.AppChoiceDropdown
-import io.legado.app.ui.widget.components.menu.AppChoiceOption
-import kotlinx.collections.immutable.toImmutableList
 import io.legado.app.ui.widget.components.settingItem.TinySettingItem
 import io.legado.app.ui.widget.components.settingItem.TinySliderSettingItem
 import io.legado.app.ui.widget.components.text.AppText
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.MochiIonicon
 
 // ========== Page 0: Global & Theme ==========
 
@@ -97,11 +99,22 @@ fun GlobalThemePage(
 ) {
     // Derive values directly from styleConfig (reactive state)
     val textSize = styleConfig.textSize
-    val pageAnim = styleConfig.pageAnim
-    val pageAnimSpeed = styleConfig.pageAnimSpeed
     val styleSelect = styleConfig.styleSelect
     val shareLayout = styleConfig.shareLayout
     val isNightTheme = LegadoTheme.isDark
+    val themeMode = LocalAppUiConfiguration.current.appShell.themeMode
+    val themeModeIcon = when (themeMode) {
+        "1" -> Icons.Default.LightMode
+        "2" -> Icons.Default.DarkMode
+        else -> Icons.Default.BrightnessAuto
+    }
+    val themeModeLabel = stringResource(
+        when (themeMode) {
+            "1" -> R.string.light_mode
+            "2" -> R.string.dark_mode
+            else -> R.string.system_mode
+        }
+    )
 
     val configList = styleConfig.styleItems
 
@@ -127,10 +140,11 @@ fun GlobalThemePage(
             NormalCard(
                 onClick = onOpenTypographyConfig,
                 modifier = Modifier
-                    .height(56.dp)
+                    .padding(bottom = 4.dp)
+                    .height(ReadMenuContainerHeight)
                     .aspectRatio(1f),
                 containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-                cornerRadius = 12.dp
+                cornerRadius = ReadMenuContainerCornerRadius
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -150,14 +164,18 @@ fun GlobalThemePage(
         // Style section label + Day/Night
         NormalCard(
             containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-            cornerRadius = 12.dp
+            cornerRadius = ReadMenuContainerCornerRadius
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                    .padding(
+                        start = ReadMenuContainerPadding,
+                        end = ReadMenuContainerPadding,
+                        top = ReadMenuContainerVerticalPadding,
+                    ),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
@@ -170,6 +188,8 @@ fun GlobalThemePage(
                         color = LegadoTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                // 两个按钮都做成「左图标 + 右名称」的胶囊，间距 8dp 防止误触。
+                val capsulePadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
                 SmallTonalButton(
                     onClick = { onIntent(ReadBookIntent.ToggleEyeProtection) },
                     onLongClick = {
@@ -177,18 +197,22 @@ fun GlobalThemePage(
                     },
                     selected = eyeProtectionEnabled,
                     icon = Icons.Default.Visibility,
+                    text = stringResource(R.string.eye_protection_short),
                     contentColor = LegadoTheme.colorScheme.onSurfaceVariant,
                     containerColor = LegadoTheme.colorScheme.surfaceContainerHigh,
-                    contentDescription = stringResource(R.string.eye_protection),
+                    contentPadding = capsulePadding,
+                    contentDescription = stringResource(R.string.eye_protection_short),
                 )
                 SmallTonalButton(
                     onClick = onToggleDayNight,
-                    icon = if (isNightTheme) Icons.Default.DarkMode else Icons.Default.LightMode,
+                    icon = themeModeIcon,
+                    text = themeModeLabel,
                     contentColor = LegadoTheme.colorScheme.onSurfaceVariant,
                     containerColor = LegadoTheme.colorScheme.surfaceContainerHigh,
                     selectedContainerColor = LegadoTheme.colorScheme.surfaceContainerHigh,
                     selectedContentColor = LegadoTheme.colorScheme.onSurfaceVariant,
-                    contentDescription = stringResource(R.string.theme_mode),
+                    contentPadding = capsulePadding,
+                    contentDescription = themeModeLabel,
                 )
             }
 
@@ -199,7 +223,11 @@ fun GlobalThemePage(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    .padding(
+                        start = ReadMenuContainerPadding,
+                        end = ReadMenuContainerPadding,
+                        bottom = ReadMenuContainerVerticalPadding,
+                    ),
             ) {
                 TooltipBox(
                     positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
@@ -229,7 +257,7 @@ fun GlobalThemePage(
                         modifier = Modifier
                             .width(40.dp)
                             .height(56.dp),
-                        cornerRadius = 8.dp,
+                        cornerRadius = ReadMenuContainerCornerRadius,
                         containerColor = if (shareLayout) {
                             LegadoTheme.colorScheme.secondaryContainer
                         } else {
@@ -304,6 +332,7 @@ fun GlobalThemePage(
                                 .width(40.dp)
                                 .height(56.dp),
                             containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
+                            cornerRadius = ReadMenuContainerCornerRadius,
                         ) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
@@ -327,7 +356,7 @@ fun GlobalThemePage(
                         .width(40.dp)
                         .height(56.dp)
                         .padding(start = 4.dp),
-                    cornerRadius = 8.dp,
+                    cornerRadius = ReadMenuContainerCornerRadius,
                     containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
                     // 与左边"共用布局"按钮同款：同底色 + 同一条柔和描边（不然没开全局线框时这个 `>` 会光秃秃的）
                     border = BorderStroke(
@@ -351,97 +380,53 @@ fun GlobalThemePage(
 
         Spacer(Modifier.height(8.dp))
 
-        // 每一项带自己的 PageAnim 取值：菜单里加一项或换个顺序都不会再让「下标 == 常量值」这个
-        // 隐含约定错位（菜单里加一项或换个顺序都不会再让「下标 == 常量值」这个隐含约定错位）。
-        val pageAnimOptions = listOf(
-            R.string.page_anim_cover to PageAnim.coverPageAnim,
-            R.string.page_anim_slide to PageAnim.slidePageAnim,
-            R.string.page_anim_simulation to PageAnim.simulationPageAnim,
-            R.string.page_anim_ios_curl to PageAnim.iosCurlPageAnim,
-            R.string.page_anim_google_curl to PageAnim.googleCurlPageAnim,
-            R.string.page_anim_parallax to PageAnim.parallaxPageAnim,
-            R.string.page_anim_scroll to PageAnim.scrollPageAnim,
-            R.string.page_anim_fade to PageAnim.fadePageAnim,
-            R.string.page_anim_water_ripple to PageAnim.waterRipplePageAnim,
-            R.string.page_anim_none to PageAnim.noAnim,
-        )
-        val pageAnimEntries = pageAnimOptions.map { stringResource(it.first) to it.second }
-        val pageAnimChoices = pageAnimEntries
-            .map { (display, value) -> AppChoiceOption(id = value.toString(), label = display) }
-            .toImmutableList()
-        val currentPageAnimDisplay = pageAnimEntries.firstOrNull { it.second == pageAnim }?.first ?: ""
-
-        val pageAnimSpeedOptions = listOf(
-            R.string.page_anim_speed_fastest,
-            R.string.page_anim_speed_fast,
-            R.string.page_anim_speed_moderate,
-            R.string.page_anim_speed_elegant,
-        )
-        val pageAnimSpeedLabels = pageAnimSpeedOptions.map { stringResource(it) }
-        val pageAnimSpeedChoices = pageAnimSpeedLabels.mapIndexed { index, label ->
-            AppChoiceOption(id = index.toString(), label = label)
-        }.toImmutableList()
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 两张方卡与菜单触发共用 BaseCard 的解析结果，主题覆盖圆角或 Mochi 下仍同源。
-            val cardShape = resolveBaseCardShape(CompactCardCornerRadius)
-            AppChoiceDropdown(
-                options = pageAnimChoices,
-                selectedId = pageAnim.toString(),
-                onSelect = { id ->
-                    ReadBook.book?.setPageAnim(-1)
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PageAnim(id.toInt())))
+            // 翻页动画与速度合并为一个入口，点进二级菜单用分段选择器调整。
+            NormalCard(
+                onClick = {
+                    onIntent(ReadBookIntent.OpenReadMenuRoute(ReadBookMenuRoute.PageTurn))
                 },
-                title = stringResource(R.string.page_anim),
-                compact = true,
-                // 触发内容是 12dp 圆角的方卡：不裁剪的话 M3 水波纹会从四个角溢出去。
-                triggerShape = cardShape,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(ReadMenuContainerHeight),
+                containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
+                cornerRadius = ReadMenuContainerCornerRadius,
             ) {
-                TinySettingItem(
-                    title = stringResource(R.string.page_anim),
-                    modifier = this.modifier.fillMaxWidth(),
-                    trailingContent = {
-                        TextCard(
-                            cornerRadius = 8.dp,
-                            horizontalPadding = 8.dp,
-                            verticalPadding = 4.dp,
-                            text = currentPageAnimDisplay,
-                            backgroundColor = LegadoTheme.colorScheme.surfaceContainerLow,
-                            contentColor = LegadoTheme.colorScheme.onSurface,
-                        )
-                    },
-                )
-            }
-            // 翻页动画速度挡位：与右侧 SpaceBar 卡片同款方卡，点开选极速 / 快速 / 适中 / 优雅。
-            AppChoiceDropdown(
-                options = pageAnimSpeedChoices,
-                selectedId = pageAnimSpeed.toString(),
-                onSelect = { id ->
-                    onIntent(
-                        ReadBookIntent.UpdateConfig(ConfigUpdate.PageAnimSpeed(id.toInt()))
-                    )
-                },
-                title = stringResource(R.string.page_anim_speed),
-                compact = true,
-                triggerShape = cardShape,
-            ) {
-                // 省略 onClick：方卡保持纯展示，由入口包装唯一可点控件。
-                NormalCard(
-                    modifier = this.modifier
-                        .height(56.dp)
-                        .aspectRatio(1f),
-                    containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-                    cornerRadius = CompactCardCornerRadius,
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = ReadMenuContainerPadding,
+                            vertical = ReadMenuContainerVerticalPadding,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        AppIcon(
-                            imageVector = Icons.Default.Speed,
-                            contentDescription = stringResource(R.string.page_anim_speed),
+                    AppText(
+                        text = pageTurnSummaryText(styleConfig),
+                        style = LegadoTheme.typography.titleSmallEmphasized,
+                        color = LegadoTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                        MochiIonicon(
+                            name = "copy",
+                            contentDescription = null,
                             tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                            size = 22.dp,
+                            style = MochiIconStyle.Outline,
+                            optical = false,
+                        )
+                    } else {
+                        AppIcon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = null,
+                            tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -449,17 +434,28 @@ fun GlobalThemePage(
             NormalCard(
                 onClick = onOpenPaddingConfig,
                 modifier = Modifier
-                    .height(56.dp)
+                    .height(ReadMenuContainerHeight)
                     .aspectRatio(1f),
                 containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-                cornerRadius = 12.dp,
+                cornerRadius = ReadMenuContainerCornerRadius,
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    AppIcon(
-                        imageVector = Icons.Default.SpaceBar,
-                        contentDescription = stringResource(R.string.padding),
-                        tint = LegadoTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                        MochiIonicon(
+                            name = "expand",
+                            contentDescription = stringResource(R.string.padding),
+                            tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                            size = 22.dp,
+                            style = MochiIconStyle.Outline,
+                            optical = false,
+                        )
+                    } else {
+                        AppIcon(
+                            imageVector = Icons.Default.SpaceBar,
+                            contentDescription = stringResource(R.string.padding),
+                            tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -514,7 +510,7 @@ fun StyleCard(
 
     NormalCard(
         modifier = modifier,
-        cornerRadius = 8.dp,
+        cornerRadius = ReadMenuContainerCornerRadius,
         containerColor = bgColor,
         onClick = onClick,
         onLongClick = onLongClick,

@@ -168,6 +168,10 @@ class ConfigUpdateActionsInvariantTest {
             // 页高或排版，因此没有需要命令式驱动的渲染副作用。它写的是排版配置而非 DataStore，
             // 快照经 `ReadStyleGateway.publishState` 反应式刷新，故同样落在这里。
             "PageAnimSpeed",
+            // 翻页音效与音量只影响下一次翻页时的播放，不驱动任何正文渲染副作用；
+            // 与 PageAnimSpeed 一样写在排版配置里，快照由 `ReadStyleGateway.publishState` 刷新。
+            "PageTurnSound",
+            "PageTurnVolume",
         )
     }
 }

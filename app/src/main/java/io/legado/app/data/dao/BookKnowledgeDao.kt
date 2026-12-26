@@ -59,7 +59,7 @@ interface BookKnowledgeDao {
         """
         select * from book_character_events
         where bookUrl = :bookUrl
-          and (:characterId is null or characterId = :characterId)
+          and (:characterId is null or characterId = :characterId or characterIdsJson like '%"' || :characterId || '"%')
           and (:maxChapterIndex is null or chapterIndex is null or chapterIndex <= :maxChapterIndex)
         order by coalesce(chapterIndex, 2147483647), importance desc, updatedAt desc
         limit :limit
@@ -101,6 +101,16 @@ interface BookKnowledgeDao {
         bookUrl: String,
         limit: Int,
     ): List<BookCharacterRelation>
+
+    @Query(
+        """
+        select * from book_character_relations
+        where id = :relationId
+          and status != ${BookCharacterProfile.STATUS_DELETED}
+        limit 1
+        """
+    )
+    suspend fun getCharacterRelation(relationId: String): BookCharacterRelation?
 
     @Query(
         """

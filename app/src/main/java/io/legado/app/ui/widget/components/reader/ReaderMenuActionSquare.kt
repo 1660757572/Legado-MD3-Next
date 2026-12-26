@@ -111,13 +111,13 @@ fun ReaderMenuActionSquare(
                 }
             )
             Box(
-                modifier = Modifier.fillMaxWidth().height(16.dp).clickable(enabled = enabled, role = Role.Button, onClick = onMoreClick),
+                modifier = Modifier.fillMaxWidth().height(24.dp).clickable(enabled = enabled, role = Role.Button, onClick = onMoreClick),
                 contentAlignment = Alignment.Center,
             ) {
                 AppIcon(
                     imageVector = Icons.Default.ExpandMore,
                     contentDescription = stringResource(R.string.more_actions),
-                    modifier = Modifier.size(12.dp),
+                    modifier = Modifier.size(14.dp),
                     tint = contentColor,
                 )
             }

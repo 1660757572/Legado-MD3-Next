@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -68,6 +69,8 @@ internal fun MenuBottomBar(
     onIntent: (ReadBookIntent) -> Unit,
     context: Context,
     bottomPadding: Dp = 0.dp,
+    floating: Boolean = false,
+    showSliderTicks: Boolean = true,
     buttonGlassEnabled: Boolean = false,
     backdrop: Backdrop? = null,
     labelColor: Color = LegadoTheme.colorScheme.onSurface,
@@ -148,7 +151,7 @@ internal fun MenuBottomBar(
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
             )
-            .padding(top = 8.dp, bottom = contentBottomPadding)
+            .padding(top = if (floating) 2.dp else 8.dp, bottom = contentBottomPadding)
             .animateContentSize(),
     ) {
         if (state.menuConfig.showBrightnessView == "1") {
@@ -177,19 +180,25 @@ internal fun MenuBottomBar(
         AnimatedVisibility(visible = state.menuConfig.readSliderMode != "1") {
             // 模式 2：保留进度条，但隐藏左右翻章按钮，滑块向两侧延伸到页边距
             val showChapterButtons = state.menuConfig.readSliderMode != "2"
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     // 隐藏翻章按钮后这行只剩一条细滑块，和上方亮度行之间显得空；
                     // 整行下移约 12dp（≈40dp 行高再多 15%），把间隙收紧到视觉合适。
-                    .offset(y = if (showChapterButtons) 0.dp else 12.dp),
+                    // 悬浮底栏本身已经很紧凑，再下移会让进度条明显偏下、上方留白过大，
+                    // 因此悬浮底栏下不再额外下移。
+                    .offset(y = if (showChapterButtons || floating) 0.dp else 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                // 进度条两端在 16dp 对齐基础上再各缩短 2%
+                val sideInset = 16.dp + (maxWidth - 32.dp).coerceAtLeast(0.dp) * 0.02f
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth(0.9f)
+                        // 与下方左右独立按钮共用 16dp 外边距后再各收 2%，
+                        // 比按钮外侧边缘略短一点。
+                        .fillMaxWidth()
                         .padding(vertical = 4.dp)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = sideInset),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (showChapterButtons) {
                         Arrangement.spacedBy(8.dp)
@@ -228,6 +237,7 @@ internal fun MenuBottomBar(
                     enabled = seekMax > 0,
                     backdrop = backdrop,
                     glassThumbEnabled = buttonGlassEnabled,
+                    showTicks = showSliderTicks,
                     accessibilityLabel = stringResource(R.string.progress),
                     accessibilityValue = progressValueDescription,
                     modifier = Modifier

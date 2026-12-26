@@ -2,10 +2,13 @@ package io.legado.app.ui.config.downloadCacheConfig
 
 import io.legado.app.feature.settings.search.SearchableSetting
 import io.legado.app.feature.settings.search.SearchableSettingsList
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -16,17 +19,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.model.CacheBook
@@ -40,12 +47,15 @@ import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.InputSettingItem
 import io.legado.app.ui.widget.components.settingItem.SliderSettingItem
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
+import io.legado.app.ui.widget.components.text.AnimatedText
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import org.koin.androidx.compose.koinViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ui.feice.mochi.basic.MochiSkeleton
+import ui.feice.mochi.shape.MochiRoundedRectangle
 
 @Composable
 fun DownloadCacheConfigRouteScreen(
@@ -97,6 +107,7 @@ fun DownloadCacheConfigScreen(
                     mangaCacheSizeMb = state.mangaCacheSizeMb,
                     bookCacheSizeMb = state.bookCacheSizeMb,
                     fontCacheSizeMb = state.fontCacheSizeMb,
+                    isLoading = state.cacheSizesLoading,
                     onClearCoverCache = {
                         onIntent(
                             DownloadCacheConfigIntent.ShowDialog(
@@ -112,6 +123,17 @@ fun DownloadCacheConfigScreen(
                         )
                     },
                 )
+
+                SplicedColumnGroup(title = stringResource(R.string.cache_management)) {
+                    SwitchSettingItem(
+                        title = stringResource(R.string.auto_clean_book_cache),
+                        description = stringResource(R.string.auto_clean_book_cache_summary),
+                        checked = settings.autoCleanBookCache,
+                        onCheckedChange = {
+                            onIntent(DownloadCacheConfigIntent.SetAutoCleanBookCache(it))
+                        }
+                    )
+                }
 
                 SplicedColumnGroup(title = stringResource(R.string.download_setting)) {
                     SearchableSetting("download.threads_num_title") {
@@ -321,6 +343,7 @@ private fun HttpCacheOverviewCard(
     mangaCacheSizeMb: Double,
     bookCacheSizeMb: Double,
     fontCacheSizeMb: Double,
+    isLoading: Boolean,
     onClearCoverCache: () -> Unit,
     onClearMangaCache: () -> Unit,
 ) {
@@ -329,6 +352,14 @@ private fun HttpCacheOverviewCard(
     val mangaColor = LegadoTheme.colorScheme.primary.copy(alpha = 0.65f)
     val bookColor = LegadoTheme.colorScheme.primary.copy(alpha = 0.4f)
     val fontColor = LegadoTheme.colorScheme.primary.copy(alpha = 0.2f)
+    val coverTarget = if (!isLoading && totalMb > 0.0) (coverCacheSizeMb / totalMb).toFloat() else 0f
+    val mangaTarget = if (!isLoading && totalMb > 0.0) (mangaCacheSizeMb / totalMb).toFloat() else 0f
+    val bookTarget = if (!isLoading && totalMb > 0.0) (bookCacheSizeMb / totalMb).toFloat() else 0f
+    val fontTarget = if (!isLoading && totalMb > 0.0) (fontCacheSizeMb / totalMb).toFloat() else 0f
+    val coverFraction by animateFloatAsState(coverTarget, tween(600), label = "coverCacheFraction")
+    val mangaFraction by animateFloatAsState(mangaTarget, tween(600), label = "mangaCacheFraction")
+    val bookFraction by animateFloatAsState(bookTarget, tween(600), label = "bookCacheFraction")
+    val fontFraction by animateFloatAsState(fontTarget, tween(600), label = "fontCacheFraction")
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -352,11 +383,20 @@ private fun HttpCacheOverviewCard(
                         color = LegadoTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    AppText(
-                        text = formatCacheSize(totalMb),
-                        style = LegadoTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        AnimatedText(
+                            // 加载期间用占位值保持节点存在但透明；数据到位时文字从占位值
+                            // 变成真实占用，逐字符 Mochi 文字动画才会真正播放。
+                            text = if (isLoading) "0.00 MB" else formatCacheSize(totalMb),
+                            modifier = Modifier.alpha(if (isLoading) 0f else 1f),
+                            style = LegadoTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        if (isLoading) {
+                            CacheValueSkeleton(width = 104.dp, height = 26.dp)
+                        }
+                    }
                 }
                 AppText(
                     text = stringResource(R.string.http_cache_local_only),
@@ -366,26 +406,20 @@ private fun HttpCacheOverviewCard(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-            if (totalMb > 0.0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                ) {
-                    CacheSegment(coverCacheSizeMb, coverColor)
-                    CacheSegment(mangaCacheSizeMb, mangaColor)
-                    CacheSegment(bookCacheSizeMb, bookColor)
-                    CacheSegment(fontCacheSizeMb, fontColor)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(LegadoTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                val barWidth = maxWidth
+                Row(modifier = Modifier.fillMaxSize()) {
+                    CacheSegment(coverFraction, barWidth, coverColor)
+                    CacheSegment(mangaFraction, barWidth, mangaColor)
+                    CacheSegment(bookFraction, barWidth, bookColor)
+                    CacheSegment(fontFraction, barWidth, fontColor)
                 }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(LegadoTheme.colorScheme.surfaceContainerHigh)
-                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -394,11 +428,13 @@ private fun HttpCacheOverviewCard(
                     color = coverColor,
                     label = stringResource(R.string.cover_cache),
                     sizeText = formatCacheSize(coverCacheSizeMb),
+                    isLoading = isLoading,
                 )
                 CacheLegend(
                     color = mangaColor,
                     label = stringResource(R.string.manga_cache),
                     sizeText = formatCacheSize(mangaCacheSizeMb),
+                    isLoading = isLoading,
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -407,11 +443,13 @@ private fun HttpCacheOverviewCard(
                     color = bookColor,
                     label = stringResource(R.string.book_cache_size),
                     sizeText = formatCacheSize(bookCacheSizeMb),
+                    isLoading = isLoading,
                 )
                 CacheLegend(
                     color = fontColor,
                     label = stringResource(R.string.font_cache_size),
                     sizeText = formatCacheSize(fontCacheSizeMb),
+                    isLoading = isLoading,
                 )
             }
 
@@ -422,7 +460,8 @@ private fun HttpCacheOverviewCard(
                 CacheClearRow(
                     title = stringResource(R.string.cover_cache),
                     sizeText = formatCacheSize(coverCacheSizeMb),
-                    enabled = coverCacheSizeMb > 0.0,
+                    enabled = !isLoading && coverCacheSizeMb > 0.0,
+                    isLoading = isLoading,
                     onClick = onClearCoverCache,
                 )
             }
@@ -430,7 +469,8 @@ private fun HttpCacheOverviewCard(
                 CacheClearRow(
                     title = stringResource(R.string.manga_cache),
                     sizeText = formatCacheSize(mangaCacheSizeMb),
-                    enabled = mangaCacheSizeMb > 0.0,
+                    enabled = !isLoading && mangaCacheSizeMb > 0.0,
+                    isLoading = isLoading,
                     onClick = onClearMangaCache,
                 )
             }
@@ -439,11 +479,11 @@ private fun HttpCacheOverviewCard(
 }
 
 @Composable
-private fun RowScope.CacheSegment(sizeMb: Double, color: androidx.compose.ui.graphics.Color) {
-    if (sizeMb <= 0.0) return
+private fun RowScope.CacheSegment(fraction: Float, containerWidth: Dp, color: androidx.compose.ui.graphics.Color) {
+    if (fraction <= 0.001f) return
     Box(
         modifier = Modifier
-            .weight(sizeMb.toFloat())
+            .width(containerWidth * fraction.coerceIn(0f, 1f))
             .fillMaxHeight()
             .background(color)
     )
@@ -454,6 +494,7 @@ private fun CacheLegend(
     color: androidx.compose.ui.graphics.Color,
     label: String,
     sizeText: String,
+    isLoading: Boolean,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -470,11 +511,29 @@ private fun CacheLegend(
             style = LegadoTheme.typography.labelSmall,
             color = LegadoTheme.colorScheme.onSurfaceVariant,
         )
-        AppText(
-            text = sizeText,
-            style = LegadoTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-        )
+        Box(contentAlignment = Alignment.CenterStart) {
+            AnimatedText(
+                text = if (isLoading) "0.00 MB" else sizeText,
+                modifier = Modifier.alpha(if (isLoading) 0f else 1f),
+                style = LegadoTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+            if (isLoading) {
+                CacheValueSkeleton(width = 42.dp, height = 11.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CacheValueSkeleton(width: Dp, height: Dp) {
+    MochiSkeleton(
+        loading = true,
+        shape = MochiRoundedRectangle(6.dp),
+        modifier = Modifier.size(width, height),
+    ) {
+        Spacer(modifier = Modifier.size(width, height))
     }
 }
 
@@ -483,6 +542,7 @@ private fun CacheClearRow(
     title: String,
     sizeText: String,
     enabled: Boolean,
+    isLoading: Boolean,
     onClick: () -> Unit,
 ) {
     Row(
@@ -499,11 +559,18 @@ private fun CacheClearRow(
                 text = title,
                 style = LegadoTheme.typography.bodyMedium,
             )
-            AppText(
-                text = sizeText,
-                style = LegadoTheme.typography.bodySmall,
-                color = LegadoTheme.colorScheme.onSurfaceVariant,
-            )
+            Box(contentAlignment = Alignment.CenterStart) {
+                AnimatedText(
+                    text = if (isLoading) "0.00 MB" else sizeText,
+                    modifier = Modifier.alpha(if (isLoading) 0f else 1f),
+                    style = LegadoTheme.typography.bodySmall,
+                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                if (isLoading) {
+                    CacheValueSkeleton(width = 52.dp, height = 12.dp)
+                }
+            }
         }
         AppText(
             text = stringResource(R.string.http_cache_clear),

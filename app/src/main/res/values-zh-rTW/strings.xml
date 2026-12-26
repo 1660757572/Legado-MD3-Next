@@ -497,6 +497,16 @@
     <string name="page_anim_speed_fast">快速</string>
     <string name="page_anim_speed_moderate">適中</string>
     <string name="page_anim_speed_elegant">優雅</string>
+    <string name="page_turn">翻頁</string>
+    <string name="page_turn_anim_tab">動畫</string>
+    <string name="page_turn_speed_tab">速度</string>
+    <string name="page_turn_sound_tab">音效</string>
+    <string name="page_turn_sound_volume">音量</string>
+    <string name="page_turn_sound_mute">靜音</string>
+    <string name="page_turn_sound_light_paper">薄紙</string>
+    <string name="page_turn_sound_thin_paper">輕薄紙</string>
+    <string name="page_turn_sound_thick_paper">厚紙</string>
+    <string name="page_turn_sound_soft">輕柔</string>
     <string name="up_change_source_last_chapter_t">後台更新換源最新章節</string>
     <string name="up_change_source_last_chapter_s">開啟則會在軟體打開1分鐘後開始更新</string>
     <string name="behavior_main_t">書架ToolBar自動隱藏</string>
@@ -2188,7 +2198,10 @@
     <string name="cover_restrict_ratio">限制封面比例</string>
     <string name="cover_restrict_ratio_summary">開啟時封面固定 5:7 顯示；關閉後搜尋、發現與書籍詳情頁封面按原圖寬高比自適應</string>
     <string name="enable_slider_vibrator">滑動進度條時震動</string>
-    <string name="edit_remark">編輯備註</string>
+    <string name="delete_selected_chapter_cache">刪除選取章節快取</string>
+    <string name="deleted_chapter_cache_count">已刪除 %1$d 章快取</string>
+    <string name="selected_chapters_not_cached">所選章節沒有快取</string>
+        <string name="edit_remark">編輯備註</string>
     <string name="book_remark">書籍別名</string>
     <string name="save_to_local">儲存到本機</string>
     <string name="select_operation">選擇操作</string>
@@ -2205,6 +2218,8 @@
     <string name="coui_theme_requires_android_14">COUI（需要 Android 14 與系統模糊支援）</string>
     <string name="container_opacity">容器不透明度</string>
     <string name="container_opacity_summary">%d</string>
+    <string name="mochi_press_glow_strength">按壓高光強度</string>
+    <string name="mochi_press_glow_strength_summary">%d%%</string>
     <string name="web_service_auto_start">開啟應用時啟動 Web 服務</string>
     <string name="read_aloud_preload">朗讀預載入數量</string>
     <string name="read_aloud_preload_summary">%d</string>
@@ -2454,6 +2469,9 @@
     <string name="read_menu_bottom_bar_layout">底部工具列佈局</string>
     <string name="read_menu_bottom_corner_radius">底部工具列圓角半徑</string>
     <string name="read_menu_floating_bottom_bar">懸浮底部工具列</string>
+    <string name="read_menu_floating_menu">懸浮選單</string>
+    <string name="read_menu_slider_show_ticks">顯示滑塊刻度</string>
+    <string name="read_menu_container_opacity">容器不透明度</string>
     <string name="read_menu_blur_mode">選單模糊模式</string>
     <string name="read_menu_blur_mode_none">無</string>
     <string name="read_menu_bar_liquid_glass_summary">為懸浮底欄使用液態玻璃效果。需要 Android 13+</string>
@@ -3227,4 +3245,18 @@
     <string name="hyper_os4_components">HyperOS 4 風格元件</string>
     <string name="hyper_os4_components_summary">在 Miuix 主題下使用玻璃頂欄、標籤頁與下拉選單。需要 Android 13 與系統模糊支援。</string>
     <string name="paragraph_comment_height_percent">%1$d%%</string>
+    <string name="world_knowledge">世界知識</string>
+    <string name="ai_identify_events">AI 辨識事件</string>
+    <string name="ai_identify_events_hint">AI 會閱讀已下載章節並給出主要劇情事件候選，確認後才會儲存。</string>
+    <string name="ai_identify_events_save">儲存選取事件</string>
+    <string name="ai_prompt_task_identify_events">事件辨識</string>
+    <string name="ai_prompt_task_identify_events_desc">閱讀已下載章節並擷取主要劇情事件與相關角色</string>
+    <string name="ai_prompt_default_identify_events">請使用唯讀工具查看已下載的本機章節與現有角色。只回傳 JSON：{"events":[{"chapterTitle":string,"characters":[string],"eventTimeText":string,"content":string,"importance":1-5,"evidence":string,"confidence":number}]}。只關注推動劇情或人物關係變化的主要事件。characters 只填寫該事件中出現的角色名，優先使用已有角色名。不要虛構事實。</string>
+    <string name="event_select_characters">選擇角色</string>
+    <string name="event_select_chapter">選擇章節</string>
+    <string name="event_character_pool_empty">角色池中暫無角色，可手動輸入。</string>
+    <string name="event_chapter_empty">暫無可選章節</string>
+<string name="relation_detail">關係詳情</string>
+    <string name="relation_not_found">該關係記錄已不存在</string>
+    <string name="start_reading_time">開始閱讀時間</string>
 </resources>

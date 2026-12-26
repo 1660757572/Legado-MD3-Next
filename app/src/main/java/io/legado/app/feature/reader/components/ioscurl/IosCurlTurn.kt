@@ -32,6 +32,9 @@ internal class IosCurlTurn {
         private set
     var values by mutableStateOf(CurlValues(0.0, 0.0, 0.0))
         private set
+    /** 当前回合是否为中缝双页卷曲；在 [begin] 时锁存，[reset] 时复位。 */
+    var doubleSided by mutableStateOf(false)
+        private set
     private var pan: CurlPan? = null
     private var sample by mutableStateOf<CurlPanResult?>(null)
     private var density = 1.0
@@ -81,20 +84,25 @@ internal class IosCurlTurn {
         scope: CoroutineScope,
         automatic: Boolean,
         speed: ReaderPageTurnSpeed = ReaderPageTurnSpeed.Default,
+        spread: Boolean = false,
     ) {
         reset()
         this.density = density.toDouble()
         this.automatic = automatic
+        this.doubleSided = spread
         renderReady = false
         val c = CurlConfig(width / this.density, height / this.density,
             if (automatic) CurlPoint(0.0, 0.0) else sample?.location ?: CurlPoint(0.0, 0.0),
-            CurlBinding.Left,
+            if (spread) CurlBinding.MiddleHorizontal else CurlBinding.Left,
             if (direction == ReaderTurnDirection.NEXT) CurlDirection.Forward else CurlDirection.Reverse,
-            if (automatic) CurlKind.Automatic else CurlKind.Manual)
+            if (automatic) CurlKind.Automatic else CurlKind.Manual,
+            doubleSided = spread)
         config = c
         val begin = CurlControl.begin(c)
         beginDurationSeconds = scaledDuration(begin.durationSeconds, speed)
         values = begin.from
+        // 双页中缝与单页统一使用 CurlControl 原生曲线（半页宽网格下原生自由边已与手指 1:1 跟手，
+        // 自带圆润半径与 angle 演化，避免自定义曲线造成的折纸感或原地打卷）。
         target = if (automatic) begin.to else CurlControl.update(c, c.initial).renderValues()
         elapsed = 0.0
         if (!automatic) {
@@ -135,6 +143,7 @@ internal class IosCurlTurn {
         beginJob?.cancel()
         val c = config ?: return
         awaitRenderer()
+        // 松手落纸与竖屏 iOS 仿真共用原生插值与时长曲线（末段自然减速落纸，半径平滑收至贴平值）。
         val begin = CurlControl.begin(c)
         val from = if (automatic) begin.from else values.renderValues()
         val endpoints = CurlControl.endpoints(c)
@@ -160,6 +169,7 @@ internal class IosCurlTurn {
         beginJob?.cancel()
         beginJob = null
         config = null
+        doubleSided = false
     }
 
     fun rendererReady() {

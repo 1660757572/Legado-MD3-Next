@@ -59,6 +59,7 @@ import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.progressIndicator.AppCircularProgressIndicator
 import io.legado.app.ui.widget.components.tabRow.AppTabRow
 import io.legado.app.ui.widget.components.text.AnimatedTextLine
+import io.legado.app.ui.widget.components.text.AppText
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
@@ -137,7 +138,9 @@ fun BookCharacterListScreen(
                         selectedTabIndex = selectedTabIndex,
                         onTabSelected = { index ->
                             onIntent(CharacterListIntent.SetRoleFilter(roleFilterLabels[index].first))
-                        }
+                        },
+                        mochiChipStyle = true,
+                        horizontalPadding = if (LegadoTheme.composeEngine == ComposeEngine.Miuix) 12.dp else 16.dp,
                     )
                 }
             )
@@ -217,6 +220,11 @@ private fun CharacterIdentifySheet(
                             onLevelChange = {
                                 onIntent(CharacterListIntent.SetAiIdentifyReasoningLevel(it))
                             },
+                            models = sheet.availableModels,
+                            onSelectModel = { modelId ->
+                                onIntent(CharacterListIntent.SelectAiIdentifyModel(modelId))
+                            },
+                            fixedHalfScreen = true,
                         )
                     }
                     if (sheet.candidates.isNotEmpty()) {
@@ -428,11 +436,11 @@ private fun CharacterListItem(
                         onError = { avatarLoadFailed.value = true },
                     )
                 } else {
-                    AppIcon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                    AppText(
+                        text = character.name.trim().firstOrNull()?.uppercaseChar()?.toString()
+                            .orEmpty().ifBlank { "?" },
+                        style = LegadoTheme.typography.titleMediumEmphasized,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

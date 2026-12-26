@@ -70,6 +70,7 @@ fun BookInfoRouteScreen(
     onNavigateToExploreShow: (title: String?, sourceUrl: String, exploreUrl: String?, usePageParamFallback: Boolean) -> Unit = { _, _, _, _ -> },
     onOpenCharacterDetail: (bookUrl: String, characterId: String?) -> Unit = { _, _ -> },
     onOpenCharacterNetwork: (bookUrl: String) -> Unit = {},
+    onOpenRelationDetail: (bookUrl: String, relationId: String) -> Unit = { _, _ -> },
     onOpenCharacterList: (bookUrl: String) -> Unit = {},
     onOpenKnowledgeList: (bookUrl: String) -> Unit = {},
     onOpenEventList: (bookUrl: String) -> Unit = {},
@@ -203,6 +204,10 @@ fun BookInfoRouteScreen(
 
                 is BookInfoEffect.OpenCharacterNetwork -> {
                     onOpenCharacterNetwork(effect.bookUrl)
+                }
+
+                is BookInfoEffect.OpenRelationDetail -> {
+                    onOpenRelationDetail(effect.bookUrl, effect.relationId)
                 }
 
                 is BookInfoEffect.OpenKnowledgeList -> {

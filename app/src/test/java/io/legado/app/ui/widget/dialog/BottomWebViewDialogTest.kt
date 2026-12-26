@@ -96,6 +96,23 @@ class BottomWebViewDialogTest {
     }
 
     @Test
+    fun hugePreloadJsIsNotStoredInFragmentArguments() {
+        val source = source("https://source.test")
+        val hugePreloadJs = "window.hugePayload = '" + "x".repeat(2_700_000) + "';"
+        val dialog = BottomWebViewDialog(
+            sourceKey = source.bookSourceUrl,
+            bookType = BookType.text,
+            url = source.bookSourceUrl,
+            html = "<html><body>large-page</body></html>",
+            preloadJs = hugePreloadJs,
+        )
+        val args = requireNotNull(dialog.arguments)
+        assertTrue(args.getString("preloadJs").isNullOrEmpty())
+        assertTrue(args.getString("html").isNullOrEmpty())
+        assertTrue(!args.getString("payloadKey").isNullOrEmpty())
+    }
+
+    @Test
     fun inlineHtmlUsesSourceUserAgentAndInjectsPreloadBeforePageScript() {
         val source = source("https://source.test")
         fixture.database.bookSourceDao.insert(source)

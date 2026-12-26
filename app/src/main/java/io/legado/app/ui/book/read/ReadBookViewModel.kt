@@ -1051,6 +1051,9 @@ class ReadBookViewModel(
                 }
             }
 
+            is ReadBookIntent.UpdateBookNavigationTab -> _uiState.update {
+                it.updateBookNavigationTab(intent.tab)
+            }
             is ReadBookIntent.DismissSheetIfTop -> {
                 if (_uiState.value.activeSheet == intent.sheet) onIntent(ReadBookIntent.DismissSheet)
             }
@@ -1729,7 +1732,9 @@ class ReadBookViewModel(
     private fun handleOnPause() {
         backupJob?.cancel()
 
-        // Read time tracking
+        // Read time tracking：先把本次活跃区间结算到当前时刻（内部仍按静置上限截断），
+        // 再退出活跃态并提交，避免只依赖最后一次翻页时间。
+        ReadBook.upReadTime()
         ReadBook.isUiActive = false
         // 进度在离开页面时落库；开书流程本身不落，口径见 ReadBookLoadDelegate.initData。
         ReadBook.saveRead()
@@ -2022,6 +2027,8 @@ class ReadBookViewModel(
             pageAnim = actualConfig.getPageAnim(),
             pageAnimEInk = actualConfig.getPageAnimEInk(),
             pageAnimSpeed = actualConfig.getPageAnimSpeed(),
+            pageTurnSound = actualConfig.getPageTurnSound(),
+            pageTurnVolume = actualConfig.getPageTurnVolume(),
             shareLayout = config.shareLayout,
             gridColumns = readSettingsRepository.currentSettings.themeGridColumns,
             menuBgColorDay = dur.menuBgColor(isNight = false),
@@ -2186,6 +2193,8 @@ class ReadBookViewModel(
                 showTitleBarIcons = ReadBookConfig.showTitleBarIcons,
                 moreActionsLayout = readSettingsRepository.currentSettings.moreActionsLayout,
                 readMenuFloatingBottomBar = ReadBookConfig.readMenuFloatingBottomBar,
+                readMenuFloatingMenu = ReadBookConfig.readMenuFloatingMenu,
+                readMenuSliderShowTicks = ReadBookConfig.readMenuSliderShowTicks,
                 readMenuBottomCornerRadius = ReadBookConfig.readMenuBottomCornerRadius,
                 readMenuIconItemsPerRow = ReadBookConfig.readMenuIconItemsPerRow,
                 readMenuIconRowCount = ReadBookConfig.readMenuIconRowCount,
@@ -2199,6 +2208,7 @@ class ReadBookViewModel(
                 readMenuTextColor = ReadBookConfig.readMenuTextColor,
                 readMenuTextColorNight = ReadBookConfig.readMenuTextColorNight,
                 readMenuBlurAlpha = ReadBookConfig.readMenuBlurAlpha,
+                readMenuContainerOpacity = ReadBookConfig.readMenuContainerOpacity,
                 readMenuBlurColor = ReadBookConfig.readMenuBlurColor,
                 readMenuBlurColorNight = ReadBookConfig.readMenuBlurColorNight,
                 readMenuPaletteStyle = ReadBookConfig.readMenuPaletteStyle,

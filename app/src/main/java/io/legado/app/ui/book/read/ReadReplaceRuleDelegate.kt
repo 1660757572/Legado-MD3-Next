@@ -43,6 +43,10 @@ class ReadReplaceRuleDelegate(
                             pattern = rule.pattern,
                             replacement = rule.replacement,
                             enabled = rule.isEnabled,
+                            scopeTitle = rule.scopeTitle,
+                            scopeContent = rule.scopeContent,
+                            scope = rule.scope,
+                            excludeScope = rule.excludeScope,
                         )
                     }
                 )

@@ -70,13 +70,14 @@ fun BoxScope.ReaderMenuAnimatedTop(
 @Composable
 fun BoxScope.ReaderMenuAnimatedBottom(
     visible: Boolean,
+    alignment: Alignment = Alignment.BottomCenter,
     content: @Composable () -> Unit,
 ) {
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
         exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
-        modifier = Modifier.align(Alignment.BottomCenter),
+        modifier = Modifier.align(alignment),
         content = { content() },
     )
 }

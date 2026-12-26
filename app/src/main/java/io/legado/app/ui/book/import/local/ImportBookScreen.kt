@@ -53,6 +53,7 @@ import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.ActionItem
 import io.legado.app.ui.widget.components.AppPullToRefresh
@@ -73,6 +74,7 @@ import io.legado.app.ui.widget.components.progressIndicator.AppCircularProgressI
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
+import io.legado.app.ui.widget.components.topbar.TopBarTitleAlignment
 import io.legado.app.utils.ConvertUtils
 import io.legado.app.utils.startActivityForBook
 import io.legado.app.utils.toastOnUi
@@ -104,6 +106,11 @@ private fun ImportBookContent(
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     ListScaffold(
         title = state.pathNames.lastOrNull() ?: stringResource(R.string.local_book),
+        titleAlignment = if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+            TopBarTitleAlignment.Start
+        } else {
+            TopBarTitleAlignment.Center
+        },
         state = state,
         scrollBehavior = scrollBehavior,
         onBackClick = onBackClick,

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -25,10 +26,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +58,10 @@ import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import io.legado.app.ui.widget.components.icon.AppIcon
 import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonGroup
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -169,27 +178,105 @@ private fun MaterialAboutScreen(
                     .wrapContentWidth(Alignment.CenterHorizontally)
                     .padding(bottom = 4.dp)
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                FilledTonalIconButton(onClick = { onIntent(AboutIntent.OpenUrl("https://github.com/HapeLee/legado-with-MD3")) }) {
-                    AppIcon(
-                        painter = painterResource(R.drawable.ic_web_outline),
-                        contentDescription = stringResource(R.string.about_open_project_homepage)
-                    )
+            val openProjectHomepage = {
+                onIntent(AboutIntent.OpenUrl("https://github.com/HapeLee/legado-with-MD3"))
+            }
+            val openGithub = {
+                onIntent(AboutIntent.OpenUrl("https://github.com/HapeLee/legado-with-MD3"))
+            }
+            val checkUpdate = { onIntent(AboutIntent.CheckUpdate) }
+            val projectHomepageDescription =
+                stringResource(R.string.about_open_project_homepage)
+            val githubDescription = stringResource(R.string.about_open_github)
+            val checkUpdateDescription = stringResource(R.string.check_update)
+            if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                // Mochi：强调色 prominent 玻璃圆按钮，按下有高光/跟手并和相邻按钮融合。
+                val container = LegadoTheme.colorScheme.primary
+                val content = if (container.luminance() < 0.45f) Color.White else Color.Black
+                val buttonColors = MochiButtonDefaults
+                    .colors(MochiButtonStyle.ProminentGlass)
+                    .copy(container = container, content = content)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MochiButtonGroup(spacing = 16.dp) {
+                        MochiIconButton(
+                            onClick = openProjectHomepage,
+                            style = MochiButtonStyle.ProminentGlass,
+                            colors = buttonColors,
+                            size = 48.dp,
+                            modifier = Modifier.semantics {
+                                contentDescription = projectHomepageDescription
+                            },
+                        ) {
+                            AppIcon(
+                                painter = painterResource(R.drawable.ic_web_outline),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = content,
+                            )
+                        }
+                        MochiIconButton(
+                            onClick = openGithub,
+                            style = MochiButtonStyle.ProminentGlass,
+                            colors = buttonColors,
+                            size = 48.dp,
+                            modifier = Modifier.semantics {
+                                contentDescription = githubDescription
+                            },
+                        ) {
+                            AppIcon(
+                                painter = painterResource(R.drawable.ic_github),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = content,
+                            )
+                        }
+                        MochiIconButton(
+                            onClick = checkUpdate,
+                            style = MochiButtonStyle.ProminentGlass,
+                            colors = buttonColors,
+                            size = 48.dp,
+                            modifier = Modifier.semantics {
+                                contentDescription = checkUpdateDescription
+                            },
+                        ) {
+                            AppIcon(
+                                painter = painterResource(R.drawable.ic_import),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = content,
+                            )
+                        }
+                    }
                 }
-                FilledTonalIconButton(onClick = { onIntent(AboutIntent.OpenUrl("https://github.com/HapeLee/legado-with-MD3")) }) {
-                    AppIcon(
-                        painter = painterResource(R.drawable.ic_github),
-                        contentDescription = stringResource(R.string.about_open_github)
-                    )
-                }
-                FilledTonalIconButton(onClick = { onIntent(AboutIntent.CheckUpdate) }) {
-                    AppIcon(
-                        painter = painterResource(R.drawable.ic_import),
-                        contentDescription = stringResource(R.string.check_update)
-                    )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    FilledTonalIconButton(onClick = openProjectHomepage) {
+                        AppIcon(
+                            painter = painterResource(R.drawable.ic_web_outline),
+                            contentDescription = projectHomepageDescription
+                        )
+                    }
+                    FilledTonalIconButton(onClick = openGithub) {
+                        AppIcon(
+                            painter = painterResource(R.drawable.ic_github),
+                            contentDescription = githubDescription
+                        )
+                    }
+                    FilledTonalIconButton(onClick = checkUpdate) {
+                        AppIcon(
+                            painter = painterResource(R.drawable.ic_import),
+                            contentDescription = checkUpdateDescription
+                        )
+                    }
                 }
             }
 

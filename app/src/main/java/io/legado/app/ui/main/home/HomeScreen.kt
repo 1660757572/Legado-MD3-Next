@@ -649,7 +649,6 @@ fun HomeScreen(
     val homeBlurDistancePx = with(LocalDensity.current) { 80.dp.toPx() }
     val homeBlurProgress = { (homeScrollState.value / homeBlurDistancePx).coerceIn(0f, 1f) }
     // 「正在阅读」的柔光在滑动期间暂停，停手 3s 后继续漂移（详见 RecentBookCard）。
-    val homeScrolling = homeScrollState.isScrollInProgress
     // 首页是否还在屏幕上：切去书架等分页时首页的速度驱动不能继续写全局玻璃倍数，
     // 否则会把书架快滑刚调粗的采样又改回去，玻璃小图层反复重建反而更卡。
     val (homeOnScreenModifier, homeOnScreen) = rememberIsOnScreen()
@@ -657,20 +656,24 @@ fun HomeScreen(
     // 首页被二级页盖住（栈顶不是首页，如总览/阅读记录/待读清单二级页）时也算「不在屏幕上」：
     // 转场期间下层页每帧都要重录整页玻璃，柔光若继续推进，首页还在自我重绘抢帧，
     // 表现就是「只有从首页进二级页会卡一下、从我的进不会」。
+    //
+    // 这些状态**不在首页组合里读**：之前在组合里 collect 路由栈、读 isScrollInProgress，
+    // 每次进出二级页 / 滚动启停都会把整个首页（十几张玻璃卡片）重组一遍，
+    // 正好压在转场帧上。现在改成组合外观察，用 lambda 交给真正需要它的柔光卡片。
     val navRouteTracker = koinInject<MainNavRouteTracker>()
-    val navRoutes by navRouteTracker.backStack.collectAsStateWithLifecycle()
-    val homeCoveredByRoute = navRoutes.lastOrNull() != MainRouteHome
+    val homeCoveredByRoute = remember { mutableStateOf(false) }
     // 揭开（退出二级页）后转场还要跑几百毫秒，这段时间首页既在参与转场、又要每帧重录整页玻璃。
     // 柔光若立刻恢复，首页会一边转场一边自我重绘，退出动画就会从头卡到尾。
     // 因此揭开后先等转场落定，再和玻璃解冻同一时刻恢复柔光。
-    //
-    // 注意：这个标记**只在揭开（返回首页）时写**。3.27.67 曾在「被盖住」那一刻也写一次，
-    // 而写状态会让首页（最重的一页）在进入转场的第一帧整页重组，反而把进入也拖卡了。
-    var homeTransitionSettling by remember { mutableStateOf(false) }
-    val homeGlowPaused = homeScrolling ||
-        !SplashRevealState.revealFinished ||
-        homeCoveredByRoute ||
-        homeTransitionSettling
+    val homeTransitionSettling = remember { mutableStateOf(false) }
+    val homeGlowPaused: () -> Boolean = remember(homeScrollState) {
+        {
+            homeScrollState.isScrollInProgress ||
+                !SplashRevealState.revealFinished ||
+                homeCoveredByRoute.value ||
+                homeTransitionSettling.value
+        }
+    }
     // 转场时长随「动画速率」档位变化，解冻/恢复的等待时间跟着同一个倍率走。
     val navigationDurationScale =
         LocalAppUiConfiguration.current.appShell.navigationAnimationSpeed.durationScale
@@ -685,27 +688,52 @@ fun HomeScreen(
     // 首页被二级页盖住的那几百毫秒里，下层页每帧都要重录整页玻璃（首页玻璃卡最多，是入场卡顿的主因）。
     // 期间把采样放到最粗（3→5，取样像素量约为原来的 36%），转场结束后立刻恢复；
     // 玻璃只在动的那几帧变糊一点点，静止观感和原来完全一致。
-    LaunchedEffect(homeCoveredByRoute) {
-        if (homeCoveredByRoute) {
-            // 3.27.71：转场期间**只冻结取样，不再改降采样档位**。
-            // 之前从 3 调到 6 会让 finishDown 从 1 变 2，所有玻璃卡在同一帧重录一次；
-            // 转场结束后再调回 3 又整体重录一次——两次都正好压在转场前后，
-            // 就是「进入卡一下 / 退出末尾卡一下」的来源。冻住取样本身就够用：
-            // 首页被盖住时玻璃不绘制，退出转场期间沿用同一份取样，观感完全一致。
-            MochiGraphics.glassBackdropFrozen = true
-        } else {
-            // 揭开/退出转场在真机上约 400–600ms（默认档 1.45× ≈ 900ms）。
-            // 解冻会让所有玻璃卡在同一帧重录一次，这一下必须落在动画完全结束之后，
-            // 否则就是「返回最后几帧卡」。所以留足余量：基准 1200ms，默认档 ≈ 1.7s。
-            // 期间用户一滚动首页就立刻解冻（见下面的滚动循环），不会一直糊着。
-            homeTransitionSettling = true
-            delay((1200L * navigationDurationScale).toLong())
-            MochiGraphics.glassBackdropFrozen = false
-            homeTransitionSettling = false
-        }
+    LaunchedEffect(navRouteTracker) {
+        var wasCovered = false
+        snapshotFlow { navRouteTracker.backStack.value.lastOrNull() != MainRouteHome }
+            .distinctUntilChanged()
+            .collectLatest { covered ->
+                homeCoveredByRoute.value = covered
+                if (covered) {
+                    wasCovered = true
+                    // 3.27.71：转场期间**只冻结取样，不再改降采样档位**。
+                    // 之前从 3 调到 6 会让 finishDown 从 1 变 2，所有玻璃卡在同一帧重录一次；
+                    // 转场结束后再调回 3 又整体重录一次——两次都正好压在转场前后，
+                    // 就是「进入卡一下 / 退出末尾卡一下」的来源。冻住取样本身就够用：
+                    // 首页被盖住时玻璃不绘制，退出转场期间沿用同一份取样，观感完全一致。
+                    MochiGraphics.glassHomeHold = true
+                    MochiGraphics.glassBackdropFrozen = true
+                    MochiGraphics.glassTransitionActive = true
+                    // 进入二级页的转场结束后首页已经不可见：释放这层保护，避免其他页面继续导航
+                    // 时被首页的全局冻结拖住。若期间立刻返回，collectLatest 会取消这里，改走下面的
+                    // 退出分支重新接管。
+                    delay((1000L * navigationDurationScale).toLong())
+                    if (MochiGraphics.glassHomeHold) {
+                        MochiGraphics.glassHomeHold = false
+                        MochiGraphics.glassBackdropFrozen = false
+                        MochiGraphics.glassTransitionActive = false
+                    }
+                } else if (wasCovered || MochiGraphics.glassTransitionActive) {
+                    // 揭开/退出转场在真机上约 400–600ms（默认档 1.45× ≈ 900ms）。
+                    // 转场结束后不立刻解除低清/冻结：落定瞬间恢复全分辨率会让整页玻璃同一帧
+                    // 重录并跑全尺寸收尾着色器（实测单帧 600ms+）。这段时间先暂停柔光，
+                    // 等动画走完只恢复柔光；玻璃的低清/冻结保护继续留着，等用户真正滚动首页
+                    // 或首页离开组合时再释放（滚动路径本来就会切降采样，不会额外抖动）。
+                    MochiGraphics.glassHomeHold = true
+                    MochiGraphics.glassBackdropFrozen = true
+                    MochiGraphics.glassTransitionActive = true
+                    homeTransitionSettling.value = true
+                    delay((1200L * navigationDurationScale).toLong())
+                    homeTransitionSettling.value = false
+                }
+            }
     }
     DisposableEffect(Unit) {
-        onDispose { MochiGraphics.glassBackdropFrozen = false }
+        onDispose {
+            MochiGraphics.glassHomeHold = false
+            MochiGraphics.glassBackdropFrozen = false
+            MochiGraphics.glassTransitionActive = false
+        }
     }
     LaunchedEffect(homeScrollState, fastGlassSpeedPxPerS) {
         var prevValue = homeScrollState.value
@@ -724,6 +752,17 @@ fun HomeScreen(
                 } else if (prevNanos != 0L) {
                     val dt = (now - prevNanos) / 1_000_000_000f
                     val speed = if (dt > 0f) kotlin.math.abs(value - prevValue) / dt else 0f
+                    if (homeScrollState.isScrollInProgress && MochiGraphics.glassHomeHold) {
+                        // 用户开始滚动：释放转场后的低清/冻结保护，同时立刻进入快速滑动档，
+                        // 让 finishDown 继续留在 2，不产生一次全分辨率重录尖峰。
+                        MochiGraphics.glassHomeHold = false
+                        MochiGraphics.glassTransitionActive = false
+                        MochiGraphics.glassBackdropFrozen = false
+                        if (!fast) {
+                            fast = true
+                            MochiGraphics.glassDownsample = 4
+                        }
+                    }
                     if (speed > fastGlassSpeedPxPerS) {
                         calmFrames = 0
                         // 用户开始滚动就立刻解冻取样：不必等到转场后的等待计时结束，
@@ -1051,7 +1090,7 @@ private fun HomeDashboardContent(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     /** 首页正在滑动：动态柔光暂停推进。 */
-    glowPaused: Boolean = false,
+    glowPaused: () -> Boolean = { false },
 ) {
     // 统计卡两张并排，只占一个位置：用第一次出现的统计段代表整行。
     val slots = buildList {
@@ -1273,7 +1312,7 @@ private fun HomeDashboardColumn(
     longPressEditEnabled: Boolean = false,
     onEnterEdit: () -> Unit = {},
     onMoveToColumn: (HomeDashboardSection, Boolean) -> Unit = { _, _ -> },
-    glowPaused: Boolean = false,
+    glowPaused: () -> Boolean = { false },
 ) {
     Column(
         modifier = modifier,
@@ -1419,7 +1458,7 @@ private fun HomeDashboardSlotContent(
     onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
-    glowPaused: Boolean = false,
+    glowPaused: () -> Boolean = { false },
 ) {
     when (section) {
         HomeDashboardSection.DimensionalBookshelf -> if (state.dimensionalShelfBooks.isNotEmpty()) {
@@ -2598,7 +2637,7 @@ private fun RecentBookCard(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     /** 首页正在滑动：柔光停在当前相位，停手 GLOW_RESUME_DELAY_MS 后才继续。 */
-    glowPaused: Boolean = false,
+    glowPaused: () -> Boolean = { false },
 ) {
     // 「正在阅读」封面与「最近阅读」横向卡片统一：同一宽度常量、同一书架圆角。
     val coverShape = LocalAppUiConfiguration.current.bookshelf.coverCornerShape()
@@ -2635,23 +2674,28 @@ private fun RecentBookCard(
             val breathe = remember { mutableFloatStateOf(0f) }
             // isOnScreen = 卡片在可视范围内且应用在前台；任一不满足就停在当前相位，不在看不见时继续跑。
             // glowPaused = 首页正在滑动：滑动期间同样停在当前相位，停手 3s 后才继续漂移。
-            LaunchedEffect(isOnScreen, glowPaused, book?.bookUrl) {
-                if (!isOnScreen || glowPaused) return@LaunchedEffect
-                // 恢复前先静置 3s：手指停住但还在惯性滚动时不要立刻动起来。
-                delay(GLOW_RESUME_DELAY_MS)
-                val driftBase = drift.floatValue
-                val breatheBase = breathe.floatValue
-                val startNs = System.nanoTime()
-                while (isActive) {
-                    delay(GLOW_TICK_MS)
-                    val elapsedMs = (System.nanoTime() - startNs) / 1_000_000f
-                    drift.floatValue =
-                        driftBase + direction * 6.2832f * (elapsedMs / GLOW_DRIFT_PERIOD_MS)
-                    // 呼吸是 0→1→0 的三角波，按当前值反推出它在半个周期里的位置，暂停再继续时不会跳变。
-                    val half = GLOW_BREATHE_HALF_MS
-                    val t = (breatheBase * half + elapsedMs) % (2f * half)
-                    breathe.floatValue = if (t < half) t / half else 1f - (t - half) / half
-                }
+            LaunchedEffect(isOnScreen, book?.bookUrl) {
+                if (!isOnScreen) return@LaunchedEffect
+                snapshotFlow { glowPaused() }
+                    .distinctUntilChanged()
+                    .collectLatest { paused ->
+                        if (paused) return@collectLatest
+                        // 恢复前先静置 3s：手指停住但还在惯性滚动时不要立刻动起来。
+                        delay(GLOW_RESUME_DELAY_MS)
+                        val driftBase = drift.floatValue
+                        val breatheBase = breathe.floatValue
+                        val startNs = System.nanoTime()
+                        while (isActive) {
+                            delay(GLOW_TICK_MS)
+                            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000f
+                            drift.floatValue =
+                                driftBase + direction * 6.2832f * (elapsedMs / GLOW_DRIFT_PERIOD_MS)
+                            // 呼吸是 0→1→0 的三角波，按当前值反推出它在半个周期里的位置，暂停再继续时不会跳变。
+                            val half = GLOW_BREATHE_HALF_MS
+                            val t = (breatheBase * half + elapsedMs) % (2f * half)
+                            breathe.floatValue = if (t < half) t / half else 1f - (t - half) / half
+                        }
+                    }
             }
             Canvas(Modifier.matchParentSize()) {
                 if (!MochiGlow.enabled) return@Canvas

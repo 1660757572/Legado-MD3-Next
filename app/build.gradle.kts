@@ -191,6 +191,12 @@ android {
         resources.excludes.add("META-INF/*")
     }
 
+    androidResources {
+        // 翻页音效的 WAV 直接按字节读出来自己解 PCM，不走平台的容器/解码器。
+        // wav 保持免压缩，读出来就是文件原样，不用再过一层 inflater。
+        noCompress.add("wav")
+    }
+
     sourceSets {
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
         // Mochi 的 Ionicons 图标库与 mochi-compose 分开发布，本地 Maven 只有后者。

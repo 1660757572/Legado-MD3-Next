@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
@@ -71,8 +72,9 @@ private val SelectionTailHeight = 8.dp
 private val SelectionTailHalfWidth = 9.dp
 
 /**
- * 面板 + 指向小三角的合并轮廓（圆角矩形叠一个三角）。
- * 小三角底边向面板内多压 1px，避免抗锯齿在接缝处漏出一条缝。
+ * 面板 + 指向小三角的单轮廓形状。
+ * 三角直接拼进圆角矩形的外轮廓（而不是追加子路径），这样填充和描边都不会在
+ * 三角底边留下接缝，箭头看起来是一个完整、锐利的三角形。
  */
 private fun iosMenuShape(
     cornerPx: Float,
@@ -83,36 +85,107 @@ private fun iosMenuShape(
     val panelTop = if (tail?.side == SelectionMenuTailSide.Top) tailHeightPx else 0f
     val panelBottom = size.height - if (tail?.side == SelectionMenuTailSide.Bottom) tailHeightPx else 0f
     val radius = minOf(cornerPx, size.width / 2f, (panelBottom - panelTop) / 2f).coerceAtLeast(0f)
-    addRoundRect(
-        RoundRect(
-            left = 0f,
-            top = panelTop,
-            right = size.width,
-            bottom = panelBottom,
-            cornerRadius = CornerRadius(radius),
+    if (tail == null) {
+        addRoundRect(
+            RoundRect(
+                left = 0f,
+                top = panelTop,
+                right = size.width,
+                bottom = panelBottom,
+                cornerRadius = CornerRadius(radius),
+            )
         )
-    )
-    if (tail != null) {
-        val margin = radius + tailHalfPx
-        val cx = if (size.width > margin * 2f) {
-            tail.anchorX.coerceIn(margin, size.width - margin)
-        } else {
-            size.width / 2f
-        }
-        val tipY = if (tail.side == SelectionMenuTailSide.Top) 0f else size.height
-        val baseY = if (tail.side == SelectionMenuTailSide.Top) panelTop + 1f else panelBottom - 1f
-        // 分几个台阶收边，尖端不那么尖，接近 iOS 菜单的圆润小尾巴
-        val path = Path().apply {
-            moveTo(cx - tailHalfPx, baseY)
-            lineTo(cx - tailHalfPx * 0.42f, (baseY + tipY) / 2f)
-            lineTo(cx - tailHalfPx * 0.18f, if (tail.side == SelectionMenuTailSide.Top) tipY + 1.6f else tipY - 1.6f)
-            lineTo(cx + tailHalfPx * 0.18f, if (tail.side == SelectionMenuTailSide.Top) tipY + 1.6f else tipY - 1.6f)
-            lineTo(cx + tailHalfPx * 0.42f, (baseY + tipY) / 2f)
-            lineTo(cx + tailHalfPx, baseY)
-            close()
-        }
-        addPath(path, Offset.Zero)
+        return@GenericShape
     }
+
+    val margin = radius + tailHalfPx
+    val cx = if (size.width > margin * 2f) {
+        tail.anchorX.coerceIn(margin, size.width - margin)
+    } else {
+        size.width / 2f
+    }
+    val half = minOf(
+        tailHalfPx,
+        (cx - radius).coerceAtLeast(0f),
+        (size.width - radius - cx).coerceAtLeast(0f),
+    )
+    val tipY = if (tail.side == SelectionMenuTailSide.Top) 0f else size.height
+
+    val path = Path().apply {
+        if (tail.side == SelectionMenuTailSide.Top) {
+            moveTo(radius, panelTop)
+            if (half > 0f) {
+                lineTo(cx - half, panelTop)
+                lineTo(cx, tipY)
+                lineTo(cx + half, panelTop)
+            }
+            lineTo(size.width - radius, panelTop)
+            arcTo(
+                Rect(size.width - radius * 2f, panelTop, size.width, panelTop + radius * 2f),
+                startAngleDegrees = -90f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            lineTo(size.width, panelBottom - radius)
+            arcTo(
+                Rect(size.width - radius * 2f, panelBottom - radius * 2f, size.width, panelBottom),
+                startAngleDegrees = 0f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            lineTo(radius, panelBottom)
+            arcTo(
+                Rect(0f, panelBottom - radius * 2f, radius * 2f, panelBottom),
+                startAngleDegrees = 90f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            lineTo(0f, panelTop + radius)
+            arcTo(
+                Rect(0f, panelTop, radius * 2f, panelTop + radius * 2f),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+        } else {
+            moveTo(radius, panelTop)
+            lineTo(size.width - radius, panelTop)
+            arcTo(
+                Rect(size.width - radius * 2f, panelTop, size.width, panelTop + radius * 2f),
+                startAngleDegrees = -90f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            lineTo(size.width, panelBottom - radius)
+            arcTo(
+                Rect(size.width - radius * 2f, panelBottom - radius * 2f, size.width, panelBottom),
+                startAngleDegrees = 0f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            if (half > 0f) {
+                lineTo(cx + half, panelBottom)
+                lineTo(cx, tipY)
+                lineTo(cx - half, panelBottom)
+            }
+            lineTo(radius, panelBottom)
+            arcTo(
+                Rect(0f, panelBottom - radius * 2f, radius * 2f, panelBottom),
+                startAngleDegrees = 90f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            lineTo(0f, panelTop + radius)
+            arcTo(
+                Rect(0f, panelTop, radius * 2f, panelTop + radius * 2f),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+        }
+        close()
+    }
+    addPath(path, Offset.Zero)
 }
 
 // Selection menus retain their Popup windows for focus, IME, and dismissal. Use screen

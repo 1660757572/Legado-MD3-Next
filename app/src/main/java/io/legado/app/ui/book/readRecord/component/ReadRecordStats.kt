@@ -1,11 +1,5 @@
 package io.legado.app.ui.book.readRecord.component
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +22,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.icon.AppIcon
+import io.legado.app.ui.widget.components.text.AnimatedText
 import io.legado.app.ui.widget.components.text.AppText
 
 data class StatItem(val label: String, val value: String, val fullWidth: Boolean = false)
@@ -102,20 +97,14 @@ private fun StatCell(
             color = LegadoTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Start
         )
-        AnimatedContent(
-            targetState = item.value,
-            transitionSpec = {
-                (fadeIn() + slideInVertically { it / 2 }).togetherWith(fadeOut() + slideOutVertically { -it / 2 })
-            },
-            label = "StatValue"
-        ) { targetValue ->
-            AppText(
-                text = targetValue,
-                style = LegadoTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = LegadoTheme.colorScheme.primary,
-                textAlign = TextAlign.Start
-            )
-        }
+        // 数值走逐字符 Mochi 文字动画，和「时段占比」保持同一套文字动画等级。
+        AnimatedText(
+            text = item.value,
+            style = LegadoTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = LegadoTheme.colorScheme.primary,
+            textAlign = TextAlign.Start,
+            maxLines = 1,
+        )
     }
 }

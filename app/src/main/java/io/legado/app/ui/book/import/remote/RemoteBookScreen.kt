@@ -66,6 +66,7 @@ import io.legado.app.data.entities.Server
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.model.remote.RemoteBook
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.ActionItem
 import io.legado.app.ui.widget.components.AppPullToRefresh
@@ -90,6 +91,7 @@ import io.legado.app.ui.widget.components.progressIndicator.AppCircularProgressI
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
+import io.legado.app.ui.widget.components.topbar.TopBarTitleAlignment
 import io.legado.app.utils.ConvertUtils
 import io.legado.app.utils.startActivityForBook
 import io.legado.app.utils.toastOnUi
@@ -275,6 +277,11 @@ fun RemoteBookScreen(
 
     ListScaffold(
         title = "远程书籍",
+        titleAlignment = if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+            TopBarTitleAlignment.Start
+        } else {
+            TopBarTitleAlignment.Center
+        },
         state = state,
         scrollBehavior = scrollBehavior,
         onBackClick = onBackClick,

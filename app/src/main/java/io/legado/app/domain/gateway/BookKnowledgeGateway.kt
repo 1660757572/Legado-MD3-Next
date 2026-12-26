@@ -41,6 +41,8 @@ interface BookKnowledgeGateway {
         limit: Int = 120,
     ): List<BookCharacterRelation>
 
+    suspend fun getCharacterRelation(relationId: String): BookCharacterRelation?
+
     suspend fun searchKnowledgeEntries(
         bookUrl: String,
         query: String,

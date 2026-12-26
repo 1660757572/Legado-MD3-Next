@@ -122,6 +122,7 @@ import io.legado.app.ui.widget.components.settingItem.TinyClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinyDropdownSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinySwitchSettingItem
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.widget.components.topbar.TopBarTitleAlignment
 import io.legado.app.utils.ACache
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.checkWrite
@@ -466,6 +467,11 @@ private fun BookshelfManageScreen(
         selectionTitle = selectionTitle,
         // 跨分组多选：选中后还要能继续搜索、切分组去挑别的书，所以顶栏 actions 不跟着选择态收起
         keepActionsInSelection = true,
+        titleAlignment = if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+            TopBarTitleAlignment.Start
+        } else {
+            TopBarTitleAlignment.Center
+        },
         onBackClick = onBackClick,
         onSearchToggle = { active ->
             isSearchMode = active

@@ -206,13 +206,10 @@ private fun MochiActions(
     var expanded by remember { mutableStateOf(false) }
     val isOpen = embeddedExpanded ?: expanded
     val scope = remember { AppMenuTriggerScopeImpl(Modifier) { expanded = true } }
-    // AppAction.selected 在 Mochi 没有单独的单选通道：只要这份菜单里用过 selected，就整列按
-    // 独立勾选圈（checked）画，和 COUI / Miuix 的勾、Material 的 isSelected 对齐。
-    // 没给 selected 的普通命令项 checked 仍是 null，不画圈、不占列。
-    val usesSelection = remember(groups) {
-        groups.any { group -> group.actions.any { it.selected } }
-    }
-    val items = remember(groups, usesSelection) {
+    // AppAction.selected 对应 Mochi 的单选对勾（selectedIndex），不能用独立勾选圈
+    // checked（那是开关列，会和单选勾同时画成两个标记）。
+    val selectedIndex = remember(flat) { flat.indexOfFirst { it.selected } }
+    val items = remember(groups, selectedIndex) {
         buildList {
             groups.forEachIndexed { groupIndex, group ->
                 group.actions.forEachIndexed { actionIndex, action ->
@@ -226,8 +223,7 @@ private fun MochiActions(
                             icon = iconSlot,
                             id = action.id,
                             enabled = action.enabled,
-                            checked = action.checked
-                                ?: if (usesSelection) action.selected else null,
+                            checked = action.checked,
                             dividerBefore = group.dividerBeforeAt(actionIndex, groupIndex),
                             children = action.children.map { child ->
                                 MochiItem(
@@ -236,7 +232,7 @@ private fun MochiActions(
                                     id = child.id,
                                     enabled = child.enabled,
                                     checked = child.checked
-                                        ?: if (usesSelection) child.selected else null,
+                                        ?: if (child.selected) true else null,
                                 )
                             }.toImmutableList(),
                         )
@@ -301,6 +297,7 @@ private fun MochiActions(
             items = items,
             onItemClick = onItemClick,
             onChildClick = onChildClick,
+            selectedIndex = selectedIndex,
             menuWidth = if (anchor == AppMenuAnchor.Icon) {
                 MochiDropdownDefaults.IconMenuWidth
             } else {

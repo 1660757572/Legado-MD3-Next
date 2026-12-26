@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -311,7 +312,8 @@ class HomepageViewModel(
             bookshelfConflict = flags.bookshelfConflict,
             isResolvingBookshelfConflict = flags.isResolvingBookshelfConflict,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomepageUiState())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomepageUiState())
 
     init {
         // 解析并缓存模块 layoutConfig

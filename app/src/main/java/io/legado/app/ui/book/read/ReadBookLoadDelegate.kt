@@ -20,6 +20,7 @@ import io.legado.app.domain.usecase.UploadReadingProgressUseCase
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.feature.reader.platform.ReaderPerfTrace
 import io.legado.app.help.book.BookHelp
+import io.legado.app.help.book.isDropped
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isLocalManga
 import io.legado.app.help.book.isLocalModified
@@ -342,7 +343,8 @@ class ReadBookLoadDelegate(
         durChapterIndex = durChapterIndex,
         durChapterPos = durChapterPos,
         durChapterTime = durChapterTime,
-        durChapterTitle = durChapterTitle
+        durChapterTitle = durChapterTitle,
+        isDropped = isDropped
     )
 
     private fun ReadingProgress.toBookProgress() = BookProgress(
@@ -351,7 +353,8 @@ class ReadBookLoadDelegate(
         durChapterIndex = durChapterIndex,
         durChapterPos = durChapterPos,
         durChapterTime = durChapterTime,
-        durChapterTitle = durChapterTitle
+        durChapterTitle = durChapterTitle,
+        isDropped = isDropped
     )
 
     fun changeTo(book: Book, toc: List<BookChapter>) {

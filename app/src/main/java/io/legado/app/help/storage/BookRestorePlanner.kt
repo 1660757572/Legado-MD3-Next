@@ -38,13 +38,22 @@ internal fun planBookRestore(
     val activeBooks = existingBooks.associateByTo(linkedMapOf()) { it.bookUrl }
     val booksToUpsert = linkedMapOf<String, Book>()
     val booksToDelete = linkedMapOf<String, Book>()
+    val protectedExistingOnlineUrls = hashSetOf<String>()
     val locationStatusCache = hashMapOf<String, LocalBookLocationStatus>()
 
     fun cachedLocationStatus(bookUrl: String): LocalBookLocationStatus =
         locationStatusCache.getOrPut(bookUrl) { locationStatus(bookUrl) }
 
-    filterConflictingOnlineBooks(restoredBooks, existingBooks).forEach { restoredBook ->
+    collapseDuplicateOnlineShelfBooks(restoredBooks, existingBookUrls).forEach { restoredBook ->
         if (ignoreLocalBook && restoredBook.isLocal) return@forEach
+        if (!restoredBook.isLocal && restoredBook.isType(BookType.notShelf)) {
+            // 备份里的临时阅读记录不能把本机在架书降级为临时书，也不触发删除。
+            val existing = activeBooks[restoredBook.bookUrl]
+            if (existing != null && !existing.isLocal && !existing.isType(BookType.notShelf)) {
+                protectedExistingOnlineUrls += existing.bookUrl
+                return@forEach
+            }
+        }
 
         val resolution = if (restoredBook.isLocal) {
             resolveLocalBookTarget(
@@ -71,6 +80,18 @@ internal fun planBookRestore(
         activeBooks[restoredForSave.bookUrl] = restoredForSave
     }
 
+    // 备份快照对在线书架具有权威性：设备 A 删除书籍或换源后，设备 B 恢复同一份
+    // 快照时不能再保留旧 URL 的在架书，否则旧书会被再次写回备份，在两台设备上
+    // 永久残留同名不同源的副本。本地书/临时阅读记录不在这里删除。
+    existingBooks.forEach { existing ->
+        if (existing.isLocal || existing.isType(BookType.notShelf)) return@forEach
+        if (existing.bookUrl in booksToUpsert) return@forEach
+        if (existing.bookUrl in protectedExistingOnlineUrls) return@forEach
+        if (existing.bookUrl !in booksToDelete) {
+            booksToDelete[existing.bookUrl] = existing
+        }
+    }
+
     val (booksToUpdate, booksToInsert) = booksToUpsert.values.partition {
         it.bookUrl in existingBookUrls
     }
@@ -82,39 +103,43 @@ internal fun planBookRestore(
 }
 
 /**
- * 快照无法区分换源和另一设备独立入架。同作品已有在架副本时，只恢复已在架的 URL。
- * 本机只有临时副本时，可以恢复备份里唯一的在架副本，并保留其他 URL 的临时进度。
+ * 旧备份里可能同时带多本同名同作者的在线书（历史遗留的换源副本）。
+ * 同一作品在备份内只保留一条在架记录：优先保留本机已存在且备份也带的 URL；
+ * 否则取进度最新（再按章节索引）的那一条。临时阅读记录和本地书保持原样。
  */
-private fun filterConflictingOnlineBooks(
+private fun collapseDuplicateOnlineShelfBooks(
     restoredBooks: List<Book>,
-    existingBooks: List<Book>,
+    existingBookUrls: Set<String>,
 ): List<Book> {
-    val existingOnlineByUrl = existingBooks.filterNot { it.isLocal }.associateBy { it.bookUrl }
-    val existingGroups = existingOnlineByUrl.values
-        .mapNotNull { book -> onlineWorkKeyOf(book)?.let { it to book } }
-        .groupBy({ it.first }, { it.second })
-    val shelvedBackupUrls = restoredBooks
-        .filterNot { it.isType(BookType.notShelf) }
-        .mapNotNull { book -> onlineWorkKeyOf(book)?.let { it to book.bookUrl } }
-        .groupBy({ it.first }, { it.second })
-        .mapValues { (_, urls) -> urls.toSet() }
-
-    return restoredBooks.filter { restoredBook ->
-        if (restoredBook.isLocal) return@filter true
-        val isTemporary = restoredBook.isType(BookType.notShelf)
-        val existingIsTemporary = existingOnlineByUrl[restoredBook.bookUrl]?.isType(BookType.notShelf)
-        // URL 一致时沿用恢复，备份临时行不把本机在架书移出书架。
-        if (existingIsTemporary == false) return@filter !isTemporary
-
-        val key = onlineWorkKeyOf(restoredBook) ?: return@filter true
-        val existingGroup = existingGroups[key] ?: return@filter true
-        val backupUrls = shelvedBackupUrls[key].orEmpty()
-        if (isTemporary) {
-            return@filter existingIsTemporary == true && backupUrls.isEmpty()
+    val selectedByWork = hashMapOf<OnlineWorkKey, Book>()
+    restoredBooks.forEach { book ->
+        if (book.isLocal || book.isType(BookType.notShelf)) return@forEach
+        val key = onlineWorkKeyOf(book) ?: return@forEach
+        val current = selectedByWork[key]
+        if (current == null || isPreferredOnlineCopy(book, current, existingBookUrls)) {
+            selectedByWork[key] = book
         }
-        backupUrls.singleOrNull() == restoredBook.bookUrl &&
-            existingGroup.all { it.isType(BookType.notShelf) }
     }
+    val selectedUrls = selectedByWork.values.mapTo(hashSetOf()) { it.bookUrl }
+    return restoredBooks.filter { book ->
+        if (book.isLocal || book.isType(BookType.notShelf)) return@filter true
+        val key = onlineWorkKeyOf(book) ?: return@filter true
+        book.bookUrl in selectedUrls || selectedByWork[key]?.bookUrl == book.bookUrl
+    }
+}
+
+private fun isPreferredOnlineCopy(
+    candidate: Book,
+    current: Book,
+    existingBookUrls: Set<String>,
+): Boolean {
+    val candidateExists = candidate.bookUrl in existingBookUrls
+    val currentExists = current.bookUrl in existingBookUrls
+    if (candidateExists != currentExists) return candidateExists
+    if (candidate.durChapterTime != current.durChapterTime) {
+        return candidate.durChapterTime > current.durChapterTime
+    }
+    return candidate.durChapterIndex > current.durChapterIndex
 }
 
 private data class OnlineWorkKey(

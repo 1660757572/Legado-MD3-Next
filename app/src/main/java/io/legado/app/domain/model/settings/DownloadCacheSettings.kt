@@ -9,4 +9,6 @@ data class DownloadCacheSettings(
     val cacheBookThreadCount: Int = 16,
     val userAgent: String = "",
     val cronetEnabled: Boolean = false,
+    /** 是否允许自动清理书籍/图片/漫画缓存（关闭后只保留手动清理）。 */
+    val autoCleanBookCache: Boolean = true,
 )

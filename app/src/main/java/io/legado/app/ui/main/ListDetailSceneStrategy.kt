@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
@@ -42,6 +43,8 @@ import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 import androidx.navigation3.ui.NavDisplay
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppUiConfiguration
+import kotlin.math.roundToInt
 
 /** 两栏之间的沟槽宽度，与 Material 列表-详情规范一致。 */
 private val PaneGap = 24.dp
@@ -344,16 +347,32 @@ internal data class ListDetailScene(
     override val metadata: Map<String, Any> = PaneSceneMetadata
 
     override val content: @Composable () -> Unit = {
+        val appShell = LocalAppUiConfiguration.current.appShell
+        val paneDurationScale = appShell.navigationAnimationSpeed.durationScale
+        val paneSlideMillis = (PANE_SLIDE_DURATION_MILLIS * paneDurationScale)
+            .roundToInt()
+            .coerceAtLeast(1)
+        val paneFadeMillis = (PANE_FADE_DURATION_MILLIS * paneDurationScale)
+            .roundToInt()
+            .coerceAtLeast(1)
+        val paneCurveEasing = appShell.navigationAnimationCurve.toEasing()
+        val paneTransition = remember(paneDurationScale, paneCurveEasing) {
+            paneContentTransition(
+                slideMillis = paneSlideMillis,
+                fadeMillis = paneFadeMillis,
+                easing = paneCurveEasing,
+            )
+        }
         val isContainer = listEntry.metadata[ListDetailSceneStrategy.ContainerPaneKey] != null
         val expanded = isEntryRetained(detailEntry.contentKey) || !canCollapse()
-        LaunchedEffect(expanded, arrival, expansion, layout?.usesHinge) {
+        LaunchedEffect(expanded, arrival, expansion, layout?.usesHinge, paneSlideMillis) {
             when {
                 // 只有从单栏进来才播展开：换右栏内容、下钻一级都保持已展开的左栏。
                 expanded && arrival == PaneArrival.Expand && layout?.usesHinge != true -> {
                     expansion.snapTo(0f)
                     expansion.animateTo(
                         1f,
-                        tween(PANE_SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
+                        tween(paneSlideMillis, easing = FastOutSlowInEasing),
                     )
                 }
 
@@ -362,7 +381,7 @@ internal data class ListDetailScene(
                 // 返回时收回：右栏滑出、左栏重新占满，下层已恢复成单栏的同一页面。
                 else -> expansion.animateTo(
                     0f,
-                    tween(PANE_SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
+                    tween(paneSlideMillis, easing = FastOutSlowInEasing),
                 )
             }
         }
@@ -404,7 +423,7 @@ internal data class ListDetailScene(
                 AnimatedContent(
                     targetState = listEntry,
                     contentKey = { it.contentKey },
-                    transitionSpec = { PaneContentTransition },
+                    transitionSpec = { paneTransition },
                     label = "listPaneContent",
                 ) { entry -> entry.Content() }
             }
@@ -424,7 +443,7 @@ internal data class ListDetailScene(
                 AnimatedContent(
                     targetState = detailEntry,
                     contentKey = { it.contentKey },
-                    transitionSpec = { PaneContentTransition },
+                    transitionSpec = { paneTransition },
                     label = "detailPaneContent",
                 ) { entry -> entry.Content() }
             }
@@ -441,7 +460,7 @@ internal data class ListDetailScene(
                     AnimatedContent(
                         targetState = extraEntry,
                         contentKey = { it.contentKey },
-                        transitionSpec = { PaneContentTransition },
+                        transitionSpec = { paneTransition },
                         label = "thirdPaneContent",
                     ) { entry -> entry.Content() }
                 }
@@ -451,25 +470,35 @@ internal data class ListDetailScene(
 }
 
 /** 窗格内容互换时的过渡：轻微横向滑入 + 淡入淡出，避免切页看起来是硬跳。 */
-private val PaneContentTransition =
-    (
-        fadeIn(tween(PANE_FADE_DURATION_MILLIS, delayMillis = 30, easing = LinearOutSlowInEasing)) +
-            slideInHorizontally(
-                animationSpec = tween(PANE_SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
-            ) { width -> width / 10 }
-        ) togetherWith (
-        fadeOut(tween(PANE_FADE_DURATION_MILLIS, easing = LinearOutSlowInEasing)) +
-            slideOutHorizontally(
-                animationSpec = tween(PANE_FADE_DURATION_MILLIS, easing = LinearOutSlowInEasing),
-            ) { width -> -width / 12 }
-        )
+private fun paneContentTransition(
+    slideMillis: Int,
+    fadeMillis: Int,
+    easing: androidx.compose.animation.core.Easing,
+) = (
+    fadeIn(tween(fadeMillis, delayMillis = (fadeMillis / 6), easing = LinearOutSlowInEasing)) +
+        slideInHorizontally(
+            animationSpec = tween(slideMillis, easing = easing),
+        ) { width -> width / 10 }
+    ) togetherWith (
+    fadeOut(tween(fadeMillis, easing = easing)) +
+        slideOutHorizontally(
+            animationSpec = tween(fadeMillis, easing = easing),
+        ) { width -> -width / 12 }
+    )
 
 private const val PANE_SLIDE_DURATION_MILLIS = 240
 private const val PANE_FADE_DURATION_MILLIS = 180
 
 private val PaneSceneMetadata = metadata {
-    put(NavDisplay.TransitionKey) { EnterTransition.None togetherWith ExitTransition.None }
+    put(NavDisplay.TransitionKey) {
+        // NavDisplay 只看**目标场景**的 metadata：命中就不会再问 app 的 transitionSpec。
+        // 双栏自带转场，app 那边的打断记账（时钟）就更新不到了，必须在这里把时钟作废，
+        // 否则下一次打断会拿更早一段转场的旧位置，把页面放到错的地方。
+        NavigationTransitionClock.reset()
+        EnterTransition.None togetherWith ExitTransition.None
+    }
     put(NavDisplay.PopTransitionKey) {
+        NavigationTransitionClock.reset()
         if (targetState is ListDetailScene || (initialState as? ListDetailScene)?.layout?.usesHinge == true) {
             EnterTransition.None togetherWith ExitTransition.None
         } else EnterTransition.None togetherWith fadeOut(tween(PANE_SLIDE_DURATION_MILLIS))

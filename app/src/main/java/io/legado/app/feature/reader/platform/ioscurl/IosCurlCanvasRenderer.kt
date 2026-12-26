@@ -9,10 +9,12 @@ import android.graphics.ColorSpace
 import android.graphics.Mesh
 import android.graphics.MeshSpecification
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.annotation.RequiresApi
 import io.legado.app.feature.reader.core.transition.ioscurl.math.BinaryMath
+import io.legado.app.feature.reader.core.transition.ioscurl.mesh.SpreadCurlMeshMapper
 import io.legado.app.feature.reader.core.transition.ioscurl.mesh.CurlDrawBatch
 import io.legado.app.feature.reader.core.transition.ioscurl.mesh.CurlMeshFrame
 import io.legado.app.feature.reader.core.transition.ioscurl.model.CurlRect
@@ -24,6 +26,11 @@ import java.nio.ByteOrder
 internal class IosCurlCanvasRenderer(val current: Bitmap, val target: Bitmap) {
     private val pages = arrayOf(current, target)
     private val shaders = pages.map { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+    // mode 12 在纸面不透明（s0.a = 1）时 GLES 输出为 tint；配白色纹理与 MODULATE 得到 tint * 1 = tint。
+    private val whiteShader = BitmapShader(
+        Bitmap.createBitmap(intArrayOf(Color.WHITE), 1, 1, Bitmap.Config.ARGB_8888),
+        Shader.TileMode.CLAMP, Shader.TileMode.CLAMP,
+    )
     private val paint = Paint().apply {
         color = Color.WHITE
         isFilterBitmap = true
@@ -60,16 +67,23 @@ internal class IosCurlCanvasRenderer(val current: Bitmap, val target: Bitmap) {
         underTexture: Int,
         underlays: List<Pair<Int, CurlRect>>,
         opaquePageBackground: Boolean,
+        spreadNext: Boolean? = null,
     ) {
         require(canvas.isHardwareAccelerated)
-        require(canDraw(width, height, underlays, opaquePageBackground))
+        require(canDraw(width, height, underlays, opaquePageBackground, spreadNext))
         val logicalWidth = width.toFloat()
         val logicalHeight = height.toFloat()
+        val roles = if (spreadNext != null) SpreadCurlMeshMapper.classify(frame.batches) else null
         // Validate and allocate before painting, so unsupported packets cannot leave a partial page.
-        val meshes = frame.batches.map { batch ->
+        val meshes = frame.batches.mapIndexed { index, batch ->
             require(batch.primitive == 2 && batch.blendFunction == 3 && batch.blendEnabled &&
                 (batch.mode == 0 || batch.mode == 3 || batch.mode == 12))
-            if (batch.count == 0) null else createMesh(batch, frame, turningTexture, logicalWidth, logicalHeight)
+            // 双页保留 OVERLAY（mode 12）折叠明暗过渡层，GLES 中它叠在纸背 curve 上让折弧呈现圆润弧线而非硬切边。
+            if (batch.count == 0) null else {
+                val role = roles?.get(index)
+                val slot = if (spreadNext != null) (if (role == SpreadCurlMeshMapper.Role.BACK) 1 else 0) else turningTexture
+                createMesh(batch, frame, slot, logicalWidth, logicalHeight, spreadNext, role)
+            }
         }
         val saved = canvas.save()
         try {
@@ -78,7 +92,23 @@ internal class IosCurlCanvasRenderer(val current: Bitmap, val target: Bitmap) {
             canvas.scale(current.width / logicalWidth, current.height / logicalHeight)
             paint.shader = null
             paint.blendMode = BlendMode.SRC
-            if (underlays.isEmpty()) {
+            if (spreadNext != null) {
+                val leftPage = if (spreadNext) current else target
+                val rightPage = if (spreadNext) target else current
+                val halfLogical = logicalWidth * 0.5f
+                canvas.drawBitmap(
+                    leftPage,
+                    Rect(0, 0, leftPage.width / 2, leftPage.height),
+                    RectF(0f, 0f, halfLogical, logicalHeight),
+                    paint,
+                )
+                canvas.drawBitmap(
+                    rightPage,
+                    Rect(rightPage.width / 2, 0, rightPage.width, rightPage.height),
+                    RectF(halfLogical, 0f, logicalWidth, logicalHeight),
+                    paint,
+                )
+            } else if (underlays.isEmpty()) {
                 canvas.drawBitmap(pages[underTexture], null, RectF(0f, 0f, logicalWidth, logicalHeight), paint)
             } else for ((texture, rect) in underlays) {
                 canvas.drawBitmap(pages[texture], null, RectF(rect.x.toFloat(), rect.y.toFloat(),
@@ -89,8 +119,21 @@ internal class IosCurlCanvasRenderer(val current: Bitmap, val target: Bitmap) {
                 val mesh = meshes[index] ?: continue
                 val batch = frame.batches[index]
                 paint.blendMode = if (batch.blendEnabled) BlendMode.SRC_OVER else BlendMode.SRC
-                paint.shader = if (batch.mode == 0) null else shaders[turningTexture]
-                canvas.drawMesh(mesh, if (batch.mode == 12) BlendMode.DST_IN else BlendMode.MODULATE, paint)
+                val role = roles?.get(index)
+                val shaderSlot = if (spreadNext != null) {
+                    if (role == SpreadCurlMeshMapper.Role.BACK) 1 else 0
+                } else turningTexture
+                paint.shader = when {
+                    batch.mode == 0 -> null
+                    spreadNext != null && batch.mode == 12 -> whiteShader
+                    else -> shaders[shaderSlot]
+                }
+                // drawMesh 的 blendMode 参数是网格颜色与 paint（颜色/着色器）之间的 SkBlender，画布合成由 paint.blendMode（SRC_OVER）完成：
+                // mode 0（shader=null、paint.color=WHITE）与双页 mode 12（whiteShader）经 MODULATE 都得到预乘 tint；
+                // mode 3 经 MODULATE 得到 tint*texture。三者再经 SRC_OVER 合成到画布，与 GLES 的 (ONE, ONE_MINUS_SRC_ALPHA) 完全一致。
+                // 单页 mode 12 沿用原 DST_IN 不变。
+                val blend = if (spreadNext == null && batch.mode == 12) BlendMode.DST_IN else BlendMode.MODULATE
+                canvas.drawMesh(mesh, blend, paint)
             }
         } finally {
             canvas.restoreToCount(saved)
@@ -98,10 +141,12 @@ internal class IosCurlCanvasRenderer(val current: Bitmap, val target: Bitmap) {
     }
 
     fun canDraw(width: Double, height: Double, underlays: List<Pair<Int, CurlRect>>,
-                opaquePageBackground: Boolean): Boolean =
-        opaquePageBackground && (underlays.isEmpty() || underlays.any { (_, rect) ->
+                opaquePageBackground: Boolean, spreadNext: Boolean? = null): Boolean {
+        if (spreadNext != null) return opaquePageBackground && width > 0.0 && height > 0.0
+        return opaquePageBackground && (underlays.isEmpty() || underlays.any { (_, rect) ->
             rect.x <= 0.0 && rect.y <= 0.0 && rect.x + rect.width >= width && rect.y + rect.height >= height
         })
+    }
 
     private fun createMesh(
         batch: CurlDrawBatch,
@@ -109,6 +154,8 @@ internal class IosCurlCanvasRenderer(val current: Bitmap, val target: Bitmap) {
         texture: Int,
         width: Float,
         height: Float,
+        spreadNext: Boolean? = null,
+        role: SpreadCurlMeshMapper.Role? = null,
     ): Mesh {
         val vertices = ByteBuffer.allocateDirect(batch.vertexCount * 32)
             .order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -122,10 +169,22 @@ internal class IosCurlCanvasRenderer(val current: Bitmap, val target: Bitmap) {
         repeat(batch.vertexCount) { vertex ->
             val at = vertex * 64
             // Match the GLES projection and viewport rounding before interpolating on HWUI's pixel grid.
-            val x = ((source.getFloat(at) * xToNdc - 1f) + 1f) * halfWidth
+            val rawX = source.getFloat(at)
+            val logicalX = if (spreadNext != null) {
+                SpreadCurlMeshMapper.mapLogicalX(rawX, width, spreadNext)
+            } else rawX
+            val x = ((logicalX * xToNdc - 1f) + 1f) * halfWidth
             val y = (1f - (source.getFloat(at + 4) * yToNdc + 1f)) * halfHeight
+            val rawU = source.getFloat(at + 16)
+            val mappedU = if (spreadNext != null) {
+                if (role == SpreadCurlMeshMapper.Role.BACK) {
+                    SpreadCurlMeshMapper.mapBackTextureU(rawU, frame.width.toFloat(), spreadNext)
+                } else {
+                    SpreadCurlMeshMapper.mapFrontTextureU(rawU, frame.width.toFloat(), spreadNext)
+                }
+            } else rawU
             vertices.put(x).put(y)
-                .put(source.getFloat(at + 16) * uScale).put(source.getFloat(at + 20) * vScale)
+                .put(mappedU * uScale).put(source.getFloat(at + 20) * vScale)
             repeat(4) { channel ->
                 vertices.put(BinaryMath.halfToFloat(source.getShort(at + 40 + channel * 2).toInt() and 65535))
             }

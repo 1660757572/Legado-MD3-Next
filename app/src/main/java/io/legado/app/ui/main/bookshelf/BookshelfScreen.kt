@@ -177,7 +177,11 @@ import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import sh.calvin.reorderable.ReorderableItem
@@ -1791,43 +1795,49 @@ fun BookshelfPage(
     DisposableEffect(gridState) {
         onDispose { MochiGraphics.glassDownsample = 3 }
     }
-    LaunchedEffect(gridState, shelfFastGlassSpeedPxPerS) {
-        var prevPos = 0f
-        var prevNanos = 0L
-        var fast = false
-        var calmFrames = 0
-        while (true) {
-            withFrameNanos { now ->
-                val info = gridState.layoutInfo
-                val rowHeight = info.visibleItemsInfo.firstOrNull()?.size?.height ?: 0
-                val pos = gridState.firstVisibleItemIndex *
-                    (rowHeight + info.mainAxisItemSpacing) +
-                    gridState.firstVisibleItemScrollOffset.toFloat()
-                if (!shelfOnPage) {
-                    if (fast) {
-                        fast = false
-                        MochiGraphics.glassDownsample = 3
-                    }
-                    calmFrames = 0
-                } else if (prevNanos != 0L && rowHeight > 0) {
-                    val dt = (now - prevNanos) / 1_000_000_000f
-                    val speed = if (dt > 0f) kotlin.math.abs(pos - prevPos) / dt else 0f
-                    if (speed > shelfFastGlassSpeedPxPerS) {
-                        calmFrames = 0
-                        if (!fast) {
-                            fast = true
-                            MochiGraphics.glassDownsample = 4
+    // 只在书架页真正滚动时逐帧采样速度；空闲时停止该循环，避免书架页常驻
+    // 每帧读取 layoutInfo 带来的 CPU/掉帧开销。
+    LaunchedEffect(gridState, shelfFastGlassSpeedPxPerS, shelfOnPage) {
+        if (!shelfOnPage) {
+            MochiGraphics.glassDownsample = 3
+            return@LaunchedEffect
+        }
+        snapshotFlow { gridState.isScrollInProgress }.collectLatest { scrolling ->
+            if (!scrolling) {
+                MochiGraphics.glassDownsample = 3
+                return@collectLatest
+            }
+            var prevPos = 0f
+            var prevNanos = 0L
+            var fast = false
+            var calmFrames = 0
+            while (isActive) {
+                withFrameNanos { now ->
+                    val info = gridState.layoutInfo
+                    val rowHeight = info.visibleItemsInfo.firstOrNull()?.size?.height ?: 0
+                    val pos = gridState.firstVisibleItemIndex *
+                        (rowHeight + info.mainAxisItemSpacing) +
+                        gridState.firstVisibleItemScrollOffset.toFloat()
+                    if (prevNanos != 0L && rowHeight > 0) {
+                        val dt = (now - prevNanos) / 1_000_000_000f
+                        val speed = if (dt > 0f) kotlin.math.abs(pos - prevPos) / dt else 0f
+                        if (speed > shelfFastGlassSpeedPxPerS) {
+                            calmFrames = 0
+                            if (!fast) {
+                                fast = true
+                                MochiGraphics.glassDownsample = 4
+                            }
+                        } else {
+                            calmFrames++
+                            if (fast && calmFrames >= 6) {
+                                fast = false
+                                MochiGraphics.glassDownsample = 3
+                            }
                         }
-                    } else {
-                        calmFrames++
-                        if (fast && calmFrames >= 6) {
-                            fast = false
-                            MochiGraphics.glassDownsample = 3
-                        }
                     }
+                    prevPos = pos
+                    prevNanos = now
                 }
-                prevPos = pos
-                prevNanos = now
             }
         }
     }
@@ -1848,8 +1858,12 @@ fun BookshelfPage(
     val alphabetIndexAvailable = uiState.settings.bookshelfAlphabetIndex &&
         (uiState.settings.bookshelfSort == 2 || uiState.settings.bookshelfSort == 5) &&
         !uiState.isEditMode && !uiState.isSearch
-    // 任意指针事件（滑动/点按书架）都会自增，用来给字母索引条续命。
-    var indexInteractionTick by remember { mutableIntStateOf(0) }
+    // 任意指针事件（滑动/点按书架）都会发一次事件，用来给字母索引条续命。
+    // 用 SharedFlow 而不是 snapshot 计数：滑动时每帧都有指针事件，
+    // 写 snapshot 状态会让整个书架页在每个触摸事件上重组一次，造成滑动掉帧。
+    val indexInteractionEvents = remember {
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    }
     val alphabetSections = remember(
         displayBooks,
         alphabetIndexAvailable,
@@ -1958,7 +1972,7 @@ fun BookshelfPage(
                         awaitPointerEventScope {
                             while (true) {
                                 awaitPointerEvent()
-                                indexInteractionTick++
+                                indexInteractionEvents.tryEmit(Unit)
                             }
                         }
                     }
@@ -2135,9 +2149,14 @@ fun BookshelfPage(
                                     Modifier
                                 }
                             )
-                            .graphicsLayer {
-                                alpha = if (isDragging) 0.5f else 1f
-                            },
+                            .then(
+                                // 只有拖拽时才建图层做半透明，普通滑动不给每本书都挂 graphicsLayer
+                                if (isDragging) {
+                                    Modifier.graphicsLayer { alpha = 0.5f }
+                                } else {
+                                    Modifier
+                                }
+                            ),
                         layoutMode = bookshelfLayoutMode,
                         isSelected = isSelected,
                         gridStyle = bookItemGridStyle,
@@ -2193,10 +2212,12 @@ fun BookshelfPage(
             val indexScope = rememberCoroutineScope()
     // 字母索引闲置 3 秒自动淡出，手指在书架上移动时重新出现并重新计时。
     var indexBarVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(indexInteractionTick, alphabetIndexAvailable, alphabetLabels) {
+    LaunchedEffect(alphabetIndexAvailable, alphabetLabels, indexInteractionEvents) {
         if (!alphabetIndexAvailable || alphabetLabels.isEmpty()) return@LaunchedEffect
         indexBarVisible = true
-        if (indexInteractionTick > 0) {
+        // 初始未交互时保持显示；只有收到交互事件才启动 3 秒自动淡出
+        indexInteractionEvents.collectLatest {
+            indexBarVisible = true
             kotlinx.coroutines.delay(3000)
             indexBarVisible = false
         }
@@ -2209,7 +2230,7 @@ fun BookshelfPage(
             MochiIndexBar(
                 labels = alphabetLabels,
                 onSelect = { index ->
-                    indexInteractionTick++
+                    indexInteractionEvents.tryEmit(Unit)
                     val target = alphabetSections.getOrNull(index)?.second ?: return@MochiIndexBar
                     indexScope.launch {
                         gridState.scrollToItem((target + shelfHeaderCount).coerceAtLeast(0))

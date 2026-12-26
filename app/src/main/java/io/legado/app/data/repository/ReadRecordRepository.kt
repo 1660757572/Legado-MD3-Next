@@ -261,6 +261,21 @@ class ReadRecordRepository(
     ): Flow<Long> = getBookCopySessions(bookUrl, bookName, bookAuthor)
         .map { sessions -> sessions.sumOf { it.endTime - it.startTime } }
 
+    /**
+     * 完成第一章阅读的时间：取第一条已进入后续章节（words 记录的是会话结束时的章节序号）
+     * 的会话结束时间；没有进入后续章节的会话时返回 0。
+     */
+    fun getBookCopyStartReadingTime(
+        bookUrl: String,
+        bookName: String,
+        bookAuthor: String,
+    ): Flow<Long> = getBookCopySessions(bookUrl, bookName, bookAuthor)
+        .map { sessions ->
+            sessions.asSequence()
+                .filter { it.words > 0L && it.endTime > 0L }
+                .minOfOrNull { it.endTime } ?: 0L
+        }
+
     /** 单个书籍副本按天聚合的阅读时间线。 */
     fun getBookCopyTimelineDays(
         bookUrl: String,

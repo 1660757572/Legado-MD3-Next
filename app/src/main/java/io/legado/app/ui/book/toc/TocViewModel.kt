@@ -178,6 +178,7 @@ sealed interface TocIntent {
     data object AddBookmarksForSelected : TocIntent
     data object DeleteAssignmentsForSelected : TocIntent
     data object DeleteAudioDownloadsForSelected : TocIntent
+    data object DeleteCacheForSelected : TocIntent
     data object ToggleUseReplace : TocIntent
     data object ToggleShowWordCount : TocIntent
     data object ReverseToc : TocIntent
@@ -784,6 +785,7 @@ class TocViewModel(
             TocIntent.AddBookmarksForSelected -> addBookmarksForSelected()
             TocIntent.DeleteAssignmentsForSelected -> deleteAssignmentsForSelected()
             TocIntent.DeleteAudioDownloadsForSelected -> deleteAudioDownloadsForSelected()
+            TocIntent.DeleteCacheForSelected -> deleteCacheForSelected()
             TocIntent.ToggleUseReplace -> toggleUseReplace()
             TocIntent.ToggleShowWordCount -> toggleShowWordCount()
             TocIntent.ReverseToc -> reverseToc()
@@ -1016,6 +1018,36 @@ class TocViewModel(
         { book, index -> ReadAloudAudioStore.delete(book.bookUrl, index) },
         R.string.read_aloud_audio_download_deleted_chapters,
     )
+
+    /** 删除所选章节的正文本地缓存（目录长按菜单「删除缓存」）。 */
+    fun deleteCacheForSelected() = viewModelScope.launch(Dispatchers.IO) {
+        val book = bookState.value ?: return@launch
+        val selectedIds = uiState.value.selectedIds
+        val indices = uiState.value.items
+            .asSequence()
+            .filter { it.id in selectedIds }
+            .filterNot { it.isVolume }
+            .map { it.id }
+            .toList()
+        if (indices.isEmpty()) {
+            showMessage(R.string.select_chapters)
+            return@launch
+        }
+        val chapters = bookRepository.getChapters(book.bookUrl).associateBy { it.index }
+        var deleted = 0
+        indices.forEach { index ->
+            val chapter = chapters[index] ?: return@forEach
+            if (BookHelp.hasContent(book, chapter)) deleted++
+            BookHelp.delContent(book, chapter)
+        }
+        cachedChapterRescan.tryEmit(Unit)
+        if (deleted > 0) {
+            showMessage(context.getString(R.string.deleted_chapter_cache_count, deleted))
+        } else {
+            showMessage(R.string.selected_chapters_not_cached)
+        }
+        withContext(Dispatchers.Main) { clearSelection() }
+    }
 
     /**
      * 对所选章节逐章执行 [action]，完成后提示删了几章、清掉选择。

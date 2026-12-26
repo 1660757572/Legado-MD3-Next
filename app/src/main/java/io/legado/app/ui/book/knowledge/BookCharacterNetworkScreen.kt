@@ -236,6 +236,7 @@ private fun CharacterNodeChip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CharacterAvatar(
+                name = character.name,
                 avatarUri = character.avatarUri,
                 modifier = Modifier.size(32.dp),
             )
@@ -298,7 +299,6 @@ private fun AddRelationCard(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = false,
                 minLines = 2,
-                maxLines = 5,
             )
             MediumTonalButton(
                 onClick = { onIntent(CharacterNetworkIntent.AddRelation) },
@@ -311,7 +311,7 @@ private fun AddRelationCard(
 }
 
 @Composable
-private fun RelationEditorCard(
+internal fun RelationEditorCard(
     relation: CharacterRelationEditorUi,
     isSaving: Boolean,
     onIntent: (CharacterNetworkIntent) -> Unit,
@@ -374,7 +374,6 @@ private fun RelationEditorCard(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = false,
                 minLines = 2,
-                maxLines = 5,
             )
         }
     }
@@ -395,6 +394,7 @@ private fun RelationEditorCard(
 
 @Composable
 private fun CharacterAvatar(
+    name: String,
     avatarUri: String?,
     modifier: Modifier = Modifier,
 ) {
@@ -415,7 +415,12 @@ private fun CharacterAvatar(
                 onError = { avatarLoadFailed.value = true },
             )
         } else {
-            AppIcon(Icons.Default.Person, null)
+            AppText(
+                text = name.trim().firstOrNull()?.uppercaseChar()?.toString()
+                    .orEmpty().ifBlank { "?" },
+                style = LegadoTheme.typography.titleSmallEmphasized,
+                color = LegadoTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -432,7 +437,7 @@ private fun RelationField(
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     minLines: Int = 1,
-    maxLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
 ) {
     if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
         MochiTextField(
@@ -441,7 +446,8 @@ private fun RelationField(
             modifier = modifier,
             placeholder = label,
             singleLine = singleLine,
-            maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(minLines),
+            maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+            maxLength = null,
         )
     } else {
         AppTextField(
@@ -451,7 +457,7 @@ private fun RelationField(
             modifier = modifier,
             singleLine = singleLine,
             minLines = minLines,
-            maxLines = maxLines,
+            maxLines = if (singleLine) 1 else maxLines.coerceAtLeast(minLines),
         )
     }
 }

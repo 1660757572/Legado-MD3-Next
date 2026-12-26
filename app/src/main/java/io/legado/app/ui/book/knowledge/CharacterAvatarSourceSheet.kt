@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.widget.components.AppTextFieldSurface
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
@@ -68,12 +67,13 @@ fun CharacterAvatarSourceSheet(
         },
     ) {
         if (editUrl) {
-            AppTextFieldSurface(
+            KnowledgeTextField(
                 value = url,
                 onValueChange = { url = it },
                 label = stringResource(R.string.character_avatar_url),
                 modifier = Modifier.fillMaxWidth(),
-                maxLines = 1,
+                singleLine = true,
+                forceMochi = true,
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

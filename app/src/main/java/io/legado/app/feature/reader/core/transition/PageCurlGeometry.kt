@@ -73,16 +73,17 @@ data class PageCurlFrame(
  * 全不透明的折缝黑边是"阴影偏重"观感的主要来源。
  * 3.27.67 在此基础上再降约 25%（0x99→0x73 / 0x4D→0x3A / 0x73→0x56），
  * 阴影只用来交代折页的体积，不应在正文上压出一块灰。
+ * 3.27.88 三道阴影再削弱 15%（0x73→0x62 / 0x3A→0x31 / 0x56→0x49）。
  */
 object ReaderCurlVisualPolicy {
     /** 纸背阴影（折起的那一面朝向读者的投影）峰值色，原版为全不透明 0xFF111111。 */
-    val backShadowDarkArgb: Int = 0x73111111.toInt()
+    val backShadowDarkArgb: Int = 0x62111111.toInt()
 
     /** 正面折页边缘的水平阴影峰值色，原版 0x80111111。 */
-    val frontShadowDarkArgb: Int = 0x3A111111.toInt()
+    val frontShadowDarkArgb: Int = 0x31111111.toInt()
 
     /** 折缝（两页贴合处）的阴影峰值色，原版 0xB0333333，色相偏灰以区别于折页阴影。 */
-    val folderShadowDarkArgb: Int = 0x56333333.toInt()
+    val folderShadowDarkArgb: Int = 0x49333333.toInt()
 
     /**
      * 纸背（镜像的当前页）内容的不透明度。折起的那一面是纸的背面，
@@ -91,8 +92,9 @@ object ReaderCurlVisualPolicy {
      *
      * 3.27.66 由 0.85 下调到 0.42（约降一半）：纸背文字过实会让折起的纸看起来像
      * 第二页正文而不是「纸的背面」，压淡后折页的层次更干净。
+     * 3.27.88 再降低 15%：0.42 → 0.357。
      */
-    val backContentAlpha: Float = 0.42f
+    val backContentAlpha: Float = 0.357f
 
     /**
      * 纸背阴影宽度相对「触点—被掀角距离」的比例系数（分母）。

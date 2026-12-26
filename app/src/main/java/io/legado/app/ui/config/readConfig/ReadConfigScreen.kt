@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -311,6 +312,16 @@ fun ReadConfigScreen(
                             entryValues = stringArrayResource(R.array.double_page_value),
                             onValueChange = {
                                 onIntent(ReadConfigIntent.DoubleHorizontalPageChanged(it))
+                            }
+                        )
+                    }
+
+                    Setting(ReadSetting.ShowBookGutter) {
+                        SwitchSettingItem(
+                            title = stringResource(ReadSetting.ShowBookGutter.titleRes),
+                            checked = settings.showBookGutter,
+                            onCheckedChange = {
+                                onIntent(ReadConfigIntent.ShowBookGutterChanged(it))
                             }
                         )
                     }

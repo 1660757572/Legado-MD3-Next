@@ -6,5 +6,6 @@ data class ReadingProgress(
     val durChapterIndex: Int,
     val durChapterPos: Int,
     val durChapterTime: Long,
-    val durChapterTitle: String?
+    val durChapterTitle: String?,
+    val isDropped: Boolean? = null
 )

@@ -57,6 +57,8 @@ fun AiReasoningModeButton(
     onLevelChange: (AiReasoningLevel) -> Unit,
     models: List<AiChatModelUi> = emptyList(),
     onSelectModel: (String) -> Unit = {},
+    /** 固定半屏档位，不允许上拉展开（AI 识别人物/事件使用）。 */
+    fixedHalfScreen: Boolean = false,
 ) {
     var showSheet by rememberSaveable { mutableStateOf(false) }
     var showModelMenu by rememberSaveable { mutableStateOf(false) }
@@ -98,6 +100,9 @@ fun AiReasoningModeButton(
             showSheet = false
         },
         title = stringResource(R.string.ai_thinking_mode),
+        // 思考模式选择固定半屏，不允许上拉展开到全屏。
+        mochiHalfScreenOnly = fixedHalfScreen,
+        mochiHalfScreenOffset = if (fixedHalfScreen) 50.dp else 0.dp,
         endAction = {
             var menuAnchorBounds by remember { mutableStateOf(IntRect.Zero) }
             val mochiItems = remember(models) {

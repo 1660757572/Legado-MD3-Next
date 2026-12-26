@@ -235,6 +235,9 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
     private var currentReadLength: Long = 10L
     private const val AUTO_SAVE_INTERVAL = 120 * 1000L
 
+    /** 两次阅读活动（翻页/内容刷新）之间最多计入的静置时长，避免挂机时间被算成阅读时长。 */
+    private const val MAX_READ_IDLE_GAP = 120 * 1000L
+
     private const val MIN_READ_DURATION = 10 * 1000L
 
     /**
@@ -948,20 +951,41 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
 
             if (currentActiveSession == null) {
                 lastReadLength = currentReadLength
+                // 不能用可能早已过期的 readStartTime：初始化早于 ON_RESUME 时会把
+                // 上次打开书甚至进程启动以来的时间整段计入本次阅读。
+                val now = System.currentTimeMillis()
+                readStartTime = now
                 currentActiveSession = ReadRecordSession(
                     deviceId = "",
                     bookName = currentBookName,
                     bookAuthor = currentBookAuthor,
                     bookUrl = currentBookUrl,
-                    startTime = readStartTime,
-                    endTime = readStartTime,
+                    startTime = now,
+                    endTime = now,
                     words = durChapterIndex.toLong()
                 )
             }
         }
     }
 
+    /** 当前尚未落库的活跃会话时长；按与 [upReadTime] 相同的 2 分钟静置上限实时累计。 */
+    fun activeSessionReadDurationMillis(
+        bookUrl: String,
+        bookName: String,
+        bookAuthor: String,
+        now: Long = System.currentTimeMillis(),
+    ): Long {
+        synchronized(this) {
+            val session = currentActiveSession ?: return 0L
+            if (!session.matchesBook(bookUrl, bookName, bookAuthor)) return 0L
+            val recorded = (session.endTime - session.startTime).coerceAtLeast(0L)
+            val idle = (now - session.endTime).coerceAtLeast(0L).coerceAtMost(MAX_READ_IDLE_GAP)
+            return recorded + idle
+        }
+    }
+
     fun upReadTime() {
+        if (!isUiActive) return
         synchronized(this) {
             val currentBook = book ?: return
             val currentLength = currentReadLength
@@ -981,7 +1005,13 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
                 return
             }
 
-            currentActiveSession = currentActiveSession!!.copy(
+            val session = currentActiveSession!!
+            val gap = (endTime - session.endTime).coerceAtLeast(0L)
+            val skippedIdle = (gap - MAX_READ_IDLE_GAP).coerceAtLeast(0L)
+            currentActiveSession = session.copy(
+                // 长时间无翻页/无操作时把起点后移，只保留最后一段活跃时间，
+                // 避免锁屏、后台挂机或静置被整段计入阅读时长。
+                startTime = session.startTime + skippedIdle,
                 endTime = endTime,
                 words = durChapterIndex.toLong()
             )

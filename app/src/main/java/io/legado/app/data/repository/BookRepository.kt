@@ -9,6 +9,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.ShelfBookSummary
+import io.legado.app.data.entities.readRecord.ReadRecordIdentity
 import io.legado.app.domain.model.ShelfProgressCounts
 import io.legado.app.ui.main.bookshelf.BookShelfItem
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +97,31 @@ class BookRepository(
             bookDao.getBook(name, author)
         }
     }
+
+    /**
+     * 阅读记录只存书名 + 作者，而书架里的书可能因书源改名、作者空白或首尾空白/
+     * 全半角差异与记录不完全一致。进入详情页前按「精确 → 规范化书名+作者 →
+     * 规范化书名」逐级回退，避免把空 bookUrl 传给详情页后提示「没有源」。
+     */
+    suspend fun findBookForReadingRecord(bookName: String, author: String): Book? =
+        withContext(Dispatchers.IO) {
+            val normalizedName = ReadRecordIdentity.bookName(bookName)
+            val normalizedAuthor = ReadRecordIdentity.author(author)
+            bookDao.getBook(bookName, author)
+                ?: bookDao.getBook(normalizedName, normalizedAuthor)
+                ?: bookDao.all.asSequence()
+                    .filter {
+                        ReadRecordIdentity.bookName(it.name) == normalizedName
+                    }.let { matches ->
+                        if (normalizedAuthor.isNotEmpty()) {
+                            matches.firstOrNull {
+                                ReadRecordIdentity.author(it.author) == normalizedAuthor
+                            } ?: matches.firstOrNull()
+                        } else {
+                            matches.firstOrNull()
+                        }
+                    }
+        }
 
     /**
      * 批量取书，用于把跨分组选中的 bookUrl 解析成实体。

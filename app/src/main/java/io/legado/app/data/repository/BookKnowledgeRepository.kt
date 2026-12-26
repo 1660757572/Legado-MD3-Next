@@ -62,6 +62,11 @@ class BookKnowledgeRepository(
         dao.getBookCharacterRelations(bookUrl, limit.coerceIn(1, 200))
     }
 
+    override suspend fun getCharacterRelation(relationId: String): BookCharacterRelation? =
+        withContext(Dispatchers.IO) {
+            dao.getCharacterRelation(relationId)
+        }
+
     override suspend fun searchKnowledgeEntries(
         bookUrl: String,
         query: String,

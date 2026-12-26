@@ -33,6 +33,7 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalScreenMotionScale
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
@@ -185,6 +186,7 @@ fun AppAlertDialog(
                     title = title.orEmpty(),
                     modifier = modifier,
                     dismissOnOutsideTap = true,
+                    animationScale = LocalScreenMotionScale.current,
                     // Native actions auto-dismiss. Forms keep ownership of their asynchronous
                     // confirmation and validation, so render the app buttons in the content slot.
                     actions = persistentListOf(),

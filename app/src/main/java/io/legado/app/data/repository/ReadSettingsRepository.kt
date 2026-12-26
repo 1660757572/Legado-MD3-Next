@@ -130,6 +130,9 @@ class ReadSettingsRepository(
     suspend fun setUseNewTocSheet(value: Boolean) =
         settingsRepository.putBoolean(PreferKey.useNewTocSheet, value)
 
+    suspend fun setMoreActionsLayout(value: String) =
+        settingsRepository.putString(PreferKey.moreActionsLayout, value)
+
     suspend fun setMaxLengthWithNoToc(value: Int) =
         settingsRepository.putInt(PreferKey.maxLengthWithNoToc, value)
 
@@ -272,10 +275,16 @@ class ReadSettingsRepository(
         settingsRepository.putBoolean(PreferKey.readMenuBottomBarCapsule, value)
 
     suspend fun setReadMenuBottomCornerRadius(value: Int) =
-        settingsRepository.putInt(PreferKey.readMenuBottomCornerRadius, value.coerceIn(0, 32))
+        settingsRepository.putInt(PreferKey.readMenuBottomCornerRadius, value.coerceIn(0, 40))
 
     suspend fun setReadMenuFloatingBottomBar(value: Boolean) =
         settingsRepository.putBoolean(PreferKey.readMenuFloatingBottomBar, value)
+
+    suspend fun setReadMenuFloatingMenu(value: Boolean) =
+        settingsRepository.putBoolean(PreferKey.readMenuFloatingMenu, value)
+
+    suspend fun setReadMenuSliderShowTicks(value: Boolean) =
+        settingsRepository.putBoolean(PreferKey.readMenuSliderShowTicks, value)
 
     suspend fun setReadMenuTopBarBlurMode(value: Int) =
         settingsRepository.putInt(PreferKey.readMenuTopBarBlurMode, value.coerceIn(0, 2))
@@ -309,6 +318,9 @@ class ReadSettingsRepository(
 
     suspend fun setReadMenuBlurAlpha(value: Int) =
         settingsRepository.putInt(PreferKey.readMenuBlurAlpha, value.coerceIn(0, 100))
+
+    suspend fun setReadMenuContainerOpacity(value: Int) =
+        settingsRepository.putInt(PreferKey.readMenuContainerOpacity, value.coerceIn(0, 100))
 
     suspend fun setReadMenuBlurColor(value: Int) =
         settingsRepository.putInt(PreferKey.readMenuBlurColor, value)
@@ -492,6 +504,8 @@ class ReadSettingsRepository(
             readMenuBottomBarCapsule = compatDsValue(Keys.ReadMenuBottomBarCapsule, false),
             readMenuBottomCornerRadius = compatDsValue(Keys.ReadMenuBottomCornerRadius, 32),
             readMenuFloatingBottomBar = compatDsValue(Keys.ReadMenuFloatingBottomBar, true),
+            readMenuFloatingMenu = compatDsValue(Keys.ReadMenuFloatingMenu, true),
+            readMenuSliderShowTicks = compatDsValue(Keys.ReadMenuSliderShowTicks, true),
             readMenuTopBarBlurMode = compatDsValue(Keys.ReadMenuTopBarBlurMode, ReadMenuBlurMode.None),
             readMenuBottomBarBlurMode = compatDsValue(Keys.ReadMenuBottomBarBlurMode, ReadMenuBlurMode.None),
             readMenuTopBarLiquidGlassButtons = compatDsValue(Keys.ReadMenuTopBarLiquidGlassButtons, false),
@@ -509,6 +523,7 @@ class ReadSettingsRepository(
             readMenuBottomBarBlurStyle = compatDsValue(Keys.ReadMenuBottomBarBlurStyle, ReadMenuBlurStyle.Solid),
             readMenuBlurRadius = compatDsValue(Keys.ReadMenuBlurRadius, 24),
             readMenuBlurAlpha = compatDsValue(Keys.ReadMenuBlurAlpha, 85),
+            readMenuContainerOpacity = compatDsValue(Keys.ReadMenuContainerOpacity, 100),
             readMenuBlurColor = compatDsValue(Keys.ReadMenuBlurColor, 0),
             readMenuBlurColorNight = compatDsValue(Keys.ReadMenuBlurColorNight, 0),
             readMenuPaletteStyle = compatDsValue(Keys.ReadMenuPaletteStyle, ""),
@@ -635,6 +650,8 @@ class ReadSettingsRepository(
             booleanPreferencesKey(PreferKey.readMenuBottomBarCapsule)
         val ReadMenuBottomCornerRadius = intPreferencesKey(PreferKey.readMenuBottomCornerRadius)
         val ReadMenuFloatingBottomBar = booleanPreferencesKey(PreferKey.readMenuFloatingBottomBar)
+        val ReadMenuFloatingMenu = booleanPreferencesKey(PreferKey.readMenuFloatingMenu)
+        val ReadMenuSliderShowTicks = booleanPreferencesKey(PreferKey.readMenuSliderShowTicks)
         val ReadMenuTopBarBlurMode = intPreferencesKey(PreferKey.readMenuTopBarBlurMode)
         val ReadMenuBottomBarBlurMode = intPreferencesKey(PreferKey.readMenuBottomBarBlurMode)
         val ReadMenuTopBarLiquidGlassButtons =
@@ -651,6 +668,7 @@ class ReadSettingsRepository(
         val ReadMenuBottomBarBlurStyle = intPreferencesKey(PreferKey.readMenuBottomBarBlurStyle)
         val ReadMenuBlurRadius = intPreferencesKey(PreferKey.readMenuBlurRadius)
         val ReadMenuBlurAlpha = intPreferencesKey(PreferKey.readMenuBlurAlpha)
+        val ReadMenuContainerOpacity = intPreferencesKey(PreferKey.readMenuContainerOpacity)
         val ReadMenuBlurColor = intPreferencesKey(PreferKey.readMenuBlurColor)
         val ReadMenuBlurColorNight = intPreferencesKey(PreferKey.readMenuBlurColorNight)
         val ReadMenuPaletteStyle = stringPreferencesKey(PreferKey.readMenuPaletteStyle)
@@ -784,6 +802,8 @@ internal fun ReadSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.readMenuBottomBarCapsule to readMenuBottomBarCapsule,
     PreferKey.readMenuBottomCornerRadius to readMenuBottomCornerRadius,
     PreferKey.readMenuFloatingBottomBar to readMenuFloatingBottomBar,
+    PreferKey.readMenuFloatingMenu to readMenuFloatingMenu,
+    PreferKey.readMenuSliderShowTicks to readMenuSliderShowTicks,
     PreferKey.readMenuTopBarBlurMode to readMenuTopBarBlurMode,
     PreferKey.readMenuBottomBarBlurMode to readMenuBottomBarBlurMode,
     PreferKey.readMenuTopBarLiquidGlassButtons to readMenuTopBarLiquidGlassButtons,
@@ -795,6 +815,7 @@ internal fun ReadSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.readMenuBottomBarBlurStyle to readMenuBottomBarBlurStyle,
     PreferKey.readMenuBlurRadius to readMenuBlurRadius,
     PreferKey.readMenuBlurAlpha to readMenuBlurAlpha,
+    PreferKey.readMenuContainerOpacity to readMenuContainerOpacity,
     PreferKey.readMenuBlurColor to readMenuBlurColor,
     PreferKey.readMenuBlurColorNight to readMenuBlurColorNight,
     PreferKey.readMenuPaletteStyle to readMenuPaletteStyle,

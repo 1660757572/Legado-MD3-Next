@@ -249,6 +249,12 @@ data class MainRouteBookCharacterNetwork(
 ) : MainRoute
 
 @Serializable
+data class MainRouteBookRelationDetail(
+    val bookUrl: String,
+    val relationId: String,
+) : MainRoute
+
+@Serializable
 data class MainRouteBookCharacterList(
     val bookUrl: String,
 ) : MainRoute

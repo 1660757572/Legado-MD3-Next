@@ -66,6 +66,8 @@ class DownloadCacheConfigViewModel(
                 update { it.copy(userAgent = intent.value) }
             is DownloadCacheConfigIntent.SetCronetEnabled ->
                 update { it.copy(cronetEnabled = intent.value) }
+            is DownloadCacheConfigIntent.SetAutoCleanBookCache ->
+                update { it.copy(autoCleanBookCache = intent.value) }
             is DownloadCacheConfigIntent.ShowDialog ->
                 _uiState.update { it.copy(dialog = intent.dialog) }
             DownloadCacheConfigIntent.DismissDialog ->
@@ -85,12 +87,17 @@ class DownloadCacheConfigViewModel(
     }
 
     private fun refreshCacheSizes() {
+        val cover = getHttpCacheSize(HttpCacheType.COVER) / BYTES_PER_MB
+        val manga = getHttpCacheSize(HttpCacheType.MANGA) / BYTES_PER_MB
+        val book = File(BookHelp.cachePath).directorySizeBytes() / BYTES_PER_MB
+        val font = fontDir(appCtx).directorySizeBytes() / BYTES_PER_MB
         _uiState.update {
             it.copy(
-                coverCacheSizeMb = getHttpCacheSize(HttpCacheType.COVER) / BYTES_PER_MB,
-                mangaCacheSizeMb = getHttpCacheSize(HttpCacheType.MANGA) / BYTES_PER_MB,
-                bookCacheSizeMb = File(BookHelp.cachePath).directorySizeBytes() / BYTES_PER_MB,
-                fontCacheSizeMb = fontDir(appCtx).directorySizeBytes() / BYTES_PER_MB,
+                coverCacheSizeMb = cover,
+                mangaCacheSizeMb = manga,
+                bookCacheSizeMb = book,
+                fontCacheSizeMb = font,
+                cacheSizesLoading = false,
             )
         }
     }

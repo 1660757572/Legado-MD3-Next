@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.help.config.BubblePackageManager
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
@@ -69,6 +70,7 @@ import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import ui.feice.mochi.basic.MochiTextField
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
@@ -433,13 +435,23 @@ private fun BubbleEditSheet(
                 .imePadding()
                 .appVerticalScroll(rememberScrollState()),
         ) {
-            AppTextFieldSurface(
-                value = config.name,
-                onValueChange = { onConfigChange(config.copy(name = it)) },
-                label = stringResource(R.string.bubble_name),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                MochiTextField(
+                    value = config.name,
+                    onValueChange = { onConfigChange(config.copy(name = it)) },
+                    placeholder = stringResource(R.string.bubble_name),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                AppTextFieldSurface(
+                    value = config.name,
+                    onValueChange = { onConfigChange(config.copy(name = it)) },
+                    label = stringResource(R.string.bubble_name),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
             TinySliderSettingItem(
@@ -486,14 +498,26 @@ private fun BubbleEditSheet(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
-            AppTextFieldSurface(
-                value = config.svgTemplate,
-                onValueChange = { onConfigChange(config.copy(svgTemplate = it)) },
-                label = stringResource(R.string.bubble_svg_template),
-                minLines = 4,
-                maxLines = 8,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                MochiTextField(
+                    value = config.svgTemplate,
+                    onValueChange = { onConfigChange(config.copy(svgTemplate = it)) },
+                    placeholder = stringResource(R.string.bubble_svg_template),
+                    singleLine = false,
+                    // SVG 模板不限行数，随内容长高
+                    maxLines = Int.MAX_VALUE,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                AppTextFieldSurface(
+                    value = config.svgTemplate,
+                    onValueChange = { onConfigChange(config.copy(svgTemplate = it)) },
+                    label = stringResource(R.string.bubble_svg_template),
+                    minLines = 4,
+                    maxLines = Int.MAX_VALUE,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
             Box(

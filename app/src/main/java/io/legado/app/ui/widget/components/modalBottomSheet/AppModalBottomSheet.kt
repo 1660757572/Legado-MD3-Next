@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -50,6 +51,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
@@ -59,6 +61,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
+import io.legado.app.ui.theme.LocalScreenMotionScale
 import io.legado.app.ui.theme.LocalMochiBackdropRegistry
 import io.legado.app.ui.theme.LocalLegadoThemeColors
 import io.legado.app.ui.theme.ProvideAppContentColor
@@ -147,6 +150,12 @@ fun AppModalBottomSheet(
     sheetGesturesEnabled: Boolean = true,
     /** Mochi 下是否允许上拉到全屏；false 时最高停在半屏附近（Medium）。 */
     mochiLargeAllowed: Boolean = true,
+    /** 固定半屏档位，不能上拉展开。 */
+    mochiHalfScreenOnly: Boolean = false,
+    /** 固定半屏时顶边下移量（正值降低面板高度）。 */
+    mochiHalfScreenOffset: Dp = 0.dp,
+    /** 非空时 Mochi 面板只保留 FitContent 档并固定正文高度，避免列表被半屏上限截断。 */
+    mochiFixedBodyHeight: Dp? = null,
     mochiLayout: MochiSheetLayout = MochiSheetLayout.HalfScreen,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -181,26 +190,40 @@ fun AppModalBottomSheet(
         // 与 M3 / Miuix 一致：先按内容高度停靠，内容超过可用高度时停在全屏并让正文滚动。
         // Large 只作为可上拉的上限，初始停靠点始终是 FitContent。
         val state = rememberMochiSheetState(
-            detents = if (mochiLargeAllowed) {
-                listOf(MochiSheetDetent.FitContent, MochiSheetDetent.Large)
-            } else {
-                // 只允许停在内容高度与半屏：上拉也到不了全屏。
-                listOf(MochiSheetDetent.FitContent, MochiSheetDetent.Medium)
+            detents = when {
+                mochiFixedBodyHeight != null -> listOf(MochiSheetDetent.FitContent)
+                mochiHalfScreenOnly -> listOf(MochiSheetDetent.Medium)
+                mochiLargeAllowed -> listOf(MochiSheetDetent.FitContent, MochiSheetDetent.Large)
+                else -> {
+                    // 只允许停在内容高度与半屏：上拉也到不了全屏。
+                    listOf(MochiSheetDetent.FitContent, MochiSheetDetent.Medium)
+                }
             },
+            mediumOffset = if (mochiHalfScreenOnly) mochiHalfScreenOffset else 0.dp,
         )
+        // 外部把 show 置 false（例如阅读页被二级页盖住时暂停显示 sheet）只收起窗口，
+        // 不回调 onDismissRequest 清空调用方的 sheet 状态；只有用户拖拽/返回关闭才回调。
+        var hiddenByCaller by remember { mutableStateOf(false) }
         LaunchedEffect(state, show) {
-            if (show) state.show() else state.hide()
+            if (show) {
+                hiddenByCaller = false
+                state.show()
+            } else {
+                hiddenByCaller = true
+                state.hide()
+            }
         }
         CompositionLocalProvider(LocalMochiBackdrop provides backdrop) {
             MochiSheet(
                 state = state,
-                onDismiss = { if (show) onDismissRequest() },
+                onDismiss = { if (!hiddenByCaller) onDismissRequest() },
                 color = sheetContainerColor,
                 // Mochi 规范：悬浮档（半屏/内容高度）默认藏起系统导航栏（手势小白条），
                 // 面板贴边那条更干净；全屏态仍显示导航图标，由 MochiSheet 内部按档位自动处理。
                 hideNavigationBar = true,
                 widthFraction = sheetWidthFraction,
                 alignEnd = narrowSheet,
+                animationScale = LocalScreenMotionScale.current,
             ) {
                 if (registry != null) {
                     DisposableEffect(registry, state) {
@@ -221,6 +244,9 @@ fun AppModalBottomSheet(
                             }
                             val bodyModifier = Modifier
                                 .weight(1f, fill = false)
+                                .let { base ->
+                                    mochiFixedBodyHeight?.let { base.height(it) } ?: base
+                                }
                                 // The native detent already places the panel below the top safe area.
                                 .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                                 .windowInsetsPadding(contentWindowInsets())

@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -145,12 +149,23 @@ fun ReaderMoreActionsSheet(
     }
 
     val isListLayout = state.menuConfig.moreActionsLayout == MORE_ACTIONS_LAYOUT_LIST
+    val density = LocalDensity.current
+    val navigationBottom = with(density) {
+        WindowInsets.navigationBars.getBottom(this).toDp()
+    }
+    val windowHeight = with(density) {
+        LocalWindowInfo.current.containerSize.height.toDp()
+    }
+    // 列表版式：在原本半屏高度的基础上再加 60dp，一屏能多显示一行。
+    val listBodyHeight = (windowHeight / 2 - navigationBottom + 52.dp).coerceAtLeast(240.dp)
     AppModalBottomSheet(
         show = show,
         onDismissRequest = onDismissRequest,
+        animateContentSize = false,
         contentPaddingEnabled = false,
-        // 更多菜单固定停在半屏，不允许上拉到全屏。
+        // 更多菜单固定停在半屏，不允许上拉到全屏；列表版式单独固定高度。
         mochiLargeAllowed = false,
+        mochiFixedBodyHeight = listBodyHeight.takeIf { isListLayout },
         // 正文自己管理底边距：补上导航栏安全区，小白条后面不再压住最后一行。
         contentWindowInsets = { WindowInsets.navigationBars },
     ) {
@@ -447,11 +462,20 @@ private fun ActionListRow(
                 modifier = Modifier.weight(1f),
             )
             if (opensSubMenu) {
-                AppIcon(
-                    imageVector = Icons.Default.KeyboardArrowRight,
-                    contentDescription = stringResource(R.string.expand),
-                    tint = LegadoTheme.colorScheme.onSurfaceVariant,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(LegadoTheme.colorScheme.surfaceContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon(
+                        imageVector = Icons.Default.KeyboardArrowRight,
+                        contentDescription = stringResource(R.string.expand),
+                        modifier = Modifier.size(18.dp),
+                        tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         MoreActionPopup(

@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
+import androidx.compose.material3.SliderDefaults as M3SliderDefaults
 import androidx.compose.material3.Slider as M3Slider
 import top.yukonga.miuix.kmp.basic.Slider as MiuixSlider
 
@@ -33,6 +35,7 @@ fun AppVerticalSlider(
     height: Dp = 160.dp,
     accessibilityLabel: String? = null,
     accessibilityValue: String? = null,
+    showTicks: Boolean = LocalSliderShowTicks.current,
 ) {
     val sliderModifier = Modifier
         .requiredWidth(height)
@@ -59,6 +62,7 @@ fun AppVerticalSlider(
                     valueRange = valueRange,
                     steps = steps,
                     onValueChangeFinished = onValueChangeFinished,
+                    showKeyPoints = showTicks && steps > 0,
                 )
             }
             ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
@@ -70,6 +74,14 @@ fun AppVerticalSlider(
                     valueRange = valueRange,
                     steps = steps,
                     onValueChangeFinished = onValueChangeFinished,
+                    colors = if (showTicks) {
+                        M3SliderDefaults.colors()
+                    } else {
+                        M3SliderDefaults.colors(
+                            activeTickColor = Color.Transparent,
+                            inactiveTickColor = Color.Transparent,
+                        )
+                    },
                 )
             }
         }

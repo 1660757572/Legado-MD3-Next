@@ -35,6 +35,7 @@ enum class ReadStyleIntKey {
     FooterFontSize,
     PageAnim,
     PageAnimSpeed,
+    PageTurnSound,
     UnderlineHeight,
     UnderlinePadding,
     PaddingTop,
@@ -63,6 +64,7 @@ enum class ReadStyleFloatKey {
     ShadowDy,
     DottedBase,
     DottedRatio,
+    PageTurnVolume,
 }
 
 enum class ReadStyleBooleanKey {

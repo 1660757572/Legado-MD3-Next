@@ -170,7 +170,8 @@ private fun FontWeightSetting(
                         .fillMaxWidth()
                         .height(56.dp),
                     containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-                    cornerRadius = 12.dp,
+                    cornerRadius = io.legado.app.ui.widget.components.settingItem.LocalTinySettingCornerRadius.current
+                        ?: ReadMenuContainerCornerRadius,
                 ) {
                     ValueStepper(
                         value = sliderValue,

@@ -56,6 +56,7 @@ import io.legado.app.help.config.LocalConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.SettingsWriter
 import io.legado.app.help.config.ThemeConfigStore
+import io.legado.app.help.config.ToReadList
 import io.legado.app.model.BookCover
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.ui.book.read.ConfigUpdateAction
@@ -162,6 +163,10 @@ object Restore : KoinComponent {
             }
         }
         BackupProgress.update(0.32f)
+        // 待读清单不在 Room / config.xml 中；旧备份没有这个文件时保持本机列表不动。
+        fileToListT<ToReadList.Entry>(path, "toReadList.json")?.let {
+            ToReadList.replaceAll(it)
+        }
         // 书签与划线/想法笔记（book_marks）视为一体，统一受既有 bookmark 忽略项控制
         if (BackupConfig.dbIsNotIgnored("bookmark")) {
             fileToListT<Bookmark>(path, "bookmark.json")?.let {

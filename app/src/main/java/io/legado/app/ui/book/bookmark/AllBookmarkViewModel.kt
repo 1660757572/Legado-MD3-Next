@@ -9,6 +9,7 @@ import io.legado.app.data.entities.BookMarking
 import io.legado.app.data.entities.Bookmark
 import io.legado.app.data.repository.BookRepository
 import io.legado.app.data.repository.BookmarkRepository
+import io.legado.app.domain.gateway.AppShellSettingsGateway
 import io.legado.app.domain.gateway.BookMarkingGateway
 import io.legado.app.domain.gateway.PrivateContentGateway
 import io.legado.app.domain.model.TextProcessAnchor
@@ -41,7 +42,17 @@ import java.util.Locale
 @Stable
 data class BookmarkBookKey(val name: String, val author: String)
 
-enum class BookmarkSort { Title, Author, RecentRead }
+enum class BookmarkSort {
+    Title, Author, RecentRead;
+
+    companion object {
+        fun fromStored(value: String?): BookmarkSort = when (value?.lowercase(Locale.ROOT)) {
+            "author" -> Author
+            "recentread", "recent" -> RecentRead
+            else -> Title
+        }
+    }
+}
 
 @Stable
 data class BookmarkBookUi(
@@ -117,10 +128,13 @@ class AllBookmarkViewModel(
     private val markingGateway: BookMarkingGateway,
     private val bookRepository: BookRepository,
     private val privateContentGateway: PrivateContentGateway,
+    private val appShellSettingsGateway: AppShellSettingsGateway,
 ) : AndroidViewModel(application) {
 
     private val searchQuery = MutableStateFlow("")
-    private val sort = MutableStateFlow(BookmarkSort.Title)
+    private val sort = MutableStateFlow(
+        BookmarkSort.fromStored(appShellSettingsGateway.currentSettings.notesSortMode)
+    )
     private val selectedBook = MutableStateFlow<BookmarkBookKey?>(null)
     private val targetMarkingId = MutableStateFlow<String?>(null)
     private val effectsFlow = MutableSharedFlow<AllBookmarkEffect>(extraBufferCapacity = 16)
@@ -143,7 +157,12 @@ class AllBookmarkViewModel(
     fun onIntent(intent: AllBookmarkIntent) {
         when (intent) {
             is AllBookmarkIntent.SetSearchQuery -> searchQuery.value = intent.query
-            is AllBookmarkIntent.SetSort -> sort.value = intent.sort
+            is AllBookmarkIntent.SetSort -> {
+                sort.value = intent.sort
+                viewModelScope.launch {
+                    appShellSettingsGateway.update { it.copy(notesSortMode = intent.sort.name) }
+                }
+            }
             is AllBookmarkIntent.OpenBook -> {
                 selectedBook.value = intent.key
                 targetMarkingId.value = intent.targetMarkingId

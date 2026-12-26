@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -132,33 +133,39 @@ private const val InterruptFadeMillis = 150
  * 只看时间会把「连着往下点两层」的正常前进也判成打断，用户会突然看不到推入动画。
  */
 internal class NavigationInterruptGuard {
-    private var lastStartUptime = 0L
     private var lastForward = true
-    private var lastWindowMillis = 0L
     private var lastAskKey: Any? = null
+    private var lastAskForward = true
     private var lastAskUptime = 0L
     private var lastAnswer = false
 
     /**
-     * 记录一次转场开始；返回 true 表示上一段转场很可能还在跑、且这次是反向（打断）。
+     * 记录一次转场开始；返回 true 表示上一次转场确实还在运行、且这次是反向（打断）。
      *
-     * [key] 是本次转场的落点（目标场景的 contentKey）。nav3 对同一次返回可能先后问
-     * `predictivePopTransitionSpec` 与 `popTransitionSpec`；第二次询问必须沿用第一次的答案，
-     * 否则第二次会把「打断」判成普通返回，把已经修好的位移又放回来。
+     * 是否仍在运行由 [NavigationTransitionClock.isRunning] 按真实动画时长判断：只拿一个固定
+     * 时间窗口既不匹配 System 样式的 480ms 基准，也会把「打断返回已经结束后紧接着再点进去」
+     * 误判成打断。前进、返回两个方向都要识别打断：上一次转场没跑完就反向时，
+     * AnimatedContent 的位移通道会从 0 重新起算，必须交由接管层承接当前位置。
+     *
+     * [key] 是本次转场的落点（目标场景的 contentKey）。同一次转场里如果多次询问，第二次直接
+     * 沿用第一次答案（需方向也一致），避免重复调用把状态改乱。
      */
-    fun begin(windowMillis: Long, forward: Boolean, key: Any? = null): Boolean {
+    fun begin(
+        forward: Boolean,
+        key: Any? = null,
+        previousRunning: Boolean = false,
+    ): Boolean {
         val now = android.os.SystemClock.uptimeMillis()
-        if (key != null && key == lastAskKey && now - lastAskUptime < 200L) {
+        if (key != null && key == lastAskKey && forward == lastAskForward &&
+            now - lastAskUptime < 200L
+        ) {
             return lastAnswer
         }
-        val interrupted = lastStartUptime != 0L &&
-            now - lastStartUptime < lastWindowMillis &&
-            forward != lastForward
-        lastStartUptime = now
-        lastWindowMillis = windowMillis
+        val interrupted = previousRunning && forward != lastForward
         lastForward = forward
         if (key != null) {
             lastAskKey = key
+            lastAskForward = forward
             lastAskUptime = now
         }
         lastAnswer = interrupted
@@ -202,29 +209,35 @@ private const val InterruptSlideMillis = 360f
  * 不会让页面显示列表重录。
  */
 internal object NavigationInterruptSlide {
-    var enterKey: Any? = null
+    var enterKey: Any? by mutableStateOf(null)
         private set
-    var exitKey: Any? = null
+    var exitKey: Any? by mutableStateOf(null)
         private set
 
     /** 进入页 / 离场页的当前接管位移（px）。读取发生在 graphicsLayer 块里，属于延迟读取。 */
     private var enterOffset by mutableFloatStateOf(0f)
     private var exitOffset by mutableFloatStateOf(0f)
-    private var active = false
+    private var active by mutableStateOf(false)
     private var startedAtUptime = 0L
+    private var expiresAtUptime = 0L
     private var job: Job? = null
 
     /**
-     * 同一次转场里 AnimatedContent 可能连续两次求 contentTransform（相隔几毫秒）。
+     * 同一次转场里 AnimatedContent 会连续两次求 contentTransform（NavDisplay 源码里
+     * `contentTransform(this)` 被调用了两次，分别取 targetContentEnter 与 initialContentExit）。
      * 第二次若用刚被重置的时钟再算一次进度，会把正在滑的页面起点覆盖掉（实测 1.0 → 0.05 跳变）。
-     * 同 key 且在极短时间内重复调用来时视为重复请求，不再重启。
+     *
+     * 判重只看「key 相同 + 接管还没过期」，不再卡毫秒窗口：主线程卡一帧就会让两次询问
+     * 拉开几十毫秒，用时间窗判重就会漏判、把接管重启一遍（页面直接跳位）。
      */
     fun isDuplicateRequest(enterKey: Any?, exitKey: Any?): Boolean =
-        active && this.enterKey == enterKey && this.exitKey == exitKey &&
-            android.os.SystemClock.uptimeMillis() - startedAtUptime < 48L
+        active && android.os.SystemClock.uptimeMillis() <= expiresAtUptime &&
+            this.enterKey == enterKey && this.exitKey == exitKey
 
     fun offsetFor(key: Any?): Float {
         if (!active || key == null) return 0f
+        // 兜底过期：即使接管协程被外部取消，旧位移也绝不能残留到下一次转场。
+        if (expiresAtUptime != 0L && android.os.SystemClock.uptimeMillis() > expiresAtUptime) return 0f
         return when (key) {
             enterKey -> enterOffset
             exitKey -> exitOffset
@@ -244,13 +257,15 @@ internal object NavigationInterruptSlide {
         easing: Easing,
     ) {
         job?.cancel()
+        val now = android.os.SystemClock.uptimeMillis()
         this.enterKey = enterKey
         this.exitKey = exitKey
         enterOffset = enterFrom
         exitOffset = exitFrom
         active = true
-        startedAtUptime = android.os.SystemClock.uptimeMillis()
+        startedAtUptime = now
         val duration = durationMillis.coerceAtLeast(60)
+        expiresAtUptime = now + duration + 96L
         job = scope.launch {
             var startNanos = 0L
             while (true) {
@@ -265,6 +280,19 @@ internal object NavigationInterruptSlide {
                 }
                 if (finished) break
             }
+            // 接管结束立即清空：否则旧 exitKey + exitOffset=W 会残留到下一次进入同一路由，
+            // 新页面被额外地推到屏幕右侧外，整段推入动画只剩一条白边。取消时会在
+            // withFrameNanos 抛 CancellationException 直接退出，不会跑到这里误清新一轮状态。
+            if (job === coroutineContext[Job]) {
+                active = false
+                this@NavigationInterruptSlide.enterKey = null
+                this@NavigationInterruptSlide.exitKey = null
+                enterOffset = 0f
+                exitOffset = 0f
+                startedAtUptime = 0L
+                expiresAtUptime = 0L
+                job = null
+            }
         }
     }
 
@@ -277,85 +305,208 @@ internal object NavigationInterruptSlide {
         enterOffset = 0f
         exitOffset = 0f
         startedAtUptime = 0L
+        expiresAtUptime = 0L
     }
 }
 
 /**
- * 记录最近一段普通（非打断）转场的类型与起点，用来估算「被打断那一刻」页面已经跑到哪里。
+ * 一段转场的水平几何（px，坐标原点是 NavDisplay 容器左边）。
+ *
+ * - [enterFrom] / [enterTo]：进入页在转场开始 / 结束时的 x；
+ * - [exitFrom] / [exitTo]：离场页在转场开始 / 结束时的 x；
+ * - 位移通道要么走 tween（[durationMillis] + [easing]），要么走临界阻尼弹簧
+ *   （[springResponseSeconds] > 0 时优先）。
+ *
+ * 打断时全靠它：接管层要知道「打断那一刻两个页面真实在哪」，就必须先知道上一段转场的几何，
+ * 再乘上当时的进度。以前这里是按样式硬编码的几套假设（默认样式那套还把时长写成 300ms，
+ * 真实是 560ms），进度一旦算大，页面就会被放到偏左的位置——用户看到的「下一次动画向左移」。
  */
-internal class NavigationTransitionClock {
-    private var startUptime = 0L
-    private var springResponseSeconds = 0f
-    private var tweenMillis = 0f
-    private var easing: Easing = LinearEasing
+internal class NavigationTransitionGeometry(
+    val enterFrom: Float,
+    val enterTo: Float,
+    val exitFrom: Float,
+    val exitTo: Float,
+    /** 位移通道时长（毫秒）；0 表示这段转场不产生位移。 */
+    val durationMillis: Long = 0L,
+    /** 位移通道缓动；走弹簧时忽略。 */
+    val easing: Easing = NavigationMotionEasing,
+    /** 临界阻尼弹簧的响应时间（秒）；> 0 表示位移由弹簧驱动。 */
+    val springResponseSeconds: Float = 0f,
+) {
+    /** 这段转场大致还要多久（毫秒）。弹簧没有精确时长，用与运行判定同一套经验系数。 */
+    val totalMillis: Long
+        get() = if (springResponseSeconds > 0f) {
+            (springResponseSeconds * 1600f).toLong()
+        } else {
+            durationMillis
+        }
 
-    fun record(
-        forward: Boolean,
-        style: NavigationAnimationStyle,
-        durationScale: Float,
-        curveEasing: Easing,
-        now: Long = android.os.SystemClock.uptimeMillis(),
-    ) {
-        startUptime = now
-        springResponseSeconds = 0f
-        tweenMillis = 0f
-        when (style) {
-            NavigationAnimationStyle.Miuix -> {
-                springResponseSeconds = SidePushResponseSeconds * durationScale
-            }
-            NavigationAnimationStyle.Mochi -> {
-                springResponseSeconds = if (forward) {
-                    SidePushResponseSeconds * durationScale
-                } else {
-                    // mochiBackTransform 的进入页（下层页）用 0.42s 弹簧
-                    0.42f * durationScale
-                }
-            }
-            NavigationAnimationStyle.Scale -> {
-                if (forward) {
-                    springResponseSeconds = SidePushResponseSeconds * durationScale
-                } else {
-                    tweenMillis = (ScaleDurationMillis * durationScale).coerceAtLeast(1f)
-                    easing = QuickExitEasing
-                }
-            }
-            NavigationAnimationStyle.System -> {
-                tweenMillis = (SystemSlideMillis * durationScale).coerceAtLeast(1f)
-                easing = curveEasing
-            }
-            else -> {
-                tweenMillis = (ScaleDurationMillis * durationScale).coerceAtLeast(1f)
-                easing = curveEasing
-            }
+    /** 转场开始后 [elapsedMillis] 毫秒时的位移进度（0f~1f）。 */
+    fun progressAt(elapsedMillis: Long): Float {
+        if (springResponseSeconds > 0f) {
+            // 临界阻尼弹簧：x(t) = 1 - (1 + ωt)·e^(-ωt)，ω = 2π / response
+            val omega = (2.0 * Math.PI / springResponseSeconds).toFloat()
+            val t = elapsedMillis / 1000f
+            if (t > springResponseSeconds * 1.6f) return 1f
+            return (1f - (1f + omega * t) * kotlin.math.exp(-omega * t)).coerceIn(0f, 1f)
+        }
+        if (durationMillis <= 0L) return 1f
+        return easing.transform((elapsedMillis.toFloat() / durationMillis).coerceIn(0f, 1f))
+            .coerceIn(0f, 1f)
+    }
+
+    fun enterXAt(progress: Float): Float = enterFrom + (enterTo - enterFrom) * progress
+
+    fun exitXAt(progress: Float): Float = exitFrom + (exitTo - exitFrom) * progress
+}
+
+/**
+ * 按样式与方向算出这段转场的水平几何。
+ *
+ * 关键点：**时长必须和真正跑的动画一致**。默认样式的兜底动画用的是
+ * [NAV_SLIDE_DURATION_MILLIS]（560ms），早先这里错记成 [ScaleDurationMillis]（300ms），
+ * 于是时钟比动画短 375ms：这段时间里的打断识别不出来（页面跳回起点），
+ * 就算识别出来进度也偏大（页面被放到偏左的位置）。
+ */
+internal fun navigationTransitionGeometry(
+    style: NavigationAnimationStyle,
+    forward: Boolean,
+    widthPx: Float,
+    durationScale: Float,
+    curveEasing: Easing,
+): NavigationTransitionGeometry {
+    val travel = widthPx * UnderPageTravel
+    val sidePushMillis = (SidePushResponseSeconds * durationScale)
+    return when (style) {
+        NavigationAnimationStyle.Miuix -> if (forward) {
+            NavigationTransitionGeometry(
+                enterFrom = widthPx, enterTo = 0f,
+                exitFrom = 0f, exitTo = -travel,
+                springResponseSeconds = sidePushMillis,
+            )
+        } else {
+            NavigationTransitionGeometry(
+                enterFrom = -travel, enterTo = 0f,
+                exitFrom = 0f, exitTo = widthPx,
+                springResponseSeconds = sidePushMillis,
+            )
+        }
+
+        NavigationAnimationStyle.Mochi -> if (forward) {
+            NavigationTransitionGeometry(
+                enterFrom = widthPx, enterTo = 0f,
+                exitFrom = 0f, exitTo = -travel,
+                springResponseSeconds = sidePushMillis,
+            )
+        } else {
+            // mochi 返回：下层页回到原位，上层页原地缩小淡出（x 不动）。
+            NavigationTransitionGeometry(
+                enterFrom = -travel, enterTo = 0f,
+                exitFrom = 0f, exitTo = 0f,
+                springResponseSeconds = 0.42f * durationScale,
+            )
+        }
+
+        NavigationAnimationStyle.Scale -> if (forward) {
+            NavigationTransitionGeometry(
+                enterFrom = widthPx, enterTo = 0f,
+                exitFrom = 0f, exitTo = -travel,
+                springResponseSeconds = sidePushMillis,
+            )
+        } else {
+            // scale 返回：下层页原地不动，上层页向右滑出并缩小。
+            NavigationTransitionGeometry(
+                enterFrom = 0f, enterTo = 0f,
+                exitFrom = 0f, exitTo = widthPx,
+                durationMillis = (ScaleDurationMillis * durationScale).toLong(),
+                easing = QuickExitEasing,
+            )
+        }
+
+        NavigationAnimationStyle.System -> if (forward) {
+            NavigationTransitionGeometry(
+                enterFrom = widthPx, enterTo = 0f,
+                exitFrom = 0f, exitTo = -travel,
+                durationMillis = (SystemSlideMillis * durationScale).toLong(),
+                easing = curveEasing,
+            )
+        } else {
+            NavigationTransitionGeometry(
+                enterFrom = -travel, enterTo = 0f,
+                exitFrom = 0f, exitTo = widthPx,
+                durationMillis = (SystemSlideMillis * durationScale).toLong(),
+                easing = curveEasing,
+            )
+        }
+
+        else -> if (forward) {
+            // 默认样式的兜底推入：新页从右侧进来，下层页左移 1/4 屏。
+            NavigationTransitionGeometry(
+                enterFrom = widthPx, enterTo = 0f,
+                exitFrom = 0f, exitTo = -travel,
+                durationMillis = (NAV_SLIDE_DURATION_MILLIS * durationScale).toLong(),
+                easing = curveEasing,
+            )
+        } else {
+            // 默认样式的兜底返回：新页从 -1/4 屏回到原位，上层页原地缩小淡出（x 不动）。
+            NavigationTransitionGeometry(
+                enterFrom = -travel, enterTo = 0f,
+                exitFrom = 0f, exitTo = 0f,
+                durationMillis = (NAV_SLIDE_DURATION_MILLIS * durationScale).toLong(),
+                easing = curveEasing,
+            )
         }
     }
+}
 
-    /** 记录一次打断过渡本身，供第二次打断估算当前位置。 */
-    fun recordInterrupt(durationMillis: Int, now: Long = android.os.SystemClock.uptimeMillis()) {
+/**
+ * 记录最近一段转场的几何与起点，用来还原「被打断那一刻」两个页面已经跑到哪里。
+ *
+ * 做成全局单例：双栏场景（ListDetailScene）自带 metadata 转场，NavDisplay 只看目标场景的
+ * metadata，那条路**不会**走 app 的 transitionSpec，时钟也就没机会更新。
+ * 双栏那边必须能直接把时钟作废（见 [reset]），否则下一次打断会拿到更早一段转场的旧位置，
+ * 把页面放到错的地方——就是「打断后下一次动画向左移」。
+ */
+internal object NavigationTransitionClock {
+    private var startUptime = 0L
+    private var geometry: NavigationTransitionGeometry? = null
+
+    /** 记录一段转场开始。 */
+    fun record(
+        geometry: NavigationTransitionGeometry,
+        now: Long = android.os.SystemClock.uptimeMillis(),
+    ) {
+        this.geometry = geometry
         startUptime = now
-        springResponseSeconds = 0f
-        tweenMillis = durationMillis.coerceAtLeast(1).toFloat()
-        easing = NavigationMotionEasing
     }
 
-    fun progress(now: Long = android.os.SystemClock.uptimeMillis()): Float? {
+    /** 作废记录：这一段转场不是 app 发的，页面位置无从得知。 */
+    fun reset() {
+        geometry = null
+        startUptime = 0L
+    }
+
+    /** 最近一次记录的转场是否还在运行（按该转场自己的时长判断）。 */
+    fun isRunning(now: Long = android.os.SystemClock.uptimeMillis()): Boolean {
+        val current = geometry ?: return false
+        if (startUptime == 0L) return false
+        val elapsed = now - startUptime
+        if (elapsed < 0L) return false
+        return elapsed < current.totalMillis
+    }
+
+    /**
+     * 打断那一刻两个页面各自的 x：先返回「上一段转场的进入页」，再返回「离场页」。
+     *
+     * 返回 null 表示还没有任何转场记录（拿不到位置，只能退回交叉淡入）。
+     */
+    fun positionsAt(now: Long = android.os.SystemClock.uptimeMillis()): Pair<Float, Float>? {
+        val current = geometry ?: return null
         if (startUptime == 0L) return null
         val elapsed = now - startUptime
         if (elapsed < 0L) return null
-        return if (springResponseSeconds > 0f) {
-            // 临界阻尼弹簧：x(t) = 1 - (1 + ωt)·e^(-ωt)，ω = 2π / response
-            val omega = (2.0 * Math.PI / springResponseSeconds).toFloat()
-            val t = elapsed / 1000f
-            if (t > springResponseSeconds * 1.6f) {
-                1f
-            } else {
-                (1f - (1f + omega * t) * kotlin.math.exp(-omega * t)).coerceIn(0f, 1f)
-            }
-        } else if (tweenMillis > 0f) {
-            easing.transform((elapsed / tweenMillis).coerceIn(0f, 1f)).coerceIn(0f, 1f)
-        } else {
-            null
-        }
+        val progress = current.progressAt(elapsed)
+        return current.enterXAt(progress) to current.exitXAt(progress)
     }
 }
 
@@ -363,19 +514,22 @@ internal class NavigationTransitionClock {
  * 转场期间全局冻结玻璃取样。
  *
  * 页面在动时玻璃节点若跟着重采/重录，UI 线程每帧要多花十几毫秒录制显示列表，
- * 这是二级页返回转场掉帧的主要来源。转场开始时冻结，动画落定后再解冻重采一次。
- * 解冻后玻璃 draw() 会重新读取 [MochiGraphics.glassBackdropFrozen] 自动失效重录。
+ * 这是二级页返回转场掉帧的主要来源。转场开始时冻结，动画落定后再解冻，
+ * 但解冻本身不再强制整页玻璃同帧重录（见 [MochiGraphics.glassBackdropFrozen]）。
  */
 internal object NavigationGlassFreeze {
     private var job: Job? = null
 
     fun hold(scope: CoroutineScope, durationScale: Float) {
         if (!MochiGraphics.glassBackdropFrozen) MochiGraphics.glassBackdropFrozen = true
+        if (!MochiGraphics.glassTransitionActive) MochiGraphics.glassTransitionActive = true
         job?.cancel()
         val base = (SidePushResponseSeconds * 1000f).coerceAtLeast(SystemSlideMillis * 1.15f)
         val holdMillis = (base * durationScale * 1.6f).toLong().coerceAtLeast(500L)
         job = scope.launch {
             delay(holdMillis)
+            if (MochiGraphics.glassHomeHold) return@launch
+            MochiGraphics.glassTransitionActive = false
             MochiGraphics.glassBackdropFrozen = false
         }
     }
@@ -392,41 +546,38 @@ internal data class InterruptSlidePlan(
 )
 
 /**
- * 按上一段转场已完成的进度 [progress] 计算打断后两个页面的接管位移。
+ * 按上一段转场结束时两个页面真实所在的 x，算出打断后接管层该从哪里接着走。
  *
- * 位移方向固定按书写方向（返回永远是页面向右退场，LTR）：
- * - 上一段是推入、现在返回：上层页从 +W*(1-p) 继续向右滑出到 +W，下层页从 -0.25W*p 滑回 0；
- * - 上一段是返回、现在推入：新页走正常推入通道；原来的下层页此刻在 -0.25W*(1-p)，
- *   在自身退出通道（0 → -0.25W）之上叠加一段 -0.25W*(1-p) → 0 的补偿，避免跳回起点。
+ * 前进与返回会交换两个页面的身份：**上一段的「进入页」就是这一段的「离场页」**，
+ * 反过来也一样。所以：
+ * - 新的离场页（[exitKey]）从 [previousEnterX] 接着走；
+ * - 新的进入页（[enterKey]）从 [previousExitX] 接着走。
+ *
+ * 终点按新转场的方向定：
+ * - 返回（[forward] = false）：离场页继续向右滑出画面，进入页滑回原位；
+ * - 推入（[forward] = true）：离场页继续左移到下层位（-1/4 屏），进入页滑回原位。
+ *
+ * 以前这里靠「上一段进度 p」加硬编码公式反推位置，默认样式那套公式还和真实动画
+ * 对不上（时长记成 300ms、真实 560ms），算出来的起点偏左——用户看到的「向左移」。
+ * 现在直接用上一段转场的几何乘真实进度，位置一定对得上。
  */
 internal fun interruptSlidePlan(
     forward: Boolean,
-    progress: Float,
+    previousEnterX: Float,
+    previousExitX: Float,
     widthPx: Float,
     enterKey: Any?,
     exitKey: Any?,
 ): InterruptSlidePlan {
     val travel = widthPx * UnderPageTravel
-    val p = progress.coerceIn(0f, 1f)
-    return if (!forward) {
-        InterruptSlidePlan(
-            enterKey = enterKey,
-            enterFrom = -travel * p,
-            enterTo = 0f,
-            exitKey = exitKey,
-            exitFrom = widthPx * (1f - p),
-            exitTo = widthPx,
-        )
-    } else {
-        InterruptSlidePlan(
-            enterKey = null,
-            enterFrom = 0f,
-            enterTo = 0f,
-            exitKey = exitKey,
-            exitFrom = -travel * (1f - p),
-            exitTo = 0f,
-        )
-    }
+    return InterruptSlidePlan(
+        enterKey = enterKey,
+        enterFrom = previousExitX,
+        enterTo = 0f,
+        exitKey = exitKey,
+        exitFrom = previousEnterX,
+        exitTo = if (forward) -travel else widthPx,
+    )
 }
 
 /** 打断接管位移的总时长（毫秒）。 */
@@ -434,52 +585,67 @@ internal fun interruptSlideMillis(durationScale: Float): Int =
     (InterruptSlideMillis * durationScale).roundToInt().coerceAtLeast(80)
 
 /**
- * 打断时的转场：把两个页面的位移接管起来继续滑完（返回方向 = 向右滑出）。
- * 拿不到上一段转场进度时回退到 [navigationInterruptTransform] 的短交叉淡入。
+ * 打断时的转场：把两个页面的位移接管起来继续滑完。
  *
- * [forwardPreset] 只在「返回被打断成推入」时用于取正常推入转场；[recordClock] 用本次时长重置时钟，
- * 方便连续打断时估算进度。
+ * [positions] 是上一段转场在打断那一刻两个页面真实所在的 x（先进入页、再离场页）；
+ * 拿不到时回退到 [navigationInterruptTransform] 的短交叉淡入。
+ *
+ * 位移**全部**由接管层完成：AnimatedContent 的 ENTER/EXIT 通道只保留「画面不变」的淡入淡出。
+ * 这样接管层的时长不必和任何样式的动画时长对齐，也就不会出现两层位移互相打架
+ * （以前返回方向用纯位移通道、推入方向用样式原本的通道，两条路的时长对不上，
+ * 接管层先结束、位移通道还在跑，页面就在半路跳一下）。
  */
 internal fun interruptTransformOrFallback(
     forward: Boolean,
     durationScale: Float,
-    easing: Easing,
     widthPx: Float,
-    progress: Float?,
+    positions: Pair<Float, Float>?,
     scope: CoroutineScope,
     initialKey: Any?,
     targetKey: Any?,
-    forwardPreset: () -> ContentTransform,
-    recordClock: (Int) -> Unit,
+    recordClock: (NavigationTransitionGeometry) -> Unit,
 ): ContentTransform {
-    if (progress == null) {
+    if (positions == null) {
         return navigationInterruptTransform(if (forward) 1 else -1, durationScale)
     }
     val millis = interruptSlideMillis(durationScale)
-    if (!forward) {
-        if (!NavigationInterruptSlide.isDuplicateRequest(targetKey, initialKey)) {
-            val plan = interruptSlidePlan(forward, progress, widthPx, targetKey, initialKey)
-            NavigationInterruptSlide.begin(
-                scope = scope,
-                enterKey = plan.enterKey,
-                exitKey = plan.exitKey,
+    val (previousEnterX, previousExitX) = positions
+    val plan = interruptSlidePlan(
+        forward = forward,
+        previousEnterX = previousEnterX,
+        previousExitX = previousExitX,
+        widthPx = widthPx,
+        enterKey = targetKey,
+        exitKey = initialKey,
+    )
+    if (!NavigationInterruptSlide.isDuplicateRequest(plan.enterKey, plan.exitKey)) {
+        NavigationInterruptSlide.begin(
+            scope = scope,
+            enterKey = plan.enterKey,
+            exitKey = plan.exitKey,
+            enterFrom = plan.enterFrom,
+            enterTo = plan.enterTo,
+            exitFrom = plan.exitFrom,
+            exitTo = plan.exitTo,
+            durationMillis = millis,
+            easing = NavigationMotionEasing,
+        )
+        // 时钟记的是接管层自己的几何：连续打断时才能算出下一次该从哪里接着走。
+        recordClock(
+            NavigationTransitionGeometry(
                 enterFrom = plan.enterFrom,
                 enterTo = plan.enterTo,
                 exitFrom = plan.exitFrom,
                 exitTo = plan.exitTo,
-                durationMillis = millis,
+                durationMillis = millis.toLong(),
                 easing = NavigationMotionEasing,
             )
-            recordClock(millis)
-        }
-        // 返回方向：位移完全由接管层完成。ENTER/EXIT 通道保持视觉不变（1→1），
-        // 只为了让 AnimatedContent 在滑动期间继续保留离场场景。
-        val hold = tween<Float>(millis, easing = LinearEasing)
-        return fadeIn(hold, initialAlpha = 1f) togetherWith fadeOut(hold, targetAlpha = 1f)
+        )
     }
-    // 推入方向：新页走正常推入通道，离场页由接管层补齐起点。
-    recordClock(millis)
-    return forwardPreset()
+    // 位移完全由接管层完成：ENTER/EXIT 通道保持视觉不变（1→1），
+    // 只为了让 AnimatedContent 在滑动期间继续保留离场场景。
+    val hold = tween<Float>(millis, easing = LinearEasing)
+    return fadeIn(hold, initialAlpha = 1f) togetherWith fadeOut(hold, targetAlpha = 1f)
 }
 
 /**
@@ -846,8 +1012,9 @@ private fun NavigationPageSurface(
                 // 圆角和压暗才会跟着一起变。状态在 graphicsLayer 块里延迟读取，每帧只改图层属性。
                 .then(
                     if (sceneKey != null) Modifier.graphicsLayer {
-                        val overrideX = NavigationInterruptSlide.offsetFor(sceneKey)
-                        if (overrideX != 0f) translationX = overrideX
+                        // 必须无条件赋值：接管结束后 offsetFor 返回 0 时若跳过赋值，
+                        // 图层会永久保留上一轮的 translationX。
+                        translationX = NavigationInterruptSlide.offsetFor(sceneKey)
                     } else Modifier
                 )
                 .onGloballyPositioned { coordinates ->
@@ -859,11 +1026,15 @@ private fun NavigationPageSurface(
                     // 只有「往退场方向移动」的页才收圆角：下层页（首页/上一级）位移是负的，
                     // 给它整页圆角裁剪等于每帧进一层离屏图层，而且那半张页本来就被上层盖住。
                     // System 样式例外：页面任何时候都按机型圆角裁，否则转角处露出直角。
-                    val x = visualX()
-                    when {
-                        alwaysClip -> applyPageCorner(1f, cornerRadiusDp)
-                        x > 0f -> applyPageCorner(x / cornerRampPx, cornerRadiusDp)
-                        else -> {
+                    // alwaysClip 分支不能提前读 visualX()：它的结果是常量圆角，读位移状态只会让
+                    // 每页的内层图层在整段转场里每帧失效重设裁剪（系统样式下白白拖慢转场）。
+                    if (alwaysClip) {
+                        applyPageCorner(1f, cornerRadiusDp)
+                    } else {
+                        val x = visualX()
+                        if (x > 0f) {
+                            applyPageCorner(x / cornerRampPx, cornerRadiusDp)
+                        } else {
                             shape = RectangleShape
                             clip = false
                         }

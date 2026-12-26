@@ -1,10 +1,12 @@
 package io.legado.app.data.repository
 
+import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.domain.gateway.ReadingProgressGateway
 import io.legado.app.domain.model.ReadingProgress
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.WebDavConfigState
+import io.legado.app.help.book.isDropped
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -35,7 +37,8 @@ class WebDavReadingProgressRepository : ReadingProgressGateway {
                 durChapterIndex = it.durChapterIndex,
                 durChapterPos = it.durChapterPos,
                 durChapterTime = it.durChapterTime,
-                durChapterTitle = it.durChapterTitle
+                durChapterTitle = it.durChapterTitle,
+                isDropped = it.isDropped
             )
         }
     }
@@ -44,6 +47,7 @@ class WebDavReadingProgressRepository : ReadingProgressGateway {
         // 与 getProgress 同理：菜单可见性只证明「配了账号」，真正读写前补一次初始化。
         AppWebDav.ensureConfigured()
         val uploadTime = System.currentTimeMillis()
+        val localBook = appDb.bookDao.getBook(progress.name, progress.author)
         val uploaded = AppWebDav.uploadBookProgress(
             BookProgress(
                 name = progress.name,
@@ -51,7 +55,8 @@ class WebDavReadingProgressRepository : ReadingProgressGateway {
                 durChapterIndex = progress.durChapterIndex,
                 durChapterPos = progress.durChapterPos,
                 durChapterTime = progress.durChapterTime,
-                durChapterTitle = progress.durChapterTitle
+                durChapterTitle = progress.durChapterTitle,
+                isDropped = progress.isDropped ?: localBook?.isDropped
             )
         )
         return if (uploaded) uploadTime else null

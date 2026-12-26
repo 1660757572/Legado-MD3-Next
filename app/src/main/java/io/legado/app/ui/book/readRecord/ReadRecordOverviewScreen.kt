@@ -229,10 +229,19 @@ fun ReadRecordOverviewScreen(
             )
         }
     ) { padding ->
-        val contentAlpha = remember { Animatable(0f) }
+        val contentAlpha = remember { Animatable(1f) }
+        var lastAnimatedPeriod by remember { mutableStateOf<ReadPeriod?>(null) }
         LaunchedEffect(state.period) {
-            contentAlpha.snapTo(0f)
-            contentAlpha.animateTo(1f, animationSpec = tween(durationMillis = 560))
+            val previous = lastAnimatedPeriod
+            lastAnimatedPeriod = state.period
+            if (previous != null && previous != state.period) {
+                contentAlpha.snapTo(0f)
+                contentAlpha.animateTo(1f, animationSpec = tween(durationMillis = 560))
+            } else {
+                // 首次进入已经在走页面转场，再叠一层整页 alpha 动画会让整页每帧多一次
+                // 离屏图层合成（首帧掉帧的主要来源之一）；只有用户主动切换周期才播淡入。
+                contentAlpha.snapTo(1f)
+            }
         }
         val cards = buildList {
             if (state.period == ReadPeriod.DAY) {

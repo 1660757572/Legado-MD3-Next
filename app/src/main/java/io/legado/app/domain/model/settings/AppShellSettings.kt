@@ -26,6 +26,8 @@ data class AppShellSettings(
     val mochiNavCollapseOnScroll: Boolean = false,
     /** 是否允许在主页各页面之间左右滑动切换 */
     val pagerSwipeEnabled: Boolean = true,
+    /** 笔记页排序方式（bookmark 模块的本机用户偏好），空串按书名排序。 */
+    val notesSortMode: String = "title",
     val tabletInterface: String = "auto",
     val multiPaneMode: String = "auto",
     val labelVisibilityMode: String = "auto",
