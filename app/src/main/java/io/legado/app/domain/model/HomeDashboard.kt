@@ -31,6 +31,8 @@ enum class HomeDashboardSection(val storageValue: String) {
     ToReadList("to_read_list"),
     /** 在读清单：书架「在读」分组里已开始、还没读完的书。 */
     ReadingList("reading_list"),
+    /** 好书重温：书架上评分达到所选范围的书。 */
+    RevisitList("revisit_list"),
     BookCarousel("book_carousel"),
     TotalReadBooks("total_read_books"),
     TotalReadTime("total_read_time"),
@@ -78,6 +80,7 @@ enum class HomeDashboardSection(val storageValue: String) {
             HomeDashboardSection.Memory,
             HomeDashboardSection.ToReadList,
             HomeDashboardSection.ReadingList,
+            HomeDashboardSection.RevisitList,
         )
 
         private fun mergeIntroducedSections(

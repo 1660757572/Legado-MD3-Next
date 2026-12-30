@@ -82,18 +82,22 @@ fun HomeBookListRouteScreen(
     val books = when (kind) {
         HomeBookListKind.ToRead -> state.toReadBooks
         HomeBookListKind.InProgress -> state.inProgressBooks
+        HomeBookListKind.Revisit -> state.revisitBooks
     }
     val titleRes = when (kind) {
         HomeBookListKind.ToRead -> R.string.to_read_list
         HomeBookListKind.InProgress -> R.string.reading_list_in_progress
+        HomeBookListKind.Revisit -> R.string.home_revisit_list
     }
     val startTextRes = when (kind) {
         HomeBookListKind.ToRead -> R.string.start
         HomeBookListKind.InProgress -> R.string.continue_read
+        HomeBookListKind.Revisit -> R.string.home_revisit_start
     }
     val emptyTextRes = when (kind) {
         HomeBookListKind.ToRead -> R.string.reading_list_empty
         HomeBookListKind.InProgress -> R.string.reading_list_in_progress_empty
+        HomeBookListKind.Revisit -> R.string.home_revisit_list_empty
     }
 
     LaunchedEffect(viewModel) {

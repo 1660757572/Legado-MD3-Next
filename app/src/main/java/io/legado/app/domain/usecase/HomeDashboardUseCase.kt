@@ -2,7 +2,9 @@ package io.legado.app.domain.usecase
 
 import io.legado.app.domain.gateway.HomeDashboardGateway
 import io.legado.app.domain.model.DEFAULT_DAILY_READING_GOAL_MINUTES
+import io.legado.app.domain.model.DEFAULT_BOOK_RATING_RANGE_MIN
 import io.legado.app.domain.model.HomeDashboard
+import io.legado.app.domain.model.coerceBookRatingRange
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.MAX_DAILY_READING_GOAL_MINUTES
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -87,6 +89,14 @@ class HomeDashboardUseCase(
     fun observeHomeHeaderVisible(): Flow<Boolean> =
         gateway.observeHomeHeaderVisible()
 
+    fun observeRevisitMinRating(): Flow<Float> =
+        gateway.observeRevisitMinRating()
+            .map(::coerceBookRatingRange)
+
+    fun observeFavoriteMinRating(): Flow<Float> =
+        gateway.observeFavoriteMinRating()
+            .map(::coerceBookRatingRange)
+
     suspend fun updateSelectedSourceSetUrl(sourceUrl: String) {
         gateway.updateSelectedSourceSetUrl(sourceUrl)
     }
@@ -121,6 +131,14 @@ class HomeDashboardUseCase(
 
     suspend fun updateHomeHeaderVisible(visible: Boolean) {
         gateway.updateHomeHeaderVisible(visible)
+    }
+
+    suspend fun updateRevisitMinRating(rating: Float) {
+        gateway.updateRevisitMinRating(coerceBookRatingRange(rating))
+    }
+
+    suspend fun updateFavoriteMinRating(rating: Float) {
+        gateway.updateFavoriteMinRating(coerceBookRatingRange(rating))
     }
 
     private fun currentDate(): Flow<String> = flow {

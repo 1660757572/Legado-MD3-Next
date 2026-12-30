@@ -3,7 +3,9 @@ package io.legado.app.data.repository
 import io.legado.app.data.dao.ReadRecordDao
 import io.legado.app.data.local.preferences.LocalPreferencesKeys
 import io.legado.app.domain.gateway.HomeDashboardGateway
+import io.legado.app.domain.model.DEFAULT_BOOK_RATING_RANGE_MIN
 import io.legado.app.domain.model.DEFAULT_HOME_DASHBOARD_SECTION_ORDER
+import io.legado.app.domain.model.coerceBookRatingRange
 import io.legado.app.domain.model.HOME_SECTIONS_VERSION_TOKEN
 import io.legado.app.domain.model.HOMEPAGE_MODULES_DISABLED_TOKEN
 import io.legado.app.domain.model.HomeDashboardSection
@@ -136,6 +138,22 @@ class HomeDashboardRepository(
         localPreferencesRepository.putBoolean(HOME_HEADER_VISIBLE_KEY, visible)
     }
 
+    override fun observeRevisitMinRating(): Flow<Float> =
+        localPreferencesRepository.getFloat(REVISIT_MIN_RATING_KEY, DEFAULT_BOOK_RATING_RANGE_MIN)
+            .map(::coerceBookRatingRange)
+
+    override suspend fun updateRevisitMinRating(rating: Float) {
+        localPreferencesRepository.putFloat(REVISIT_MIN_RATING_KEY, coerceBookRatingRange(rating))
+    }
+
+    override fun observeFavoriteMinRating(): Flow<Float> =
+        localPreferencesRepository.getFloat(FAVORITE_MIN_RATING_KEY, DEFAULT_BOOK_RATING_RANGE_MIN)
+            .map(::coerceBookRatingRange)
+
+    override suspend fun updateFavoriteMinRating(rating: Float) {
+        localPreferencesRepository.putFloat(FAVORITE_MIN_RATING_KEY, coerceBookRatingRange(rating))
+    }
+
     override suspend fun updateDailyGoal(minutes: Int) {
         localPreferencesRepository.updatePreference(
             LocalPreferencesKeys.DAILY_READING_GOAL_MINUTES,
@@ -200,5 +218,11 @@ class HomeDashboardRepository(
 
         /** 首页顶栏大标题开关，默认显示。 */
         const val HOME_HEADER_VISIBLE_KEY = "home_header_visible"
+
+        /** 「好书重温」最低评分，默认 4 星。 */
+        const val REVISIT_MIN_RATING_KEY = "home_revisit_min_rating"
+
+        /** 「我的最爱」最低评分，默认 4 星。 */
+        const val FAVORITE_MIN_RATING_KEY = "read_record_favorite_min_rating"
     }
 }

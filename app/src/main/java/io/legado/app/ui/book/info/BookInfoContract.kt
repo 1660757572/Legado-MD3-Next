@@ -83,6 +83,10 @@ data class BookInfoUiState(
     val relations: ImmutableList<BookInfoRelationUi> = persistentListOf(),
     val knowledgeEntries: ImmutableList<BookInfoKnowledgeUi> = persistentListOf(),
     val recentEvents: ImmutableList<BookInfoEventUi> = persistentListOf(),
+    /** 当前书所属系列的全部成员 bookUrl（含自身）；空集表示未归纳。 */
+    val seriesMemberUrls: ImmutableSet<String> = persistentSetOf(),
+    /** 可用于系列书归纳/跳转的书架书（已排除私密书）。 */
+    val seriesShelfBooks: ImmutableList<BookInfoSeriesBookUi> = persistentListOf(),
     val isTocLoading: Boolean = false,
     val isBusy: Boolean = false,
     val showGroupTag: Boolean = true,
@@ -209,6 +213,15 @@ data class BookInfoEventUi(
     val characterName: String,
 )
 
+@Stable
+data class BookInfoSeriesBookUi(
+    val bookUrl: String,
+    val name: String,
+    val author: String,
+    val origin: String?,
+    val coverPath: String?,
+)
+
 sealed interface BookInfoSheet {
     data object None : BookInfoSheet
     data object CoverPicker : BookInfoSheet
@@ -219,6 +232,8 @@ sealed interface BookInfoSheet {
     data class SourcePicker(val oldBook: Book) : BookInfoSheet
     data object ReadRecord : BookInfoSheet
     data object ManualReadRecord : BookInfoSheet
+    data object SeriesBooks : BookInfoSheet
+    data object SeriesPicker : BookInfoSheet
     data class WebFiles(val openAfterImport: Boolean) : BookInfoSheet
     data class ArchiveEntries(
         val archiveUri: Uri,
@@ -271,6 +286,9 @@ sealed interface BookInfoIntent {
     data object OriginClick : BookInfoIntent
     data object ReadClick : BookInfoIntent
     data object ShelfClick : BookInfoIntent
+    data object SeriesBooksClick : BookInfoIntent
+    data class SeriesBookClick(val bookUrl: String) : BookInfoIntent
+    data class SaveSeriesMembers(val bookUrls: List<String>) : BookInfoIntent
     data object TocClick : BookInfoIntent
 
     /** 详情页内嵌目录里点了某一章：直接跳到该章阅读。 */
@@ -483,4 +501,5 @@ enum class BookInfoMenuAction {
     ToggleDropped,
     ToggleMemoryExclusion,
     ToggleToReadList,
+    OrganizeSeries,
 }

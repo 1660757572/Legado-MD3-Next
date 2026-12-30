@@ -3,6 +3,7 @@ package io.legado.app.ui.main.home
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
 import io.legado.app.data.entities.Book
+import io.legado.app.domain.model.DEFAULT_BOOK_RATING_RANGE_MIN
 import io.legado.app.domain.model.DEFAULT_DAILY_READING_GOAL_MINUTES
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.ui.book.readRecord.ReadingDayPart
@@ -46,6 +47,9 @@ data class HomeUiState(
     val toReadBooks: ImmutableList<HomeToReadBookUi> = persistentListOf(),
     /** 首页「在读清单」组件：书架「在读」分组，已剔除当前正在阅读的那本。 */
     val inProgressBooks: ImmutableList<HomeToReadBookUi> = persistentListOf(),
+    /** 首页「好书重温」组件：书架上评分达到所选范围的书。 */
+    val revisitBooks: ImmutableList<HomeToReadBookUi> = persistentListOf(),
+    val revisitMinRating: Float = DEFAULT_BOOK_RATING_RANGE_MIN,
     /**
      * 书架流是否已经发过第一帧数据。
      *
@@ -159,6 +163,7 @@ data class HomeBackupUi(
 enum class HomeBookListKind {
     ToRead,
     InProgress,
+    Revisit,
 }
 
 sealed interface HomeIntent {
@@ -191,6 +196,8 @@ sealed interface HomeIntent {
     data class SetRecentBooksLayout(val layout: Int) : HomeIntent
     data class SetDashboardLongPressEditEnabled(val enabled: Boolean) : HomeIntent
     data class SetHomeHeaderVisible(val visible: Boolean) : HomeIntent
+    data class SetRevisitMinRating(val rating: Float) : HomeIntent
+    data object RevisitRatingRangeEdit : HomeIntent
     data object ReadingGoalClick : HomeIntent
 
     /** 「阅读目标」卡片里的继续阅读按钮：从按钮本身展开进入阅读页。 */
@@ -249,6 +256,7 @@ sealed interface HomeDialog {
 @Stable
 sealed interface HomeSheet {
     data object DashboardSettings : HomeSheet
+    data object RevisitRatingRange : HomeSheet
     data object BackupOptions : HomeSheet
     data object RestoreOptions : HomeSheet
 }

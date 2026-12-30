@@ -11,12 +11,15 @@ import io.legado.app.data.repository.ReadRecordRepository
 import io.legado.app.domain.gateway.BackupSettingsGateway
 import io.legado.app.domain.gateway.BookMarkingGateway
 import io.legado.app.domain.gateway.PrivateContentGateway
+import io.legado.app.domain.model.DEFAULT_BOOK_RATING_RANGE_MIN
 import io.legado.app.domain.model.DEFAULT_DAILY_READING_GOAL_MINUTES
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomeReadingBook
 import io.legado.app.domain.model.WebDavBackup
 import io.legado.app.domain.model.isPrivateBook
 import io.legado.app.help.book.isDropped
+import io.legado.app.help.book.isNotShelf
+import io.legado.app.help.config.BookRatings
 import io.legado.app.help.config.MemoryNoteExclusions
 import io.legado.app.help.config.ToReadList
 import io.legado.app.domain.usecase.BackupRestoreUseCase
@@ -377,6 +380,36 @@ class HomeViewModel(
             .toImmutableList()
     }.distinctUntilChanged()
 
+    /** 首页「好书重温」：书架上评分达到所选范围的书，按评分从高到低、同分按最近阅读排序。 */
+    private val revisitBooks = combine(
+        bookRepository.getAllBooks(),
+        privateContentGateway.flowPrivateBookUrls(),
+        privateGroupMaskFlow,
+        BookRatings.changes,
+        homeDashboardUseCase.observeRevisitMinRating(),
+    ) { books, privateBookUrls, privateGroupMask, _, minRating ->
+        val ratings = BookRatings.all()
+        books.asSequence()
+            .filter { book ->
+                !book.isNotShelf &&
+                    (ratings[book.bookUrl] ?: 0f) >= minRating &&
+                    !isPrivateBook(
+                        bookUrl = book.bookUrl,
+                        group = book.group,
+                        privateBookUrls = privateBookUrls,
+                        privateGroupMask = privateGroupMask,
+                    )
+            }
+            .sortedWith(
+                compareByDescending<Book> { ratings[it.bookUrl] ?: 0f }
+                    .thenByDescending { it.durChapterTime }
+            )
+            .take(TO_READ_LIST_CAPACITY)
+            .map { it.toToReadUi() }
+            .toList()
+            .toImmutableList()
+    }.distinctUntilChanged()
+
     private fun Book.toToReadUi(): HomeToReadBookUi {
         val words = wordCount?.toIntOrNull() ?: 0
         val wordText = when {
@@ -476,6 +509,10 @@ class HomeViewModel(
         config.copy(toReadBooks = list)
     }.combine(inProgressBooks) { config, list ->
         config.copy(inProgressBooks = list)
+    }.combine(revisitBooks) { config, list ->
+        config.copy(revisitBooks = list)
+    }.combine(homeDashboardUseCase.observeRevisitMinRating()) { config, minRating ->
+        config.copy(revisitMinRating = minRating)
     }
 
     private data class CarouselConfig(
@@ -490,6 +527,9 @@ class HomeViewModel(
             kotlinx.collections.immutable.persistentListOf(),
         val inProgressBooks: kotlinx.collections.immutable.ImmutableList<HomeToReadBookUi> =
             kotlinx.collections.immutable.persistentListOf(),
+        val revisitBooks: kotlinx.collections.immutable.ImmutableList<HomeToReadBookUi> =
+            kotlinx.collections.immutable.persistentListOf(),
+        val revisitMinRating: Float = DEFAULT_BOOK_RATING_RANGE_MIN,
     )
 
     val uiState = combine(
@@ -538,6 +578,8 @@ class HomeViewModel(
                 // 「正在阅读」已经由上面的卡片展示，这里不再重复列一遍。
                 book.bookUrl != dashboard.recentBooks.firstOrNull()?.bookUrl
             }.toImmutableList(),
+            revisitBooks = carousel.revisitBooks,
+            revisitMinRating = carousel.revisitMinRating,
             dimensionalShelfBooks = shelfBooks,
             carouselAutoPlay = carousel.autoPlay,
             carouselStyle = carousel.style,
@@ -632,6 +674,14 @@ class HomeViewModel(
                 viewModelScope.launch {
                     homeDashboardUseCase.updateHomeHeaderVisible(intent.visible)
                 }
+            }
+            is HomeIntent.SetRevisitMinRating -> {
+                viewModelScope.launch {
+                    homeDashboardUseCase.updateRevisitMinRating(intent.rating)
+                }
+            }
+            HomeIntent.RevisitRatingRangeEdit -> {
+                _activeSheet.value = HomeSheet.RevisitRatingRange
             }
             HomeIntent.ReadingGoalClick -> {
                 _activeDialog.value = HomeDialog.SetReadingGoal(

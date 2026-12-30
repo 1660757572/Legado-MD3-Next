@@ -30,6 +30,8 @@ fun TextCard(
     icon: ImageVector? = null,
     /** 需要非 Material 图标（Mochi 图标）时用这个槽替换 [icon]，参数是这一帧的内容色。 */
     iconSlot: (@Composable (Color) -> Unit)? = null,
+    /** 文字后的尾随图标槽（例如评分角标的星星）。 */
+    trailingIconSlot: (@Composable (Color) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     backgroundColor: Color? = null,
     contentColor: Color? = null,
@@ -88,6 +90,11 @@ fun TextCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+
+            if (trailingIconSlot != null && text != null)
+                Spacer(modifier = Modifier.width(spacing))
+
+            trailingIconSlot?.invoke(finalContentColor)
         }
     }
 }

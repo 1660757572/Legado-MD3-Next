@@ -40,6 +40,12 @@ interface HomeDashboardGateway {
     /** 首页顶栏大标题是否显示；关闭后首页顶部只剩操作按钮。 */
     fun observeHomeHeaderVisible(): Flow<Boolean>
 
+    /** 首页「好书重温」展示的最低评分（默认 4 星）。 */
+    fun observeRevisitMinRating(): Flow<Float>
+
+    /** 阅读总览「我的最爱」展示的最低评分（默认 4 星）。 */
+    fun observeFavoriteMinRating(): Flow<Float>
+
     suspend fun updateDailyGoal(minutes: Int)
 
     suspend fun updateSelectedSourceSetUrl(sourceUrl: String)
@@ -59,4 +65,8 @@ interface HomeDashboardGateway {
     suspend fun updateLongPressEditEnabled(enabled: Boolean)
 
     suspend fun updateHomeHeaderVisible(visible: Boolean)
+
+    suspend fun updateRevisitMinRating(rating: Float)
+
+    suspend fun updateFavoriteMinRating(rating: Float)
 }

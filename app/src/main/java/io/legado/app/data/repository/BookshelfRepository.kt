@@ -1,6 +1,7 @@
 package io.legado.app.data.repository
 
 import io.legado.app.data.entities.BookGroup
+import io.legado.app.help.config.BookRatings
 import io.legado.app.ui.main.bookshelf.BookShelfItem
 import io.legado.app.utils.cnCompare
 import kotlin.math.max
@@ -43,6 +44,21 @@ class BookshelfRepository {
                 list.sortedWith { o1, o2 -> o2.author.cnCompare(o1.author) }
             else
                 list.sortedWith { o1, o2 -> o1.author.cnCompare(o2.author) }
+
+            6 -> {
+                val ratings = BookRatings.all()
+                if (isDescending) {
+                    list.sortedWith(
+                        compareByDescending<BookShelfItem> { ratings[it.bookUrl] ?: 0f }
+                            .thenByDescending { it.durChapterTime }
+                    )
+                } else {
+                    list.sortedWith(
+                        compareBy<BookShelfItem> { ratings[it.bookUrl] ?: 0f }
+                            .thenBy { it.durChapterTime }
+                    )
+                }
+            }
 
             else -> if (isDescending) list.sortedByDescending { it.durChapterTime }
             else list.sortedBy { it.durChapterTime }

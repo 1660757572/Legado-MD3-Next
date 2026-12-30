@@ -4429,4 +4429,24 @@
 <string name="relation_detail">关系详情</string>
     <string name="relation_not_found">该关系记录已不存在</string>
     <string name="start_reading_time">开始阅读时间</string>
+    <string name="bookshelf_px_6">按评分</string>
+    <string name="rating_range">评分范围</string>
+    <string name="rating_range_select_title">选择评分范围</string>
+    <string name="rating_range_3_plus">3星以上</string>
+    <string name="rating_range_4_plus">4星以上</string>
+    <string name="rating_range_4_5_plus">4.5星以上</string>
+    <string name="rating_range_5">5星</string>
+    <string name="home_revisit_list">好书重温</string>
+    <string name="home_revisit_start">重温</string>
+    <string name="home_revisit_list_empty">书架里还没有符合该评分范围的书</string>
+    <string name="read_record_my_favorites">我的最爱</string>
+    <string name="read_record_my_favorites_empty">给书架里的书评分后，这里会展示你的最爱</string>
+    <string name="book_info_series_organize">系列书归纳</string>
+    <string name="book_info_series_books">系列书籍</string>
+    <string name="book_info_series_picker_title">选择同系列书籍</string>
+    <string name="book_info_series_picker_summary">已选 %1$d 本</string>
+    <string name="book_info_series_empty">暂无同系列书籍</string>
+    <string name="book_info_series_none_candidates">书架里没有其他可选书籍</string>
+    <string name="book_info_series_saved">已保存系列书籍</string>
+    <string name="book_info_series_cleared">已取消系列归纳</string>
 </resources>

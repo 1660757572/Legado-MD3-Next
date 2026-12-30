@@ -185,8 +185,10 @@ import io.legado.app.ui.theme.AppThemeMode
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
+import io.legado.app.ui.widget.components.book.BookRatingRangeSheet
 import io.legado.app.ui.widget.components.book.SearchBookPreviewSheet
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
+import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.button.series.SmallTonalButton
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.card.TextCard
@@ -1051,6 +1053,7 @@ fun HomeScreen(
             recentBooksLayout = state.recentBooksLayout,
             dashboardLongPressEditEnabled = state.dashboardLongPressEditEnabled,
             homeHeaderVisible = state.homeHeaderVisible,
+            revisitMinRating = state.revisitMinRating,
             onIntent = onIntent,
         )
         AppAlertDialog(
@@ -1508,6 +1511,16 @@ private fun HomeDashboardSlotContent(
             onOpenMore = { onIntent(HomeIntent.OpenBookList(HomeBookListKind.InProgress)) },
         )
 
+        HomeDashboardSection.RevisitList -> RevisitListCard(
+            books = state.revisitBooks,
+            onOpenBook = { url ->
+                onIntent(HomeIntent.RecentHistoryBookClick(url))
+            },
+            onOpenBookInfo = onOpenBookInfo,
+            onOpenMore = { onIntent(HomeIntent.OpenBookList(HomeBookListKind.Revisit)) },
+            onEdit = { onIntent(HomeIntent.RevisitRatingRangeEdit) },
+        )
+
         HomeDashboardSection.BookCarousel -> if (state.carouselBooks.isNotEmpty()) {
             RandomBooksCarousel(
                 books = state.carouselBooks,
@@ -1705,6 +1718,7 @@ private fun HomeDashboardSection.estimatedDashboardHeight(): Dp = when (this) {
     HomeDashboardSection.RecentBook -> 120.dp
     HomeDashboardSection.ToReadList -> 260.dp
     HomeDashboardSection.ReadingList -> 260.dp
+    HomeDashboardSection.RevisitList -> 260.dp
     HomeDashboardSection.BookCarousel -> 250.dp
     HomeDashboardSection.TotalReadBooks -> 210.dp
     HomeDashboardSection.TotalReadTime,
@@ -2386,6 +2400,29 @@ private fun InProgressListCard(
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
+private fun RevisitListCard(
+    books: ImmutableList<HomeToReadBookUi>,
+    onOpenBook: (String) -> Unit,
+    onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
+    onOpenMore: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    HomeBookListCard(
+        books = books,
+        titleRes = R.string.home_revisit_list,
+        iconName = "star",
+        startTextRes = R.string.home_revisit_start,
+        sharedKeyPrefix = "home-revisit-list",
+        emptyTextRes = R.string.home_revisit_list_empty,
+        onOpenBook = onOpenBook,
+        onOpenBookInfo = onOpenBookInfo,
+        onOpenMore = onOpenMore,
+        onEditClick = onEdit,
+    )
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
 private fun HomeBookListCard(
     books: ImmutableList<HomeToReadBookUi>,
     @StringRes titleRes: Int,
@@ -2396,6 +2433,7 @@ private fun HomeBookListCard(
     onOpenBook: (String) -> Unit,
     onOpenBookInfo: (HomeCarouselBookUi, sharedCoverKey: String?) -> Unit,
     onOpenMore: () -> Unit,
+    onEditClick: (() -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -2462,6 +2500,13 @@ private fun HomeBookListCard(
                         cornerRadius = 6.dp,
                         horizontalPadding = 6.dp,
                         verticalPadding = 2.dp,
+                    )
+                }
+                if (onEditClick != null) {
+                    SmallPlainButton(
+                        onClick = onEditClick,
+                        icon = Icons.Default.Edit,
+                        contentDescription = stringResource(R.string.rating_range),
                     )
                 }
             }
@@ -3889,8 +3934,15 @@ private fun HomeSheets(
     recentBooksLayout: Int,
     dashboardLongPressEditEnabled: Boolean,
     homeHeaderVisible: Boolean,
+    revisitMinRating: Float,
     onIntent: (HomeIntent) -> Unit,
 ) {
+    BookRatingRangeSheet(
+        show = sheet is HomeSheet.RevisitRatingRange,
+        selectedMinRating = revisitMinRating,
+        onDismissRequest = { onIntent(HomeIntent.DismissSheet) },
+        onSelect = { onIntent(HomeIntent.SetRevisitMinRating(it)) },
+    )
     HomeDashboardSettingsSheet(
         show = sheet is HomeSheet.DashboardSettings,
         onDismissRequest = { onIntent(HomeIntent.DismissSheet) },
@@ -4025,6 +4077,7 @@ private fun HomeDashboardSection.labelRes(): Int = when (this) {
     HomeDashboardSection.RecentBook -> R.string.home_recent_reading
     HomeDashboardSection.ToReadList -> R.string.to_read_list
     HomeDashboardSection.ReadingList -> R.string.reading_list_in_progress
+    HomeDashboardSection.RevisitList -> R.string.home_revisit_list
     HomeDashboardSection.BookCarousel -> R.string.home_random_recommend
     HomeDashboardSection.TotalReadBooks -> R.string.home_total_read_books
     HomeDashboardSection.TotalReadTime -> R.string.home_total_reading_time

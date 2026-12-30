@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.core.ui.morph.BookCoverMorphAnchors
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.widget.components.book.RatingStarColor
 import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.progressIndicator.AppLinearProgressIndicator
@@ -47,6 +49,9 @@ fun BookshelfCover(
     showBadgeDot: Boolean = false,
     /** 右上角角标前面画「弃读」图标（Mochi 引擎用 MochiIonicon("close")）。 */
     showDropBadge: Boolean = false,
+    /** 有评分时显示在封面上的评分角标（数字 + 星星），与未读/弃读角标错开角落。 */
+    ratingText: String? = null,
+    ratingAlignment: Alignment? = null,
     leftBottomText: String? = null,
     badgeAlignment: Alignment = Alignment.TopEnd,
     typeAlignment: Alignment = Alignment.BottomStart,
@@ -144,6 +149,51 @@ fun BookshelfCover(
                 cornerRadius = 4.dp,
                 horizontalPadding = 4.dp,
                 verticalPadding = 2.dp
+            )
+        }
+
+        if (!ratingText.isNullOrEmpty()) {
+            val effectiveRatingAlignment = ratingAlignment ?: when (badgeAlignment) {
+                Alignment.TopEnd -> Alignment.TopStart
+                Alignment.TopStart -> Alignment.TopEnd
+                // 角标在底部时评分固定到顶部另一侧，避开底部的分类/阅读状态标签。
+                Alignment.BottomEnd -> Alignment.TopStart
+                Alignment.BottomStart -> Alignment.TopEnd
+                else -> Alignment.TopStart
+            }
+            TextCard(
+                text = ratingText,
+                trailingIconSlot = { _ ->
+                    if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                        MochiIonicon(
+                            name = "star",
+                            contentDescription = null,
+                            style = MochiIconStyle.Filled,
+                            tint = RatingStarColor,
+                            size = 12.dp,
+                            optical = false,
+                        )
+                    } else {
+                        AppIcon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = RatingStarColor,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .align(effectiveRatingAlignment)
+                    .padding(2.dp)
+                    .then(overlayModifier)
+                    .graphicsLayer {
+                        alpha =
+                            if (BookCoverMorphAnchors.isOriginCoverHidden(sharedCoverKey)) 0f else 1f
+                    },
+                cornerRadius = 4.dp,
+                horizontalPadding = 4.dp,
+                verticalPadding = 2.dp,
+                spacing = 2.dp,
             )
         }
 

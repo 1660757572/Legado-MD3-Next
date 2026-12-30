@@ -57,9 +57,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.constant.BookType
 import io.legado.app.domain.model.settings.BookshelfSettings
+import io.legado.app.help.config.BookRatings
 import io.legado.app.ui.config.themeConfig.TagColorPair
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.card.GlassCard
@@ -867,6 +869,16 @@ fun BookItem(
     val unreadCount = book.getUnreadChapterNum()
     val unreadText = if (settings.showUnread && unreadCount > 0) unreadCount.toString() else null
     val showUpdateBadge = settings.showUnread && settings.showUnreadNew && book.isNew
+    val ratingsVersion by BookRatings.changes.collectAsStateWithLifecycle()
+    val ratingText = if (locked) {
+        null
+    } else {
+        remember(book.bookUrl, ratingsVersion) {
+            BookRatings.get(book.bookUrl)
+                .takeIf { it > 0f }
+                ?.let(BookRatings::format)
+        }
+    }
     // 弃读角标与新章节更新标志共用右上角那格：弃读优先（这本书已经不再追更了）。
     val dropBadgeText = if (settings.showDropBadge && book.isDropped) {
         stringResource(R.string.book_dropped_badge)
@@ -921,6 +933,7 @@ fun BookItem(
                 },
                 showBadgeDot = !locked && showUpdateBadge && dropBadgeText == null,
                 showDropBadge = !locked && dropBadgeText != null,
+                ratingText = ratingText,
                 leftBottomText = if (locked) null else matchedSourceLabel ?: bookTypeLabel,
                 badgeAlignment = bookshelfBadgeAlignment(settings.bookshelfBadgePosition),
                 typeAlignment = bookshelfBadgeAlignment(settings.bookshelfTypeBadgePosition),

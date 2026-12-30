@@ -84,6 +84,7 @@ import io.legado.app.ui.book.readRecord.component.ReadingTimeBarChartCard
 import io.legado.app.ui.book.readRecord.component.ReadingTimeOfDayCard
 import io.legado.app.ui.book.readRecord.component.StatItem
 import io.legado.app.ui.book.readRecord.component.ShelfProgressCard
+import io.legado.app.ui.book.readRecord.component.MyFavoriteBooksCard
 import io.legado.app.ui.book.readRecord.component.StatsGridCard
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.MochiGlow
@@ -99,6 +100,7 @@ import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.widget.components.button.series.MediumPlainButton
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout
+import io.legado.app.ui.widget.components.book.BookRatingRangeSheet
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.heatmap.HeatmapMode
 import io.legado.app.ui.widget.components.image.cover.CoilBookCover
@@ -159,6 +161,7 @@ fun ReadRecordOverviewScreen(
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     val listState = rememberLazyListState()
     val gridState = rememberLazyStaggeredGridState()
+    var showFavoriteRatingSheet by remember { mutableStateOf(false) }
     // rememberLazyListState 会通过 rememberSaveable 记住上次位置，导致从二级页返回时
     // 总览页停在中间。每次进入本页强制回到顶部。
     LaunchedEffect(Unit) {
@@ -261,6 +264,16 @@ fun ReadRecordOverviewScreen(
                     add(OverviewCardType.ShelfProgress)
                 }
             }
+            // 「我的最爱」同样只在总视图出现，紧跟在书架完成进度之后。
+            if (state.period == ReadPeriod.ALL) {
+                val shelfIndex = indexOf(OverviewCardType.ShelfProgress)
+                val insertIndex = if (shelfIndex >= 0) {
+                    shelfIndex + 1
+                } else {
+                    indexOf(OverviewCardType.TimeOfDay).takeIf { it >= 0 } ?: size
+                }
+                add(insertIndex.coerceIn(0, size), OverviewCardType.FavoriteBooks)
+            }
             add(OverviewCardType.Stats)
             if (state.hasTimeOfDayData) add(OverviewCardType.PeriodShare)
             add(OverviewCardType.Heatmap)
@@ -307,6 +320,7 @@ fun ReadRecordOverviewScreen(
                         onIntent = onIntent,
                         loadBookCover = loadBookCover,
                         onBookClick = onBookClick,
+                        onEditFavoriteRating = { showFavoriteRatingSheet = true },
                         horizontalPadding = 0.dp,
                     )
                 }
@@ -335,11 +349,20 @@ fun ReadRecordOverviewScreen(
                         onIntent = onIntent,
                         loadBookCover = loadBookCover,
                         onBookClick = onBookClick,
+                        onEditFavoriteRating = { showFavoriteRatingSheet = true },
                     )
                 }
             }
         }
     }
+    BookRatingRangeSheet(
+        show = showFavoriteRatingSheet,
+        selectedMinRating = state.favoriteMinRating,
+        onDismissRequest = { showFavoriteRatingSheet = false },
+        onSelect = { rating ->
+            onIntent(ReadRecordOverviewIntent.SetFavoriteMinRating(rating))
+        },
+    )
 }
 
 @Composable
@@ -610,6 +633,7 @@ fun DateNavigator(
 
 private enum class OverviewCardType {
     ShelfProgress,
+    FavoriteBooks,
     TimeOfDay,
     DailyBarChart,
     Stats,
@@ -627,11 +651,20 @@ private fun OverviewCardContent(
     onIntent: (ReadRecordOverviewIntent) -> Unit,
     loadBookCover: suspend (String, String) -> String?,
     onBookClick: (String, String) -> Unit,
+    onEditFavoriteRating: () -> Unit,
     horizontalPadding: Dp? = null,
 ) {
     when (type) {
         OverviewCardType.ShelfProgress -> ShelfProgressCard(
             stat = state.shelfProgress,
+            horizontalPadding = horizontalPadding,
+        )
+
+        OverviewCardType.FavoriteBooks -> MyFavoriteBooksCard(
+            books = state.favoriteBooks,
+            minRating = state.favoriteMinRating,
+            onBookClick = { book -> onBookClick(book.name, book.author) },
+            onEditRating = onEditFavoriteRating,
             horizontalPadding = horizontalPadding,
         )
 

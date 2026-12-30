@@ -681,10 +681,10 @@ fun MainActivity.mainEntryProvider(
             onNavigateToHomeBookList = { kind ->
                 onNavigateToRoute(
                     MainRouteHomeBookList(
-                        if (kind == io.legado.app.ui.main.home.HomeBookListKind.InProgress) {
-                            "in_progress"
-                        } else {
-                            "to_read"
+                        when (kind) {
+                            io.legado.app.ui.main.home.HomeBookListKind.InProgress -> "in_progress"
+                            io.legado.app.ui.main.home.HomeBookListKind.Revisit -> "revisit"
+                            else -> "to_read"
                         }
                     )
                 )
@@ -1558,16 +1558,15 @@ fun MainActivity.mainEntryProvider(
     }
 
     entry<MainRouteHomeBookList> { route ->
+        val listKind = when (route.kind) {
+            "in_progress" -> io.legado.app.ui.main.home.HomeBookListKind.InProgress
+            "revisit" -> io.legado.app.ui.main.home.HomeBookListKind.Revisit
+            else -> io.legado.app.ui.main.home.HomeBookListKind.ToRead
+        }
         // 清单页封面 → 书籍详情封面的共享键：来源标记按清单分开，回退时还能找回同一块封面。
-        val listCoverSourceId = "home-list:${
-            if (route.kind == "in_progress") "InProgress" else "ToRead"
-        }"
+        val listCoverSourceId = "home-list:${listKind.name}"
         HomeBookListRouteScreen(
-            kind = if (route.kind == "in_progress") {
-                io.legado.app.ui.main.home.HomeBookListKind.InProgress
-            } else {
-                io.legado.app.ui.main.home.HomeBookListKind.ToRead
-            },
+            kind = listKind,
             onBackClick = { onNavigateBack() },
             onOpenBook = { book ->
                 this@mainEntryProvider.startActivityForBook(book)

@@ -4433,4 +4433,24 @@
 <string name="relation_detail">Relation details</string>
     <string name="relation_not_found">This relation record no longer exists</string>
     <string name="start_reading_time">Started reading</string>
+    <string name="bookshelf_px_6">By rating</string>
+    <string name="rating_range">Rating range</string>
+    <string name="rating_range_select_title">Select rating range</string>
+    <string name="rating_range_3_plus">3 stars &amp; up</string>
+    <string name="rating_range_4_plus">4 stars &amp; up</string>
+    <string name="rating_range_4_5_plus">4.5 stars &amp; up</string>
+    <string name="rating_range_5">5 stars</string>
+    <string name="home_revisit_list">Revisit favorites</string>
+    <string name="home_revisit_start">Revisit</string>
+    <string name="home_revisit_list_empty">No shelf books match this rating range yet</string>
+    <string name="read_record_my_favorites">My favorites</string>
+    <string name="read_record_my_favorites_empty">Rate your shelf books to see favorites here</string>
+    <string name="book_info_series_organize">Group series books</string>
+    <string name="book_info_series_books">Series books</string>
+    <string name="book_info_series_picker_title">Select series books</string>
+    <string name="book_info_series_picker_summary">Selected %1$d</string>
+    <string name="book_info_series_empty">No other books in this series yet</string>
+    <string name="book_info_series_none_candidates">No other shelf books available to select</string>
+    <string name="book_info_series_saved">Series books saved</string>
+    <string name="book_info_series_cleared">Removed from series</string>
 </resources>

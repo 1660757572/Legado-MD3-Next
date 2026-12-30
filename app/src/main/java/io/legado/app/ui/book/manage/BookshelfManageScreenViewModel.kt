@@ -463,6 +463,21 @@ class BookshelfManageScreenViewModel(
                         max(it.latestChapterTime, it.durChapterTime)
                     }
 
+                    6 -> {
+                        val ratings = io.legado.app.help.config.BookRatings.all()
+                        if (isDescending) {
+                            booksDownload.sortedWith(
+                                compareByDescending<Book> { ratings[it.bookUrl] ?: 0f }
+                                    .thenByDescending { it.durChapterTime }
+                            )
+                        } else {
+                            booksDownload.sortedWith(
+                                compareBy<Book> { ratings[it.bookUrl] ?: 0f }
+                                    .thenBy { it.durChapterTime }
+                            )
+                        }
+                    }
+
                     else -> if (isDescending) booksDownload.sortedByDescending { it.durChapterTime }
                     else booksDownload.sortedBy { it.durChapterTime }
                 }

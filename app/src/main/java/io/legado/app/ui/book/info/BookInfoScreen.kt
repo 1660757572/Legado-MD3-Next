@@ -630,6 +630,7 @@ private fun BookInfoScreenContent(
                                 onGroupClick = { onIntent(BookInfoIntent.GroupClick) },
                                 onSourceClick = { onIntent(BookInfoIntent.ChangeSourceClick) },
                                 onReadClick = { onIntent(BookInfoIntent.ReadClick) },
+                                onSeriesClick = { onIntent(BookInfoIntent.SeriesBooksClick) },
                                 readEnabled = !state.privateLocked,
                                 readSharedKey = book.bookUrl
                                     .takeIf { !state.privateLocked }
@@ -1342,6 +1343,31 @@ private fun BookInfoScreenContent(
             timelineDays = state.readRecordTimelineDays,
             onDismissRequest = { onIntent(BookInfoIntent.DismissSheet) },
         )
+        BookInfoSheet.SeriesBooks -> {
+            val currentUrl = state.book?.bookUrl
+            BookInfoSeriesSheet(
+                show = currentSheet == BookInfoSheet.SeriesBooks,
+                seriesBooks = state.seriesShelfBooks.filter {
+                    it.bookUrl != currentUrl && it.bookUrl in state.seriesMemberUrls
+                },
+                onDismissRequest = { onIntent(BookInfoIntent.DismissSheet) },
+                onBookClick = { onIntent(BookInfoIntent.SeriesBookClick(it.bookUrl)) },
+                onOrganizeClick = {
+                    onIntent(BookInfoIntent.MenuAction(BookInfoMenuAction.OrganizeSeries))
+                },
+            )
+        }
+        BookInfoSheet.SeriesPicker -> {
+            val currentUrl = state.book?.bookUrl
+            BookInfoSeriesPickerSheet(
+                show = currentSheet == BookInfoSheet.SeriesPicker,
+                currentBookUrl = currentUrl,
+                candidates = state.seriesShelfBooks.filter { it.bookUrl != currentUrl },
+                initialSelected = state.seriesMemberUrls,
+                onDismissRequest = { onIntent(BookInfoIntent.DismissSheet) },
+                onConfirm = { onIntent(BookInfoIntent.SaveSeriesMembers(it)) },
+            )
+        }
         BookInfoSheet.ManualReadRecord -> BookInfoManualReadRecordSheet(
             show = currentSheet == BookInfoSheet.ManualReadRecord,
             book = state.book,
@@ -1927,6 +1953,12 @@ private fun BookInfoOverflowAction(
                                 id = "$MENU_PREFIX${BookInfoMenuAction.ToggleMemoryExclusion.name}",
                                 label = "不显示在回忆",
                                 checked = MemoryNoteExclusions.isExcluded(book.bookUrl, book.name, book.author),
+                            )
+                        )
+                        add(
+                            AppAction(
+                                id = "$MENU_PREFIX${BookInfoMenuAction.OrganizeSeries.name}",
+                                label = stringResource(R.string.book_info_series_organize),
                             )
                         )
                     }
@@ -2754,6 +2786,7 @@ private fun BookInfoActions(
     onGroupClick: () -> Unit,
     onSourceClick: () -> Unit,
     onReadClick: () -> Unit,
+    onSeriesClick: () -> Unit,
     readEnabled: Boolean,
     readSharedKey: String?,
     sharedTransitionScope: SharedTransitionScope?,
@@ -2802,6 +2835,7 @@ private fun BookInfoActions(
     }
     val changeOriginLabel = stringResource(R.string.change_origin)
     val readingLabel = stringResource(R.string.reading)
+    val seriesLabel = stringResource(R.string.book_info_series_books)
     val shelfClick = {
         if (!inBookshelf) {
             awaitingShelfAddition = true
@@ -2860,6 +2894,23 @@ private fun BookInfoActions(
                     text = stringResource(R.string.reading),
                     style = LegadoTheme.typography.labelLargeEmphasized,
                     color = readContent,
+                )
+            }
+            MochiIconButton(
+                onClick = onSeriesClick,
+                style = MochiButtonStyle.ProminentGlass,
+                colors = readButtonColors,
+                size = 52.dp,
+                modifier = Modifier.semantics {
+                    contentDescription = seriesLabel
+                },
+            ) {
+                MochiIonicon(
+                    name = "ellipsis-horizontal",
+                    contentDescription = null,
+                    style = MochiIconStyle.Filled,
+                    tint = readContent,
+                    size = 22.dp,
                 )
             }
             MochiIconButton(

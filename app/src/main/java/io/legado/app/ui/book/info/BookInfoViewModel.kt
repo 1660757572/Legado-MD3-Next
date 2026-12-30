@@ -41,6 +41,7 @@ import io.legado.app.domain.model.BookshelfConflict
 import io.legado.app.domain.model.ConflictBookSummary
 import io.legado.app.domain.model.PrivateAccessState
 import io.legado.app.domain.model.PrivateUnlockTarget
+import io.legado.app.domain.model.isPrivateBook
 import io.legado.app.domain.model.settings.CoverSettings
 import io.legado.app.domain.model.settings.OtherSettings
 import io.legado.app.domain.model.settings.PrivateAccessSettings
@@ -63,6 +64,7 @@ import io.legado.app.help.book.getExportFileName
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isDropped
 import io.legado.app.help.book.isNotShelf
+import io.legado.app.help.config.BookSeries
 import io.legado.app.help.config.MemoryNoteExclusions
 import io.legado.app.help.config.ToReadList
 import io.legado.app.help.book.isSameNameAuthor
@@ -94,11 +96,14 @@ import io.legado.app.utils.ImageSaveUtils
 import io.legado.app.utils.UrlUtil
 import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.postEvent
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.collections.immutable.toPersistentSet
@@ -183,6 +188,51 @@ class BookInfoViewModel(
         privateAccessGateway.settings
             .stateIn(viewModelScope, SharingStarted.Eagerly, PrivateAccessSettings())
 
+    private val currentBookUrlFlow = MutableStateFlow<String?>(null)
+
+    /** 当前书所属系列的全部成员 bookUrl（含自身）。 */
+    private val seriesMemberUrlsFlow: StateFlow<ImmutableSet<String>> = combine(
+        currentBookUrlFlow,
+        BookSeries.changes,
+    ) { url, _ ->
+        url?.let { BookSeries.membersOf(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?.toImmutableSet()
+            ?: persistentSetOf()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), persistentSetOf())
+
+    /** 系列书归纳/跳转可选的书架书（已排除临时书和私密书）。 */
+    private val seriesShelfBooksFlow: StateFlow<ImmutableList<BookInfoSeriesBookUi>> = combine(
+        bookRepository.getAllBooks(),
+        privateContentGateway.flowPrivateBookUrls(),
+        bookGroupRepository.flowAll(),
+    ) { books, privateBookUrls, groups ->
+        val privateGroupMask = groups.fold(0L) { acc, group ->
+            if (group.groupId > 0 && group.isPrivate) acc or group.groupId else acc
+        }
+        books.asSequence()
+            .filter { book ->
+                !book.isNotShelf && !isPrivateBook(
+                    bookUrl = book.bookUrl,
+                    group = book.group,
+                    privateBookUrls = privateBookUrls,
+                    privateGroupMask = privateGroupMask,
+                )
+            }
+            .sortedWith(compareBy<Book> { it.name }.thenBy { it.author })
+            .map { book ->
+                BookInfoSeriesBookUi(
+                    bookUrl = book.bookUrl,
+                    name = book.name,
+                    author = book.author,
+                    origin = book.origin,
+                    coverPath = book.getDisplayCover(),
+                )
+            }
+            .toList()
+            .toImmutableList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), persistentListOf())
+
     // 设置类字段始终从各自 gateway（唯一 SSOT）派生叠加，重置屏幕状态无法影响它们。
     val uiState: StateFlow<BookInfoUiState> = combine(
         _screenState,
@@ -212,6 +262,10 @@ class BookInfoViewModel(
         screen.copy(failedChapterIndices = failed)
     }.combine(tocChapterWordCountsFlow) { screen, counts ->
         screen.copy(tocChapterWordCounts = counts)
+    }.combine(seriesMemberUrlsFlow) { screen, members ->
+        screen.copy(seriesMemberUrls = members)
+    }.combine(seriesShelfBooksFlow) { screen, books ->
+        screen.copy(seriesShelfBooks = books)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -402,6 +456,7 @@ class BookInfoViewModel(
     private var currentBook: Book? = null
         set(value) {
             field = value
+            currentBookUrlFlow.value = value?.bookUrl
             observeReadRecordIfNeeded(value)
         }
 
@@ -623,6 +678,9 @@ class BookInfoViewModel(
             BookInfoIntent.ReadClick -> onReadClick()
             BookInfoIntent.ShelfClick -> onShelfClick()
             BookInfoIntent.TocClick -> onTocClick()
+            BookInfoIntent.SeriesBooksClick -> setSheet(BookInfoSheet.SeriesBooks)
+            is BookInfoIntent.SeriesBookClick -> openSeriesBook(intent.bookUrl)
+            is BookInfoIntent.SaveSeriesMembers -> saveSeriesMembers(intent.bookUrls)
             is BookInfoIntent.ChapterClick -> onChapterClick(intent.index)
             is BookInfoIntent.OpenChapterAt -> onChapterClick(
                 index = intent.index,
@@ -1967,7 +2025,35 @@ class BookInfoViewModel(
             BookInfoMenuAction.ToggleShowGroupTag -> viewModelScope.launch {
                 themeSettingsGateway.update { it.copy(bookInfoShowGroupTag = !it.bookInfoShowGroupTag) }
             }
+            BookInfoMenuAction.OrganizeSeries -> setSheet(BookInfoSheet.SeriesPicker)
         }
+    }
+
+    /** 系列书归纳：以当前书为锚点保存选中的同系列书籍；空选择即取消归纳。 */
+    private fun saveSeriesMembers(bookUrls: List<String>) {
+        val book = currentBook ?: return
+        val selected = bookUrls.filter { it != book.bookUrl }.distinct()
+        BookSeries.setSeries(book.bookUrl, selected)
+        dismissSheet()
+        showMessage(
+            if (selected.isEmpty()) R.string.book_info_series_cleared
+            else R.string.book_info_series_saved
+        )
+    }
+
+    /** 从系列书籍 Sheet 点击某本同系列书：带着来源信息跳到那本书的详情页。 */
+    private fun openSeriesBook(bookUrl: String) {
+        val target = seriesShelfBooksFlow.value.firstOrNull { it.bookUrl == bookUrl } ?: return
+        dismissSheet()
+        emitEffect(
+            BookInfoEffect.NavigateToBookInfo(
+                name = target.name,
+                author = target.author,
+                bookUrl = target.bookUrl,
+                origin = target.origin,
+                coverPath = target.coverPath,
+            )
+        )
     }
 
     private fun onAuthorClick(longClick: Boolean, author: String? = null) {

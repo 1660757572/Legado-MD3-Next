@@ -10,6 +10,8 @@ import io.legado.app.domain.gateway.HomeDashboardGateway
 import io.legado.app.domain.gateway.PrivateContentGateway
 import io.legado.app.domain.model.isPrivateBook
 import io.legado.app.help.book.isDropped
+import io.legado.app.help.book.isNotShelf
+import io.legado.app.help.config.BookRatings
 import io.legado.app.help.config.ToReadList
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -29,6 +31,7 @@ import kotlinx.coroutines.launch
 data class HomeBookListUiState(
     val toReadBooks: ImmutableList<HomeToReadBookUi> = persistentListOf(),
     val inProgressBooks: ImmutableList<HomeToReadBookUi> = persistentListOf(),
+    val revisitBooks: ImmutableList<HomeToReadBookUi> = persistentListOf(),
     val listsReady: Boolean = false,
 )
 
@@ -115,12 +118,48 @@ class HomeBookListViewModel(
         .map { books -> books.firstOrNull()?.bookUrl }
         .distinctUntilChanged()
 
-    val uiState = combine(toReadBooks, inProgressBooks, recentBookUrl) { toRead, inProgress, recentUrl ->
+    /** 好书重温：书架上评分达到所选范围的书，按评分从高到低、同分按最近阅读排序。 */
+    private val revisitBooks = combine(
+        bookRepository.getAllBooks(),
+        privateContentGateway.flowPrivateBookUrls(),
+        privateGroupMaskFlow,
+        BookRatings.changes,
+        homeDashboardGateway.observeRevisitMinRating(),
+    ) { books, privateBookUrls, privateGroupMask, _, minRating ->
+        val ratings = BookRatings.all()
+        books.asSequence()
+            .filter { book ->
+                !book.isNotShelf &&
+                    (ratings[book.bookUrl] ?: 0f) >= minRating &&
+                    !isPrivateBook(
+                        bookUrl = book.bookUrl,
+                        group = book.group,
+                        privateBookUrls = privateBookUrls,
+                        privateGroupMask = privateGroupMask,
+                    )
+            }
+            .sortedWith(
+                compareByDescending<Book> { ratings[it.bookUrl] ?: 0f }
+                    .thenByDescending { it.durChapterTime }
+            )
+            .take(TO_READ_LIST_CAPACITY)
+            .map { it.toToReadUi() }
+            .toList()
+            .toImmutableList()
+    }.distinctUntilChanged()
+
+    val uiState = combine(
+        toReadBooks,
+        inProgressBooks,
+        recentBookUrl,
+        revisitBooks,
+    ) { toRead, inProgress, recentUrl, revisit ->
         HomeBookListUiState(
             toReadBooks = toRead,
             inProgressBooks = inProgress
                 .filter { book -> book.bookUrl != recentUrl }
                 .toImmutableList(),
+            revisitBooks = revisit,
             listsReady = true,
         )
     }.flowOn(Dispatchers.Default).stateIn(

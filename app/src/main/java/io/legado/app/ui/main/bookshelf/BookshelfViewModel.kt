@@ -35,6 +35,7 @@ import io.legado.app.domain.usecase.RefreshTocUseCase
 import io.legado.app.domain.usecase.UpdateBooksGroupUseCase
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.coroutine.Coroutine
+import io.legado.app.help.config.BookRatings
 import io.legado.app.model.CacheBook
 import io.legado.app.model.SourceCallBack
 import io.legado.app.service.CacheBookService
@@ -131,7 +132,8 @@ class BookshelfViewModel(
 
     private data class BookshelfSortConfig(
         val sort: Int,
-        val sortOrder: Int
+        val sortOrder: Int,
+        val ratingVersion: Long = 0L
     )
 
     private val bookshelfSettings = bookshelfSettingsGateway.settings
@@ -139,8 +141,14 @@ class BookshelfViewModel(
     private val initialAppShellSettings = appShellSettingsGateway.currentSettings
     private val initialThemeSettings = themeSettingsGateway.currentSettings
 
-    private val sortConfigFlow: StateFlow<BookshelfSortConfig> = bookshelfSettings
-        .map { BookshelfSortConfig(it.bookshelfSort, it.bookshelfSortOrder) }
+    private val sortConfigFlow: StateFlow<BookshelfSortConfig> = combine(
+        bookshelfSettings
+            .map { BookshelfSortConfig(it.bookshelfSort, it.bookshelfSortOrder) }
+            .distinctUntilChanged(),
+        BookRatings.changes
+    ) { config, version ->
+        config.copy(ratingVersion = version)
+    }
         .distinctUntilChanged()
         .stateIn(
             viewModelScope,
