@@ -286,6 +286,12 @@ object MainNavigator {
                     currentRoute == MainRouteHome ||
                     // 首页书列清单的二级页：从它进详情，返回要回到清单页而不是首页。
                     currentRoute is MainRouteHomeBookList ||
+                    // 阅读总览及其「我的最爱」二级页：返回时保留原页面与滚动位置，而不是回到首页。
+                    currentRoute is MainRouteReadRecordOverview ||
+                    currentRoute is MainRouteFavoriteBooks ||
+                    // 作者页 / 作者详情：从作者详情点书进详情后返回，要回到作者页面而不是「我的」。
+                    currentRoute is MainRouteAuthors ||
+                    currentRoute is MainRouteAuthorDetail ||
                     currentRoute is MainRouteSearch ||
                     currentRoute is MainRouteExploreShow ||
                     currentRoute is MainRouteBookInfo ||
@@ -477,7 +483,9 @@ object MainNavigator {
 
             // 阅读总览「我的最爱」二级页、「我的 → 作者」及其作者详情二级页。
             // 都是普通压栈页，返回时回到进入前的页面；漏注册会导致点击完全无响应。
-            MainRouteFavoriteBooks,
+            // MainRouteFavoriteBooks 是带默认参数的数据类：裸写类名在 when 中会构造
+            // period=ALL/date="" 的实例做相等比较，带真实日期时永远不匹配（点击无响应）。
+            is MainRouteFavoriteBooks,
             MainRouteAuthors,
             is MainRouteAuthorDetail -> backStack.add(route)
 

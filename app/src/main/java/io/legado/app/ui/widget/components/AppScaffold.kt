@@ -356,10 +356,16 @@ fun AppScaffold(
                                         enabled = backgroundImageEnabled,
                                     )
                                 }
-                                content(
-                                    if (contentDrawsBehindBars) scaffoldPadding
-                                    else PaddingValues(0.dp)
-                                )
+                                // 正文位于 mochiBackdropSource 采样源内部：必须清掉页面级 LocalMochiBackdrop。
+                                // 否则正文里的 Mochi 玻璃控件（如 MochiSearchBar）会取样包含自身的源图层，
+                                // hwui 在 prepareTree 阶段无限递归直到 RenderThread 栈溢出（native 闪退）。
+                                // 浮层通过 LocalMochiBackdropRegistry 仍能取到页面来源，不受影响。
+                                CompositionLocalProvider(LocalMochiBackdrop provides null) {
+                                    content(
+                                        if (contentDrawsBehindBars) scaffoldPadding
+                                        else PaddingValues(0.dp)
+                                    )
+                                }
                             }
                             // 页面级浮层画在正文采样源之外。COUI 的玻璃材质会把正文图层画进自己的
                             // patch；浮层若留在采样源子树里，该图层就成为自己的子节点，hwui 的

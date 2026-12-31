@@ -27,9 +27,11 @@ import io.legado.app.domain.model.settings.AppShellSettings
 import io.legado.app.ui.main.MainDestination
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppScaffold
+import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.card.ReorderableSelectionItem
 import io.legado.app.ui.widget.components.coui.appVerticalScroll
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
+import io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout
 import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
 import io.legado.app.ui.widget.components.settingItem.SliderSettingItem
@@ -91,13 +93,12 @@ fun MainNavigationSettingsPage(
             )
         },
     ) { padding ->
-        Column(
+        SplicedColumnGroup(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = padding.calculateTopPadding())
                 .appVerticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             CompactDropdownSettingItem(
                 title = stringResource(R.string.default_home_page),
@@ -232,6 +233,11 @@ fun MainNavigationSettingsSheet(
         show = show,
         onDismissRequest = onDismissRequest,
         title = stringResource(R.string.nav_buttons_settings),
+        animateContentSize = false,
+        mochiLayout = MochiSheetLayout.FitContent,
+        mochiLargeAllowed = false,
+        mochiHalfScreenOnly = true,
+        mochiFixedBodyHeight = 420.dp,
     ) {
         Column(
             modifier = Modifier
@@ -264,7 +270,7 @@ fun MainNavigationSettingsSheet(
                 state = navigationListState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 400.dp),
+                    .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(

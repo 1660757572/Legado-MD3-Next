@@ -1013,7 +1013,7 @@ class HomeViewModel(
         author = author,
         origin = origin,
         coverPath = if (customCoverUrl.isNullOrEmpty()) coverUrl else customCoverUrl,
-        tags = (listOfNotNull(kind, customTag))
+        tags = (listOfNotNull(customTag, kind.takeUnless { config.hideSourceTags }))
             .flatMap { it.split(',', '，', '/', '|') }
             .map { it.trim() }
             .filter { it.isNotEmpty() }

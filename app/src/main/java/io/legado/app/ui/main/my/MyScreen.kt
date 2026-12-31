@@ -210,7 +210,7 @@ fun MyScreen(
                     onClick = { onNavigate(PrefClickEvent.OpenTagLibrary) }
                 )
                 ClickableSettingItem(
-                    title = stringResource(R.string.author),
+                    title = stringResource(R.string.author_category),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Person),
                     onClick = { onNavigate(PrefClickEvent.OpenAuthors) }
                 )

@@ -184,29 +184,8 @@ fun ReadRecordOverviewScreen(
     val gridState = rememberLazyStaggeredGridState()
     var showFavoriteRatingSheet by remember { mutableStateOf(false) }
     var showCardOrderSheet by remember { mutableStateOf(false) }
-    // rememberLazyListState 会通过 rememberSaveable 记住上次位置，导致从二级页返回时
-    // 总览页停在中间。每次进入本页强制回到顶部。
-    LaunchedEffect(Unit) {
-        listState.scrollToItem(0)
-        gridState.scrollToItem(0)
-    }
-    // 首页组件跳进来时本页通常已经在 pager 里组合过，`LaunchedEffect(Unit)` 不会再跑一次。
-    // 页面 LifecycleOwner 只在自己是当前页时处于 RESUMED，用 ON_RESUME 兜住
-    // 「从别的一级页/首页组件进来」和「从二级页返回」两种情况。
-    val pageLifecycle = LocalLifecycleOwner.current
-    var resumeTick by remember { mutableStateOf(0) }
-    DisposableEffect(pageLifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
-        }
-        pageLifecycle.lifecycle.addObserver(observer)
-        onDispose { pageLifecycle.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(resumeTick) {
-        if (resumeTick == 0) return@LaunchedEffect
-        listState.scrollToItem(0)
-        gridState.scrollToItem(0)
-    }
+    // 不在这里强制重置滚动位置：从书籍详情等二级页返回时保留用户原来的位置，
+    // 只有切换日/周/月/年周期导致卡片结构变化时才回到顶部。
     // 切换日/周/月/年周期时卡片结构会变，回到顶部；同一周期内前后翻日期保留当前位置，
     // 方便在榜单/日历同一屏位置对照前后两天的数据。
     LaunchedEffect(state.period) {

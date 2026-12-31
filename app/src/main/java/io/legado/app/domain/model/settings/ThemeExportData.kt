@@ -93,7 +93,6 @@ data class ThemeExportData(
     val topBarButtonStyle: String = "tonal",
     val mergeTopBarActions: Boolean = false,
     val mochiTopBarLiquidGlass: Boolean = true,
-    val mochiMergeTopBarActions: Boolean = false,
     val mochiScrollEdgeBlurEnabled: Boolean = true,
     val miuixTopBarLiquidGlass: Boolean = false,
     val useHyperOs4Components: Boolean = false,

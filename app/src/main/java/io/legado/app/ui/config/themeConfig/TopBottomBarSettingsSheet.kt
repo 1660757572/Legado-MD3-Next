@@ -24,6 +24,7 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.widget.components.AppScaffold
+import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.coui.appVerticalScroll
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
@@ -107,10 +108,7 @@ private fun TopBottomBarSettingsContent(
     fun updateTheme(transform: (ThemeSettings) -> ThemeSettings) =
         onIntent(ThemeConfigIntent.UpdateTheme(transform))
 
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+    SplicedColumnGroup(modifier = modifier) {
         if (!isMiuixEngine) {
             CompactSwitchSettingItem(
                 title = stringResource(R.string.use_flexible_top_bar),
@@ -151,14 +149,6 @@ private fun TopBottomBarSettingsContent(
                 enabled = nativeEffectsSupported,
                 onCheckedChange = { checked ->
                     updateTheme { it.copy(mochiTopBarLiquidGlass = checked) }
-                },
-            )
-            CompactSwitchSettingItem(
-                title = stringResource(R.string.merge_top_bar_actions),
-                description = stringResource(R.string.merge_top_bar_actions_summary),
-                checked = theme.mochiMergeTopBarActions,
-                onCheckedChange = { checked ->
-                    updateTheme { it.copy(mochiMergeTopBarActions = checked) }
                 },
             )
         }

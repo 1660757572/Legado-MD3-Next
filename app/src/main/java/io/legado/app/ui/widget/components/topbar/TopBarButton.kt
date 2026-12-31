@@ -76,8 +76,6 @@ import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.mochi.keyboardClick
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiBarButton
-import ui.feice.mochi.basic.MochiBarGroup
-import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.effect.elastic.mochiPressDeform
 import ui.feice.mochi.effect.glass.MochiGlassSurface
@@ -110,9 +108,6 @@ enum class TopBarButtonStyle(val storageValue: String) {
 
 /** M3 顶栏按钮是否共享一个容器。 */
 internal val LocalTopBarMergeState = staticCompositionLocalOf { false }
-
-/** Mochi 顶栏按钮合并开启时，向组内按钮暴露 MochiBarGroup 的 RowScope。 */
-internal val LocalMochiBarGroupScope = staticCompositionLocalOf<RowScope?> { null }
 
 @Composable
 private fun currentTopBarButtonStyle(): TopBarButtonStyle =
@@ -187,21 +182,12 @@ internal fun TopBarActionsRow(
 ) {
     val engine = LegadoTheme.composeEngine
     if (engine == ComposeEngine.Mochi) {
-        val mergeEnabled = LocalAppUiConfiguration.current.theme.mochiMergeTopBarActions
-        if (mergeEnabled) {
-            MochiBarGroup(modifier = modifier) {
-                CompositionLocalProvider(LocalMochiBarGroupScope provides this) {
-                    content()
-                }
-            }
-        } else {
-            Row(
-                modifier = modifier,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content,
-            )
-        }
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
         return
     }
     if (engine != ComposeEngine.Material) {
@@ -302,34 +288,6 @@ private fun TopBarButton(
         }
     }
     if (engine == ComposeEngine.Mochi) {
-        val groupScope = LocalMochiBarGroupScope.current
-        if (groupScope != null && onLongClick == null) {
-            with(groupScope) {
-                MochiBarGroupItem(
-                    onClick = onClick,
-                    modifier = modifier,
-                    contentKey = imageVector.name,
-                    width = if (text != null) 64.dp else 44.dp,
-                ) {
-                    if (text != null) {
-                        Text(
-                            text = text,
-                            color = MochiContentColor.current,
-                            style = LegadoTheme.typography.labelLarge,
-                            maxLines = 1,
-                        )
-                    } else {
-                        AppIcon(
-                            imageVector,
-                            contentDescription,
-                            Modifier.size(24.dp),
-                            tint = MochiContentColor.current,
-                        )
-                    }
-                }
-            }
-            return
-        }
         if (onLongClick == null) {
             // Match Catalog's 44dp bar surface. Pointer input still has Compose's
             // expanded touch target, without adding 2dp inside each 16dp edge margin.
@@ -589,22 +547,6 @@ fun TopBarActionSurface(
         }
     }
     if (engine == ComposeEngine.Mochi) {
-        val groupScope = LocalMochiBarGroupScope.current
-        if (groupScope != null && onLongClick == null) {
-            with(groupScope) {
-                MochiBarGroupItem(
-                    onClick = { if (enabled) onClick() },
-                    modifier = modifier,
-                    enabled = enabled,
-                    contentKey = contentKey ?: "topbar-action",
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides MochiContentColor.current) {
-                        content()
-                    }
-                }
-            }
-            return
-        }
         val buttonModifier = modifier
             .keyboardClick(enabled, onClick)
             .semantics(mergeDescendants = true) {

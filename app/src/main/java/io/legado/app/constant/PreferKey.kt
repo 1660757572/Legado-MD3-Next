@@ -277,7 +277,6 @@ object PreferKey {
     const val topBarButtonStyle = "topBarButtonStyle"
     const val mergeTopBarActions = "mergeTopBarActions"
     const val mochiTopBarLiquidGlass = "mochiTopBarLiquidGlass"
-    const val mochiMergeTopBarActions = "mochiMergeTopBarActions"
     const val mochiScrollEdgeBlurEnabled = "mochiScrollEdgeBlurEnabled"
     const val miuixTopBarLiquidGlass = "miuixTopBarLiquidGlass"
     const val useHyperOs4Components = "useHyperOs4Components"

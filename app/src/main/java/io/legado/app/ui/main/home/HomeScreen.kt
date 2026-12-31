@@ -112,6 +112,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -182,6 +183,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import coil3.ImageLoader
+import coil3.compose.AsyncImage
 import io.legado.app.ui.theme.rememberImageSeedColor
 import io.legado.app.ui.theme.forGlowTint
 import org.koin.compose.koinInject
@@ -2188,13 +2190,16 @@ private fun CarouselLargeCards(
             )
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val pageSpacing = 13.8.dp
             val cardWidth = (maxWidth - 64.dp).coerceAtLeast(200.dp)
             HorizontalPager(
                 state = pagerState,
                 overscrollEffect = null,
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                pageSpacing = 12.dp,
+                // 起始内边距与卡片间距相等：左侧上一张卡片的边缘刚好落在视口外，
+                // 只在右侧露出下一张卡片，形成单侧预览。
+                contentPadding = PaddingValues(start = pageSpacing, end = 50.dp),
+                pageSpacing = pageSpacing,
                 pageSize = PageSize.Fixed(cardWidth),
             ) { page ->
                 val book = books[page % books.size]
@@ -2212,8 +2217,9 @@ private fun CarouselLargeCards(
                 } else {
                     Color.hsl(hue, saturation, 0.90f)
                 }
-                val contentColor = if (LegadoTheme.isDark) {
-                    Color.White.copy(alpha = 0.92f)
+                val useLightText = ColorUtils.calculateLuminance(seed.toArgb()) < 0.55f
+                val contentColor = if (useLightText) {
+                    Color.White.copy(alpha = 0.94f)
                 } else {
                     Color(0xFF1D1B20)
                 }
@@ -2230,7 +2236,7 @@ private fun CarouselLargeCards(
                 } else {
                     Modifier
                 }
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(326.dp)
@@ -2244,84 +2250,114 @@ private fun CarouselLargeCards(
                         .semantics {
                             contentDescription = bookAccessibilityLabel(book.name, book.author)
                             role = Role.Button
-                        }
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        },
                 ) {
+                    val coverModel = book.coverPath
+                    if (!coverModel.isNullOrBlank()) {
+                        AsyncImage(
+                            model = coverModel,
+                            imageLoader = imageLoader,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    scaleX = 1.25f
+                                    scaleY = 1.25f
+                                }
+                                .blur(90.dp),
+                        )
+                    }
+                    // 20% 中性遮罩，压在模糊封面上保证文字可读性，不再用封面取色。
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
+                            .matchParentSize()
+                            .background(
+                                if (useLightText) Color.Black.copy(alpha = 0.20f)
+                                else Color.White.copy(alpha = 0.20f)
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
                             modifier = Modifier
-                                .height(148.dp)
-                                .aspectRatio(5f / 7f)
-                                .shadow(
-                                    elevation = 8.dp,
-                                    shape = RoundedCornerShape(12.dp),
-                                    clip = false,
-                                )
-                                .clip(RoundedCornerShape(12.dp)),
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            BookshelfCover(
-                                name = book.name,
-                                author = book.author,
-                                path = book.coverPath,
-                                sourceOrigin = book.origin,
-                                bookUrl = book.bookUrl,
-                                radius = 12.dp,
-                                modifier = Modifier.fillMaxSize(),
-                                coverModifier = Modifier.fillMaxSize(),
-                                crossfadeOnLoad = false,
-                                showSpine = false,
-                            )
-                        }
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                        thickness = 0.5.dp,
-                        color = contentColor.copy(alpha = 0.10f),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    AppText(
-                        text = book.name.wrapBookTitleAfterTenChars(),
-                        style = LegadoTheme.typography.titleMediumEmphasized,
-                        color = contentColor,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    AppText(
-                        text = book.author,
-                        style = LegadoTheme.typography.bodyMedium,
-                        color = contentColor.copy(alpha = 0.66f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (book.tags.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            book.tags.take(4).forEach { tag ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(contentColor.copy(alpha = 0.07f))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                ) {
-                                    AppText(
-                                        text = tag,
-                                        style = LegadoTheme.typography.labelSmall,
-                                        color = contentColor.copy(alpha = 0.72f),
-                                        maxLines = 1,
+                            Box(
+                                modifier = Modifier
+                                    .height(148.dp)
+                                    .aspectRatio(5f / 7f)
+                                    .shadow(
+                                        elevation = 8.dp,
+                                        shape = RoundedCornerShape(12.dp),
+                                        clip = false,
                                     )
+                                    .clip(RoundedCornerShape(12.dp)),
+                            ) {
+                                BookshelfCover(
+                                    name = book.name,
+                                    author = book.author,
+                                    path = book.coverPath,
+                                    sourceOrigin = book.origin,
+                                    bookUrl = book.bookUrl,
+                                    radius = 12.dp,
+                                    modifier = Modifier.fillMaxSize(),
+                                    coverModifier = Modifier.fillMaxSize(),
+                                    crossfadeOnLoad = false,
+                                    showSpine = false,
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                            thickness = 0.5.dp,
+                            color = contentColor.copy(alpha = 0.10f),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        AppText(
+                            text = book.name.wrapBookTitleAfterTenChars(),
+                            style = LegadoTheme.typography.titleMediumEmphasized,
+                            color = contentColor,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        AppText(
+                            text = book.author,
+                            style = LegadoTheme.typography.bodyMedium,
+                            color = contentColor.copy(alpha = 0.66f),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (book.tags.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                book.tags.take(4).forEach { tag ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(contentColor.copy(alpha = 0.07f))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    ) {
+                                        AppText(
+                                            text = tag,
+                                            style = LegadoTheme.typography.labelSmall,
+                                            color = contentColor.copy(alpha = 0.72f),
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
                             }
                         }
