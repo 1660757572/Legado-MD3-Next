@@ -1,16 +1,19 @@
 package io.legado.app.ui.book.info
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
@@ -25,10 +28,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.widget.components.CompactSearchField
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.card.SelectionItemCard
-import io.legado.app.ui.widget.components.checkBox.AppCheckbox
-import io.legado.app.ui.widget.components.icon.AppIcon
+import io.legado.app.ui.widget.components.image.cover.BookshelfCover
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.text.AppText
 
@@ -77,11 +80,24 @@ fun BookInfoSeriesSheet(
                             inSelectionMode = false,
                             onToggleSelection = { onBookClick(book) },
                             leadingContent = {
-                                AppIcon(
-                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                    contentDescription = null,
-                                    tint = LegadoTheme.colorScheme.primary,
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(36.dp)
+                                        .aspectRatio(5f / 7f),
+                                ) {
+                                    BookshelfCover(
+                                        name = book.name,
+                                        author = book.author,
+                                        path = book.coverPath,
+                                        sourceOrigin = book.origin,
+                                        radius = 8.dp,
+                                        modifier = Modifier.fillMaxSize(),
+                                        coverModifier = Modifier.fillMaxSize(),
+                                        bookUrl = book.bookUrl,
+                                        crossfadeOnLoad = false,
+                                        showSpine = false,
+                                    )
+                                }
                             },
                             containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
                         )
@@ -109,6 +125,18 @@ fun BookInfoSeriesPickerSheet(
             initialSelected.filter { it != currentBookUrl && it in candidateUrls }.toSet()
         )
     }
+    var query by remember(show, currentBookUrl) { mutableStateOf("") }
+    val filteredCandidates = remember(candidates, query) {
+        val keyword = query.trim()
+        if (keyword.isEmpty()) {
+            candidates
+        } else {
+            candidates.filter { book ->
+                book.name.contains(keyword, ignoreCase = true) ||
+                    book.author.contains(keyword, ignoreCase = true)
+            }
+        }
+    }
 
     AppModalBottomSheet(
         show = show,
@@ -123,6 +151,14 @@ fun BookInfoSeriesPickerSheet(
         },
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            CompactSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = stringResource(R.string.book_info_series_search_placeholder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+            )
             AppText(
                 text = stringResource(R.string.book_info_series_picker_summary, selected.size),
                 style = LegadoTheme.typography.bodySmall,
@@ -139,13 +175,23 @@ fun BookInfoSeriesPickerSheet(
                         .fillMaxWidth()
                         .padding(vertical = 28.dp),
                 )
+            } else if (filteredCandidates.isEmpty()) {
+                AppText(
+                    text = stringResource(R.string.book_info_series_search_empty),
+                    style = LegadoTheme.typography.bodyMedium,
+                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f, fill = false),
                     contentPadding = PaddingValues(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(candidates, key = { it.bookUrl }) { book ->
+                    items(filteredCandidates, key = { it.bookUrl }) { book ->
                         val isSelected = book.bookUrl in selected
                         SelectionItemCard(
                             title = book.name,
@@ -159,17 +205,25 @@ fun BookInfoSeriesPickerSheet(
                                     selected + book.bookUrl
                                 }
                             },
-                            leadingContent = {
-                                AppCheckbox(
-                                    checked = isSelected,
-                                    onCheckedChange = { checked ->
-                                        selected = if (checked) {
-                                            selected + book.bookUrl
-                                        } else {
-                                            selected - book.bookUrl
-                                        }
-                                    },
-                                )
+                            selectionLeadingContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .width(36.dp)
+                                        .aspectRatio(5f / 7f),
+                                ) {
+                                    BookshelfCover(
+                                        name = book.name,
+                                        author = book.author,
+                                        path = book.coverPath,
+                                        sourceOrigin = book.origin,
+                                        radius = 8.dp,
+                                        modifier = Modifier.fillMaxSize(),
+                                        coverModifier = Modifier.fillMaxSize(),
+                                        bookUrl = book.bookUrl,
+                                        crossfadeOnLoad = false,
+                                        showSpine = false,
+                                    )
+                                }
                             },
                             containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
                         )

@@ -174,6 +174,20 @@ data object MainRouteReadRecordOverview : MainRoute
 @Serializable
 data class MainRouteHomeBookList(val kind: String = "to_read") : MainRoute
 
+/** 阅读总览「我的最爱」的「查看更多」二级页。 */
+@Serializable
+data class MainRouteFavoriteBooks(
+    val period: String = "ALL",
+    val date: String = "",
+) : MainRoute
+
+/** 「我的 → 作者」列表与作者详情二级页。 */
+@Serializable
+data object MainRouteAuthors : MainRoute
+
+@Serializable
+data class MainRouteAuthorDetail(val author: String) : MainRoute
+
 @Serializable
 data class MainRouteCache(val groupId: Long) : MainRoute
 

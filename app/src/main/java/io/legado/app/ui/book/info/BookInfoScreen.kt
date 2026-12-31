@@ -631,6 +631,8 @@ private fun BookInfoScreenContent(
                                 onSourceClick = { onIntent(BookInfoIntent.ChangeSourceClick) },
                                 onReadClick = { onIntent(BookInfoIntent.ReadClick) },
                                 onSeriesClick = { onIntent(BookInfoIntent.SeriesBooksClick) },
+                                showSeriesButton = !state.privateLocked &&
+                                    state.seriesMemberUrls.any { it != book.bookUrl },
                                 readEnabled = !state.privateLocked,
                                 readSharedKey = book.bookUrl
                                     .takeIf { !state.privateLocked }
@@ -2787,6 +2789,7 @@ private fun BookInfoActions(
     onSourceClick: () -> Unit,
     onReadClick: () -> Unit,
     onSeriesClick: () -> Unit,
+    showSeriesButton: Boolean,
     readEnabled: Boolean,
     readSharedKey: String?,
     sharedTransitionScope: SharedTransitionScope?,
@@ -2896,22 +2899,24 @@ private fun BookInfoActions(
                     color = readContent,
                 )
             }
-            MochiIconButton(
-                onClick = onSeriesClick,
-                style = MochiButtonStyle.ProminentGlass,
-                colors = readButtonColors,
-                size = 52.dp,
-                modifier = Modifier.semantics {
-                    contentDescription = seriesLabel
-                },
-            ) {
-                MochiIonicon(
-                    name = "ellipsis-horizontal",
-                    contentDescription = null,
-                    style = MochiIconStyle.Filled,
-                    tint = readContent,
-                    size = 22.dp,
-                )
+            if (showSeriesButton) {
+                MochiIconButton(
+                    onClick = onSeriesClick,
+                    style = MochiButtonStyle.ProminentGlass,
+                    colors = readButtonColors,
+                    size = 52.dp,
+                    modifier = Modifier.semantics {
+                        contentDescription = seriesLabel
+                    },
+                ) {
+                    MochiIonicon(
+                        name = "ellipsis-horizontal",
+                        contentDescription = null,
+                        style = MochiIconStyle.Filled,
+                        tint = readContent,
+                        size = 22.dp,
+                    )
+                }
             }
             MochiIconButton(
                 onClick = onSourceClick,

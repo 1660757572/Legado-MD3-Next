@@ -286,6 +286,8 @@ import io.legado.app.ui.book.read.ReadBookViewModel
 import io.legado.app.ui.book.read.ReaderSessionViewModel
 import io.legado.app.ui.book.read.sheet.ReaderBookKnowledgeViewModel
 import io.legado.app.ui.book.readRecord.ReadRecordOverviewViewModel
+import io.legado.app.ui.book.readRecord.FavoriteBooksViewModel
+import io.legado.app.ui.main.authors.AuthorListViewModel
 import io.legado.app.ui.book.readRecord.ReadRecordViewModel
 import io.legado.app.ui.book.readaloud.cache.TtsCacheViewModel
 import io.legado.app.ui.book.readaloud.casting.BookVoiceCastingViewModel
@@ -652,6 +654,8 @@ val appModule = module {
     viewModelOf(::RuleSubViewModel)
     viewModelOf(::ReadRecordViewModel)
     viewModelOf(::ReadRecordOverviewViewModel)
+    viewModelOf(::FavoriteBooksViewModel)
+    viewModelOf(::AuthorListViewModel)
     viewModelOf(::ExploreShowViewModel)
     viewModelOf(::AchievementViewModel)
     viewModelOf(::MyViewModel)

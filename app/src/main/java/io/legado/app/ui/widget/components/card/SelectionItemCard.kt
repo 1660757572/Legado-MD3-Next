@@ -70,6 +70,7 @@ fun SelectionItemCard(
     elevation: Dp = 0.dp,
     onToggleSelection: () -> Unit = {},
     leadingContent: @Composable (() -> Unit)? = null,
+    selectionLeadingContent: @Composable (() -> Unit)? = null,
     onEnabledChange: ((Boolean) -> Unit)? = null,
     switchEnabled: Boolean = true,
     onClickEdit: (() -> Unit)? = null,
@@ -142,6 +143,7 @@ fun SelectionItemCard(
             isSelected = isSelected,
             inSelectionMode = inSelectionMode,
             leadingContent = leadingContent,
+            selectionLeadingContent = selectionLeadingContent,
             contentColor = resolvedContentColor,
             onEnabledChange = onEnabledChange,
             onClickEdit = onClickEdit,
@@ -187,6 +189,7 @@ fun SelectionItemCardContent(
     isSelected: Boolean = false,
     inSelectionMode: Boolean = false,
     leadingContent: @Composable (() -> Unit)? = null,
+    selectionLeadingContent: @Composable (() -> Unit)? = null,
     onEnabledChange: ((Boolean) -> Unit)? = null,
     switchEnabled: Boolean = true,
     onClickEdit: (() -> Unit)? = null,
@@ -219,12 +222,18 @@ fun SelectionItemCardContent(
                     label = "LeadingContent"
                 ) { selectionMode ->
                     if (selectionMode) {
-                        AppCheckbox(
-                            checked = isSelected,
-                            onCheckedChange = null,
-                            includeStateSemantics = false,
-                            modifier = Modifier.clearAndSetSemantics { }
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppCheckbox(
+                                checked = isSelected,
+                                onCheckedChange = null,
+                                includeStateSemantics = false,
+                                modifier = Modifier.clearAndSetSemantics { }
+                            )
+                            selectionLeadingContent?.invoke()
+                        }
                     } else {
                         leadingContent?.invoke()
                     }

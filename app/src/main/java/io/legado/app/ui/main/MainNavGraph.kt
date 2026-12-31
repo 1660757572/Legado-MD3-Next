@@ -138,6 +138,9 @@ import io.legado.app.ui.book.source.debug.BookSourceDebugViewModel
 import io.legado.app.ui.book.source.edit.BookSourceEditRoute
 import io.legado.app.ui.book.source.edit.BookSourceEditViewModel
 import io.legado.app.ui.book.source.manage.BookSourceRouteScreen
+import io.legado.app.ui.book.readRecord.FavoriteBooksRouteScreen
+import io.legado.app.ui.main.authors.AuthorDetailRouteScreen
+import io.legado.app.ui.main.authors.AuthorListRouteScreen
 import io.legado.app.ui.book.toc.TocIntent
 import io.legado.app.ui.book.toc.TocRouteScreen
 import io.legado.app.ui.book.toc.TocViewModel
@@ -688,6 +691,17 @@ fun MainActivity.mainEntryProvider(
                         }
                     )
                 )
+            },
+            onNavigateToFavoriteBooks = { period, date ->
+                onNavigateToRoute(
+                    MainRouteFavoriteBooks(
+                        period = period.name,
+                        date = date.toString(),
+                    )
+                )
+            },
+            onOpenAuthors = {
+                onNavigateToRoute(MainRouteAuthors)
             },
             onNavigateToHighlightTagRule = {
                 onNavigateToRoute(MainRouteHighlightTagRule)
@@ -1606,7 +1620,80 @@ fun MainActivity.mainEntryProvider(
                         onNavigateToRoute(MainRouteSearch(key = name))
                     }
                 }
-            }
+            },
+            onFavoriteBookClick = { favorite ->
+                onNavigateToRoute(
+                    MainRouteBookInfo(
+                        name = favorite.name,
+                        author = favorite.author,
+                        bookUrl = favorite.bookUrl,
+                        origin = favorite.origin,
+                        coverPath = favorite.coverPath,
+                        openRequestId = System.nanoTime(),
+                    )
+                )
+            },
+            onOpenFavoriteBooks = { period, date ->
+                onNavigateToRoute(
+                    MainRouteFavoriteBooks(
+                        period = period.name,
+                        date = date.toString(),
+                    )
+                )
+            },
+        )
+    }
+
+    entry<MainRouteFavoriteBooks> { route ->
+        val period = runCatching {
+            io.legado.app.ui.book.readRecord.ReadPeriod.valueOf(route.period)
+        }.getOrDefault(io.legado.app.ui.book.readRecord.ReadPeriod.ALL)
+        val date = runCatching { java.time.LocalDate.parse(route.date) }
+            .getOrDefault(java.time.LocalDate.now())
+        FavoriteBooksRouteScreen(
+            period = period,
+            referenceDate = date,
+            onBackClick = { onNavigateBack() },
+            onBookClick = { book ->
+                onNavigateToRoute(
+                    MainRouteBookInfo(
+                        name = book.name,
+                        author = book.author,
+                        bookUrl = book.bookUrl,
+                        origin = book.origin,
+                        coverPath = book.coverPath,
+                        openRequestId = System.nanoTime(),
+                    )
+                )
+            },
+        )
+    }
+
+    entry<MainRouteAuthors> {
+        AuthorListRouteScreen(
+            onBackClick = { onNavigateBack() },
+            onAuthorClick = { author ->
+                onNavigateToRoute(MainRouteAuthorDetail(author))
+            },
+        )
+    }
+
+    entry<MainRouteAuthorDetail> { route ->
+        AuthorDetailRouteScreen(
+            author = route.author,
+            onBackClick = { onNavigateBack() },
+            onBookClick = { book ->
+                onNavigateToRoute(
+                    MainRouteBookInfo(
+                        name = book.name,
+                        author = book.author,
+                        bookUrl = book.bookUrl,
+                        origin = book.origin,
+                        coverPath = book.coverPath,
+                        openRequestId = System.nanoTime(),
+                    )
+                )
+            },
         )
     }
 

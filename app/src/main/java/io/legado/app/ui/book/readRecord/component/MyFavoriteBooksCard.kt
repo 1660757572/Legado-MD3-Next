@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -33,7 +34,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
+import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.AppThemeMode
 import io.legado.app.ui.widget.components.book.bookRatingRangeLabel
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.card.GlassCard
@@ -59,9 +63,11 @@ fun MyFavoriteBooksCard(
     minRating: Float,
     onBookClick: (ReadFavoriteBookUi) -> Unit,
     onEditRating: () -> Unit,
+    onOpenMore: () -> Unit,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp? = null,
 ) {
+    val previewBooks = books.take(FAVORITE_GRID_COLUMNS * FAVORITE_GRID_MAX_ROWS)
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
@@ -108,7 +114,7 @@ fun MyFavoriteBooksCard(
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    books.chunked(FAVORITE_GRID_COLUMNS).forEach { rowBooks ->
+                    previewBooks.chunked(FAVORITE_GRID_COLUMNS).forEach { rowBooks ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -123,6 +129,41 @@ fun MyFavoriteBooksCard(
                             repeat(FAVORITE_GRID_COLUMNS - rowBooks.size) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
+                        }
+                    }
+                    if (books.size > previewBooks.size) {
+                        val monochrome =
+                            ThemeResolver.resolveThemeMode(
+                                LocalAppUiConfiguration.current.theme.appTheme
+                            ) == AppThemeMode.Monochrome
+                        val lightBackground =
+                            LegadoTheme.colorScheme.background.luminance() > 0.5f
+                        val moreContainer = when {
+                            !monochrome -> LegadoTheme.colorScheme.primary
+                            lightBackground -> Color.Black
+                            else -> Color.White
+                        }
+                        val moreContent = when {
+                            !monochrome -> LegadoTheme.colorScheme.onPrimary
+                            lightBackground -> Color.White
+                            else -> Color.Black
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(moreContainer)
+                                .clickable { onOpenMore() },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            AppText(
+                                text = stringResource(R.string.to_read_list_view_more),
+                                style = LegadoTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = moreContent,
+                            )
                         }
                     }
                 }
@@ -186,3 +227,4 @@ private fun FavoriteBookCell(
 }
 
 private const val FAVORITE_GRID_COLUMNS = 3
+private const val FAVORITE_GRID_MAX_ROWS = 2

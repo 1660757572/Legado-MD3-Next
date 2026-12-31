@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
@@ -207,6 +208,11 @@ fun MyScreen(
                     title = stringResource(R.string.tag_library),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Label),
                     onClick = { onNavigate(PrefClickEvent.OpenTagLibrary) }
+                )
+                ClickableSettingItem(
+                    title = stringResource(R.string.author),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.Person),
+                    onClick = { onNavigate(PrefClickEvent.OpenAuthors) }
                 )
             }
 

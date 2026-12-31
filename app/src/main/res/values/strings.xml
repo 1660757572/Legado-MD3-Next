@@ -4453,4 +4453,9 @@
     <string name="book_info_series_none_candidates">No other shelf books available to select</string>
     <string name="book_info_series_saved">Series books saved</string>
     <string name="book_info_series_cleared">Removed from series</string>
+    <string name="book_info_series_search_placeholder">Search title or author</string>
+    <string name="book_info_series_search_empty">No matching books</string>
+    <string name="read_record_edit_card_order">Edit card order</string>
+    <string name="read_record_card_order_title">Customize card order</string>
+    <string name="author_books_empty">No shelf authors yet</string>
 </resources>

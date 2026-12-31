@@ -35,7 +35,7 @@ class GetReadRecordOverviewUseCase {
         /** 书架「在读」系统分组计数；传 null 时回落到阅读记录内的在读数。 */
         shelfReadingBooks: Int? = null,
     ): ReadRecordOverviewUiState {
-        val (startDate, endDate) = getPeriodRange(period, refDate)
+        val (startDate, endDate) = periodRange(period, refDate)
 
         // 「关闭阅读记录」的书不进入任何统计：历史记录仍保留，移出隐私分组后重新出现。
         val disabledKeys = ReadRecordPrivacy.disabledKeys(allBooks)
@@ -365,7 +365,7 @@ class GetReadRecordOverviewUseCase {
             .distinct()
     }
 
-    private fun getPeriodRange(period: ReadPeriod, refDate: LocalDate): Pair<LocalDate, LocalDate> {
+    fun periodRange(period: ReadPeriod, refDate: LocalDate): Pair<LocalDate, LocalDate> {
         return when (period) {
             ReadPeriod.DAY -> refDate to refDate
             ReadPeriod.WEEK -> {

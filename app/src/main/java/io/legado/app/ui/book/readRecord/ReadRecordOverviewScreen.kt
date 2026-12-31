@@ -43,7 +43,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -78,6 +81,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.utils.formatReadDurationInHours
+import io.legado.app.ui.book.readRecord.component.ReadFavoriteBookUi
 import io.legado.app.ui.book.readRecord.component.ReadingCategoryRankingCard
 import io.legado.app.ui.book.readRecord.component.ReadingPeriodShareCard
 import io.legado.app.ui.book.readRecord.component.ReadingTimeBarChartCard
@@ -98,6 +102,8 @@ import io.legado.app.ui.theme.rememberImageSeedColor
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.widget.components.button.series.MediumPlainButton
+import io.legado.app.ui.widget.components.button.series.SmallPlainButton
+import io.legado.app.help.config.ReadRecordOverviewCardKey
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout
 import io.legado.app.ui.widget.components.book.BookRatingRangeSheet
@@ -133,7 +139,9 @@ fun ReadRecordOverviewRouteScreen(
     viewModel: ReadRecordOverviewViewModel = koinViewModel(),
     onBackClick: () -> Unit,
     showBackButton: Boolean = true,
-    onBookClick: (String, String) -> Unit
+    onBookClick: (String, String) -> Unit,
+    onFavoriteBookClick: (ReadFavoriteBookUi) -> Unit = {},
+    onOpenFavoriteBooks: (ReadPeriod, LocalDate) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ReadRecordOverviewScreen(
@@ -143,6 +151,8 @@ fun ReadRecordOverviewRouteScreen(
         onBackClick = onBackClick,
         showBackButton = showBackButton,
         onBookClick = onBookClick,
+        onFavoriteBookClick = onFavoriteBookClick,
+        onOpenFavoriteBooks = onOpenFavoriteBooks,
     )
 }
 
@@ -155,6 +165,8 @@ fun ReadRecordOverviewScreen(
     onBackClick: () -> Unit,
     showBackButton: Boolean = true,
     onBookClick: (String, String) -> Unit,
+    onFavoriteBookClick: (ReadFavoriteBookUi) -> Unit = {},
+    onOpenFavoriteBooks: (ReadPeriod, LocalDate) -> Unit = { _, _ -> },
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val configuration = LocalConfiguration.current
@@ -162,6 +174,7 @@ fun ReadRecordOverviewScreen(
     val listState = rememberLazyListState()
     val gridState = rememberLazyStaggeredGridState()
     var showFavoriteRatingSheet by remember { mutableStateOf(false) }
+    var showCardOrderSheet by remember { mutableStateOf(false) }
     // rememberLazyListState 会通过 rememberSaveable 记住上次位置，导致从二级页返回时
     // 总览页停在中间。每次进入本页强制回到顶部。
     LaunchedEffect(Unit) {
@@ -197,6 +210,34 @@ fun ReadRecordOverviewScreen(
     // 总览是带底部悬浮导航栏的主页签页：Scaffold 的 bottom padding 只包含系统栏，
     // 不含那层自绘悬浮底栏，必须用宿主下发的 LocalBottomOverlayPadding 才对得上。
     val bottomOverlay = LocalBottomOverlayPadding.current
+    val visibleCards = buildList {
+        if (state.period == ReadPeriod.ALL && state.shelfProgress.total > 0) {
+            add(ReadRecordOverviewCardKey.ShelfProgress)
+        }
+        if (
+            state.period == ReadPeriod.ALL ||
+            state.period == ReadPeriod.MONTH ||
+            state.period == ReadPeriod.YEAR
+        ) {
+            add(ReadRecordOverviewCardKey.FavoriteBooks)
+        }
+        if (state.period == ReadPeriod.DAY) {
+            if (state.hasTimeOfDayData) add(ReadRecordOverviewCardKey.TimeOfDay)
+        } else if (state.dailyTimeData.isNotEmpty()) {
+            add(ReadRecordOverviewCardKey.DailyBarChart)
+        }
+        if (state.period != ReadPeriod.DAY && state.hasTimeOfDayData) {
+            add(ReadRecordOverviewCardKey.TimeOfDay)
+        }
+        add(ReadRecordOverviewCardKey.Stats)
+        if (state.hasTimeOfDayData) add(ReadRecordOverviewCardKey.PeriodShare)
+        add(ReadRecordOverviewCardKey.Heatmap)
+        if (state.topBooks.isNotEmpty()) add(ReadRecordOverviewCardKey.TopBooks)
+        if (state.categoryRankings.isNotEmpty()) add(ReadRecordOverviewCardKey.CategoryRanking)
+        add(ReadRecordOverviewCardKey.Calendar)
+    }
+    val cardOrderIndex = state.cardOrder.withIndex().associate { it.value to it.index }
+    val cards = visibleCards.sortedBy { cardOrderIndex[it] ?: Int.MAX_VALUE }
 
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -207,6 +248,13 @@ fun ReadRecordOverviewScreen(
                 isContentScrolled = !isLandscape && listState.canScrollBackward,
                 navigationIcon = {
                     if (showBackButton) TopBarNavigationButton(onClick = onBackClick)
+                },
+                actions = {
+                    SmallPlainButton(
+                        onClick = { showCardOrderSheet = true },
+                        icon = Icons.Default.Edit,
+                        contentDescription = stringResource(R.string.read_record_edit_card_order),
+                    )
                 },
                 // 周期/日期切换必须留在顶栏槽位：Miuix 的 AppScaffold 把 `LocalMiuixBarBackdrop`
                 // 提供给整棵树，正文所在的 Box 就是这份 layer backdrop 的录制源。`AppTabRow`
@@ -246,42 +294,6 @@ fun ReadRecordOverviewScreen(
                 contentAlpha.snapTo(1f)
             }
         }
-        val cards = buildList {
-            if (state.period == ReadPeriod.DAY) {
-                if (state.hasTimeOfDayData) add(OverviewCardType.TimeOfDay)
-            } else if (state.dailyTimeData.isNotEmpty()) {
-                add(OverviewCardType.DailyBarChart)
-            }
-            if (state.period != ReadPeriod.DAY && state.hasTimeOfDayData) {
-                add(OverviewCardType.TimeOfDay)
-            }
-            // 总视图额外给一张「书架完成进度」，排在阅读时段（占比）之上。
-            if (state.period == ReadPeriod.ALL && state.shelfProgress.total > 0) {
-                val timeOfDayIndex = indexOf(OverviewCardType.TimeOfDay)
-                if (timeOfDayIndex >= 0) {
-                    add(timeOfDayIndex, OverviewCardType.ShelfProgress)
-                } else {
-                    add(OverviewCardType.ShelfProgress)
-                }
-            }
-            // 「我的最爱」同样只在总视图出现，紧跟在书架完成进度之后。
-            if (state.period == ReadPeriod.ALL) {
-                val shelfIndex = indexOf(OverviewCardType.ShelfProgress)
-                val insertIndex = if (shelfIndex >= 0) {
-                    shelfIndex + 1
-                } else {
-                    indexOf(OverviewCardType.TimeOfDay).takeIf { it >= 0 } ?: size
-                }
-                add(insertIndex.coerceIn(0, size), OverviewCardType.FavoriteBooks)
-            }
-            add(OverviewCardType.Stats)
-            if (state.hasTimeOfDayData) add(OverviewCardType.PeriodShare)
-            add(OverviewCardType.Heatmap)
-            if (state.topBooks.isNotEmpty()) add(OverviewCardType.TopBooks)
-            if (state.categoryRankings.isNotEmpty()) add(OverviewCardType.CategoryRanking)
-            add(OverviewCardType.Calendar)
-        }
-
         if (state.isLoading) {
             ReadRecordOverviewSkeleton(
                 isLandscape = isLandscape,
@@ -320,6 +332,8 @@ fun ReadRecordOverviewScreen(
                         onIntent = onIntent,
                         loadBookCover = loadBookCover,
                         onBookClick = onBookClick,
+                        onFavoriteBookClick = onFavoriteBookClick,
+                        onOpenFavoriteBooks = onOpenFavoriteBooks,
                         onEditFavoriteRating = { showFavoriteRatingSheet = true },
                         horizontalPadding = 0.dp,
                     )
@@ -349,6 +363,8 @@ fun ReadRecordOverviewScreen(
                         onIntent = onIntent,
                         loadBookCover = loadBookCover,
                         onBookClick = onBookClick,
+                        onFavoriteBookClick = onFavoriteBookClick,
+                        onOpenFavoriteBooks = onOpenFavoriteBooks,
                         onEditFavoriteRating = { showFavoriteRatingSheet = true },
                     )
                 }
@@ -363,6 +379,93 @@ fun ReadRecordOverviewScreen(
             onIntent(ReadRecordOverviewIntent.SetFavoriteMinRating(rating))
         },
     )
+    OverviewCardOrderSheet(
+        show = showCardOrderSheet,
+        cards = cards,
+        cardOrder = state.cardOrder,
+        onDismissRequest = { showCardOrderSheet = false },
+        onMove = { key, moveUp ->
+            val visibleOrder = cards.toMutableList()
+            val index = visibleOrder.indexOf(key)
+            val target = index + if (moveUp) -1 else 1
+            if (index >= 0 && target in visibleOrder.indices) {
+                val tmp = visibleOrder[index]
+                visibleOrder[index] = visibleOrder[target]
+                visibleOrder[target] = tmp
+                val merged = state.cardOrder.toMutableList()
+                val positions = merged.indices.filter { merged[it] in cards }
+                positions.forEachIndexed { i, pos -> merged[pos] = visibleOrder[i] }
+                onIntent(ReadRecordOverviewIntent.SetCardOrder(merged))
+            }
+        },
+    )
+}
+
+@Composable
+private fun OverviewCardOrderSheet(
+    show: Boolean,
+    cards: List<ReadRecordOverviewCardKey>,
+    cardOrder: List<ReadRecordOverviewCardKey>,
+    onDismissRequest: () -> Unit,
+    onMove: (ReadRecordOverviewCardKey, Boolean) -> Unit,
+) {
+    AppModalBottomSheet(
+        show = show,
+        onDismissRequest = onDismissRequest,
+        title = stringResource(R.string.read_record_card_order_title),
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+            contentPadding = PaddingValues(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(cards.size, key = { cards[it].name }) { index ->
+                val key = cards[index]
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(LegadoTheme.colorScheme.surfaceContainerLow)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    AppText(
+                        text = stringResource(overviewCardTitleRes(key)),
+                        style = LegadoTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SmallPlainButton(
+                        onClick = { onMove(key, true) },
+                        enabled = index > 0,
+                        icon = Icons.Default.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.a11y_move_up),
+                    )
+                    SmallPlainButton(
+                        onClick = { onMove(key, false) },
+                        enabled = index < cards.lastIndex,
+                        icon = Icons.Default.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.a11y_move_down),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun overviewCardTitleRes(key: ReadRecordOverviewCardKey): Int = when (key) {
+    ReadRecordOverviewCardKey.ShelfProgress -> R.string.shelf_progress_title
+    ReadRecordOverviewCardKey.FavoriteBooks -> R.string.read_record_my_favorites
+    ReadRecordOverviewCardKey.DailyBarChart -> R.string.reading_time_distribution
+    ReadRecordOverviewCardKey.TimeOfDay -> R.string.reading_time_of_day
+    ReadRecordOverviewCardKey.Stats -> R.string.reading_data
+    ReadRecordOverviewCardKey.PeriodShare -> R.string.reading_period_share
+    ReadRecordOverviewCardKey.Heatmap -> R.string.reading_heatmap
+    ReadRecordOverviewCardKey.TopBooks -> R.string.reading_time_ranking
+    ReadRecordOverviewCardKey.CategoryRanking -> R.string.reading_category_ranking
+    ReadRecordOverviewCardKey.Calendar -> R.string.reading_calendar
 }
 
 @Composable
@@ -631,44 +734,34 @@ fun DateNavigator(
     }
 }
 
-private enum class OverviewCardType {
-    ShelfProgress,
-    FavoriteBooks,
-    TimeOfDay,
-    DailyBarChart,
-    Stats,
-    PeriodShare,
-    Heatmap,
-    TopBooks,
-    CategoryRanking,
-    Calendar,
-}
-
 @Composable
 private fun OverviewCardContent(
-    type: OverviewCardType,
+    type: ReadRecordOverviewCardKey,
     state: ReadRecordOverviewUiState,
     onIntent: (ReadRecordOverviewIntent) -> Unit,
     loadBookCover: suspend (String, String) -> String?,
     onBookClick: (String, String) -> Unit,
+    onFavoriteBookClick: (ReadFavoriteBookUi) -> Unit,
+    onOpenFavoriteBooks: (ReadPeriod, LocalDate) -> Unit,
     onEditFavoriteRating: () -> Unit,
     horizontalPadding: Dp? = null,
 ) {
     when (type) {
-        OverviewCardType.ShelfProgress -> ShelfProgressCard(
+        ReadRecordOverviewCardKey.ShelfProgress -> ShelfProgressCard(
             stat = state.shelfProgress,
             horizontalPadding = horizontalPadding,
         )
 
-        OverviewCardType.FavoriteBooks -> MyFavoriteBooksCard(
+        ReadRecordOverviewCardKey.FavoriteBooks -> MyFavoriteBooksCard(
             books = state.favoriteBooks,
             minRating = state.favoriteMinRating,
-            onBookClick = { book -> onBookClick(book.name, book.author) },
+            onBookClick = onFavoriteBookClick,
             onEditRating = onEditFavoriteRating,
+            onOpenMore = { onOpenFavoriteBooks(state.period, state.referenceDate) },
             horizontalPadding = horizontalPadding,
         )
 
-        OverviewCardType.TimeOfDay -> ReadingTimeOfDayCard(
+        ReadRecordOverviewCardKey.TimeOfDay -> ReadingTimeOfDayCard(
             hourlyMillis = state.hourlyMillis,
             mostReadHour = state.mostReadHour,
             mostReadDayPart = state.mostReadDayPart,
@@ -677,13 +770,13 @@ private fun OverviewCardContent(
             horizontalPadding = horizontalPadding,
         )
 
-        OverviewCardType.DailyBarChart -> ReadingTimeBarChartCard(
+        ReadRecordOverviewCardKey.DailyBarChart -> ReadingTimeBarChartCard(
             data = state.dailyTimeData,
             period = state.period,
             horizontalPadding = horizontalPadding,
         )
 
-        OverviewCardType.Stats -> {
+        ReadRecordOverviewCardKey.Stats -> {
             val stats = buildList {
                 add(
                     StatItem(
@@ -748,21 +841,21 @@ private fun OverviewCardContent(
             )
         }
 
-        OverviewCardType.PeriodShare -> ReadingPeriodShareCard(
+        ReadRecordOverviewCardKey.PeriodShare -> ReadingPeriodShareCard(
             hourlyMillis = state.hourlyMillis,
             horizontalPadding = horizontalPadding,
         )
 
-        OverviewCardType.Heatmap -> HeatmapCard(state, horizontalPadding = horizontalPadding)
+        ReadRecordOverviewCardKey.Heatmap -> HeatmapCard(state, horizontalPadding = horizontalPadding)
 
-        OverviewCardType.TopBooks -> TopReadingListCard(
+        ReadRecordOverviewCardKey.TopBooks -> TopReadingListCard(
             state.topBooks,
             loadBookCover,
             onBookClick,
             horizontalPadding = horizontalPadding,
         )
 
-        OverviewCardType.CategoryRanking -> ReadingCategoryRankingCard(
+        ReadRecordOverviewCardKey.CategoryRanking -> ReadingCategoryRankingCard(
             items = state.categoryRankings,
             totalTime = state.totalTime,
             horizontalPadding = horizontalPadding,
@@ -772,7 +865,7 @@ private fun OverviewCardContent(
             },
         )
 
-        OverviewCardType.Calendar -> ReadingCalendarCard(
+        ReadRecordOverviewCardKey.Calendar -> ReadingCalendarCard(
             state,
             loadBookCover,
             horizontalPadding = horizontalPadding,

@@ -32,6 +32,7 @@ sealed class PrefClickEvent {
     object OpenReplaceRules : PrefClickEvent()
     object OpenHighlightTagRule : PrefClickEvent()
     object OpenTagLibrary : PrefClickEvent()
+    object OpenAuthors : PrefClickEvent()
     object OpenTxtTocRule : PrefClickEvent()
     object OpenDictRule : PrefClickEvent()
     object OpenAllBookmark : PrefClickEvent()

@@ -19,6 +19,8 @@ import io.legado.app.domain.model.isPrivateBook
 import io.legado.app.domain.usecase.readRecord.GetReadRecordOverviewUseCase
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.help.config.BookRatings
+import io.legado.app.help.config.ReadRecordOverviewCardKey
+import io.legado.app.help.config.ReadRecordOverviewCardOrder
 import io.legado.app.ui.book.readRecord.component.ReadFavoriteBookUi
 import io.legado.app.ui.book.readRecord.component.ShelfProgressStat
 import io.legado.app.ui.book.readRecord.component.toShelfProgressStat
@@ -65,9 +67,11 @@ data class ReadRecordOverviewUiState(
     /** 未按「排除分类」过滤的完整排行，供编辑面板列出所有分类。 */
     val allCategoryRankings: List<ReadCategoryRanking> = emptyList(),
     val dailyGoalMinutes: Int = DEFAULT_DAILY_READING_GOAL_MINUTES,
-    /** 总视图「我的最爱」：书架上评分达到所选范围的书。 */
+    /** 「我的最爱」：总视图为高评分书架上书；月/年视图限定该周期内读过的书。 */
     val favoriteBooks: List<ReadFavoriteBookUi> = emptyList(),
     val favoriteMinRating: Float = DEFAULT_BOOK_RATING_RANGE_MIN,
+    /** 用户自定义的卡片排列顺序。 */
+    val cardOrder: List<ReadRecordOverviewCardKey> = ReadRecordOverviewCardKey.entries.toList(),
 ) {
     val hasTimeOfDayData: Boolean
         get() = hourlyMillis.sum() > 0L
@@ -105,18 +109,11 @@ private data class OverviewSource(
     val dailyGoalMinutes: Int,
 )
 
-private data class FavoriteConfig(
-    val minRating: Float,
-    val ratings: Map<String, Float>,
-    val privateBookUrls: Set<String>,
-    val privateGroupMask: Long,
-)
-
 private data class OverviewInputs(
     val source: OverviewSource,
     val shelfCounts: ShelfProgressCounts,
     val excludedTags: Set<String>,
-    val favoriteConfig: FavoriteConfig,
+    val favoriteConfig: FavoriteBooksConfig,
 )
 
 class ReadRecordOverviewViewModel(
@@ -160,13 +157,16 @@ class ReadRecordOverviewViewModel(
         privateContentGateway.flowPrivateBookUrls(),
         privateGroupMaskFlow,
     ) { minRating, _, privateBookUrls, privateGroupMask ->
-        FavoriteConfig(
+        FavoriteBooksConfig(
             minRating = minRating,
             ratings = BookRatings.all(),
             privateBookUrls = privateBookUrls,
             privateGroupMask = privateGroupMask,
         )
     }
+
+    private val cardOrderFlow = ReadRecordOverviewCardOrder.changes
+        .map { ReadRecordOverviewCardOrder.order() }
 
     val uiState: StateFlow<ReadRecordOverviewUiState> = combine(
         _period,
@@ -179,7 +179,8 @@ class ReadRecordOverviewViewModel(
         ) { data, shelfCounts, excludedTags, favorites ->
             OverviewInputs(data, shelfCounts, excludedTags, favorites)
         },
-    ) { period, refDate, inputs ->
+        cardOrderFlow,
+    ) { period, refDate, inputs, cardOrder ->
         val (data, shelfCounts, excludedTags, favoriteConfig) = inputs
         val overview = getReadRecordOverviewUseCase(
             period = period,
@@ -192,32 +193,14 @@ class ReadRecordOverviewViewModel(
             shelfFinishedBooks = shelfCounts.finished,
             shelfReadingBooks = shelfCounts.reading,
         )
-        val ratings = favoriteConfig.ratings
-        val favoriteBooks = data.allBooks.asSequence()
-            .filter { book ->
-                !book.isNotShelf &&
-                    (ratings[book.bookUrl] ?: 0f) >= favoriteConfig.minRating &&
-                    !isPrivateBook(
-                        bookUrl = book.bookUrl,
-                        group = book.group,
-                        privateBookUrls = favoriteConfig.privateBookUrls,
-                        privateGroupMask = favoriteConfig.privateGroupMask,
-                    )
-            }
-            .sortedWith(
-                compareByDescending<Book> { ratings[it.bookUrl] ?: 0f }
-                    .thenByDescending { it.durChapterTime }
-            )
-            .map { book ->
-                ReadFavoriteBookUi(
-                    bookUrl = book.bookUrl,
-                    name = book.name,
-                    author = book.author,
-                    origin = book.origin,
-                    coverPath = book.getDisplayCover(),
-                )
-            }
-            .toList()
+        val favoriteBooks = computeFavoriteBooks(
+            allBooks = data.allBooks,
+            details = data.details,
+            config = favoriteConfig,
+            period = period,
+            referenceDate = refDate,
+            periodRange = getReadRecordOverviewUseCase::periodRange,
+        )
         overview.copy(
             isLoading = false,
             shelfProgress = shelfCounts.toShelfProgressStat(),
@@ -226,6 +209,7 @@ class ReadRecordOverviewViewModel(
             categoryRankings = overview.categoryRankings.filterNot { it.tag in excludedTags },
             favoriteBooks = favoriteBooks,
             favoriteMinRating = favoriteConfig.minRating,
+            cardOrder = cardOrder,
         )
     }
         // 总览聚合要遍历全部阅读会话和整架书：默认跑在 viewModelScope（主线程）上，
@@ -260,6 +244,9 @@ class ReadRecordOverviewViewModel(
                 viewModelScope.launch {
                     homeDashboardGateway.updateFavoriteMinRating(intent.rating)
                 }
+            }
+            is ReadRecordOverviewIntent.SetCardOrder -> {
+                ReadRecordOverviewCardOrder.setOrder(intent.order)
             }
         }
     }
@@ -309,6 +296,10 @@ sealed interface ReadRecordOverviewIntent {
 
     /** 「我的最爱」选择评分范围，立即持久化。 */
     data class SetFavoriteMinRating(val rating: Float) : ReadRecordOverviewIntent
+
+    data class SetCardOrder(
+        val order: List<ReadRecordOverviewCardKey>,
+    ) : ReadRecordOverviewIntent
 }
 
 sealed interface ReadRecordOverviewEffect

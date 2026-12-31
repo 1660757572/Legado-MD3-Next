@@ -241,6 +241,11 @@ fun MainScreen(
     onNavigateToHomeBookList: (
         io.legado.app.ui.main.home.HomeBookListKind,
     ) -> Unit = {},
+    onNavigateToFavoriteBooks: (
+        io.legado.app.ui.book.readRecord.ReadPeriod,
+        java.time.LocalDate,
+    ) -> Unit = { _, _ -> },
+    onOpenAuthors: () -> Unit = {},
     onNavigateToHighlightTagRule: () -> Unit,
     onNavigateToTagLibrary: () -> Unit,
     onNavigateToDictRule: () -> Unit,
@@ -1057,6 +1062,17 @@ fun MainScreen(
                                         }
                                     }
                                 },
+                                onFavoriteBookClick = { favorite ->
+                                    onNavigateToBookInfo(
+                                        favorite.name,
+                                        favorite.author,
+                                        favorite.bookUrl,
+                                        favorite.origin,
+                                        favorite.coverPath,
+                                        null,
+                                    )
+                                },
+                                onOpenFavoriteBooks = onNavigateToFavoriteBooks,
                             )
                             MainDestination.Achievement -> AchievementRouteScreen(
                                 onBackClick = {},
@@ -1081,6 +1097,7 @@ fun MainScreen(
                                         PrefClickEvent.OpenTxtTocRule -> onNavigateToTxtTocRule()
                                         PrefClickEvent.OpenAllBookmark -> onNavigateToAllBookmark()
                                         PrefClickEvent.OpenAchievement -> onNavigateToAchievement()
+                                        PrefClickEvent.OpenAuthors -> onOpenAuthors()
                                         else -> onIntent(MainUiIntent.HandlePreferenceClick(event))
                                     }
                                 }
