@@ -127,7 +127,10 @@ internal class MainPaneEntryProviderScope(
                 T::class == MainRouteTagLibrary::class ||
                 T::class == MainRouteAiChat::class ||
                 T::class == MainRouteAllBookmark::class ||
-                T::class == MainRouteAbout::class ->
+                T::class == MainRouteAbout::class ||
+                T::class == MainRouteFavoriteBooks::class ||
+                T::class == MainRouteAuthors::class ||
+                T::class == MainRouteAuthorDetail::class ->
                 ListDetailSceneStrategy.detailPane()
             T::class.isSettingsPaneRoute() -> ListDetailSceneStrategy.listAndDetailPane()
             else -> emptyMap()

@@ -107,7 +107,7 @@ class HomeDashboardRepository(
         localPreferencesRepository.getInt(CAROUSEL_STYLE_KEY, 0)
 
     override suspend fun updateCarouselStyle(style: Int) {
-        localPreferencesRepository.putInt(CAROUSEL_STYLE_KEY, style.coerceIn(0, 2))
+        localPreferencesRepository.putInt(CAROUSEL_STYLE_KEY, style.coerceIn(0, 3))
     }
 
     override fun observeRecentProgressStyle(): Flow<Int> =

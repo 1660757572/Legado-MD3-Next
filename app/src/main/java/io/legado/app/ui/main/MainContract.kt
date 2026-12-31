@@ -42,7 +42,7 @@ data class MainUiState(
         MainDestination.Rss -> navIconRss
         MainDestination.My -> navIconMy
         MainDestination.Statistics, MainDestination.Achievement,
-        MainDestination.Notes -> ""
+        MainDestination.Notes, MainDestination.Authors -> ""
     }
 
     fun selectedCustomIconPath(destination: MainDestination): String = when (destination) {
@@ -52,7 +52,7 @@ data class MainUiState(
         MainDestination.Rss -> navIconRssSelected
         MainDestination.My -> navIconMySelected
         MainDestination.Statistics, MainDestination.Achievement,
-        MainDestination.Notes -> ""
+        MainDestination.Notes, MainDestination.Authors -> ""
     }
 }
 

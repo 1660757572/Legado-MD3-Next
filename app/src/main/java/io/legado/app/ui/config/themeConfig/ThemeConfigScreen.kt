@@ -112,6 +112,8 @@ fun ThemeConfigScreen(
     onNavigateToCustomTheme: () -> Unit,
     onNavigateToThemeManage: () -> Unit,
     onNavigateToCoverCorner: () -> Unit,
+    onNavigateToMainNavigation: () -> Unit,
+    onNavigateToTopBottomBar: () -> Unit,
 ) {
     val appShell = state.appShell
     val theme = state.theme
@@ -487,9 +489,7 @@ fun ThemeConfigScreen(
                         ClickableSettingItem(
                             title = stringResource(R.string.main_navigation_settings),
                             description = stringResource(R.string.main_navigation_settings_summary),
-                            onClick = {
-                                onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.MainNavigation))
-                            },
+                            onClick = onNavigateToMainNavigation,
                         )
                     }
                     SearchableSetting("theme.show_status") {
@@ -530,9 +530,7 @@ fun ThemeConfigScreen(
                         ClickableSettingItem(
                             title = stringResource(R.string.top_bottom_bar_settings),
                             description = stringResource(R.string.top_bottom_bar_settings_summary),
-                            onClick = {
-                                onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.TopBottomBar))
-                            },
+                            onClick = onNavigateToTopBottomBar,
                         )
                     }
                     SearchableSetting("theme.tabletInterface") {
@@ -678,41 +676,6 @@ fun ThemeConfigScreen(
                                 updateTheme { it.copy(hapticFeedbackEnabled = value) }
                             }
                         )
-                    }
-                }
-
-                // COUI / Miuix 的模糊是外观本身，不能关闭；只有 Material / Mochi 保留开关。
-                if (composeEngine == ComposeEngine.Material || composeEngine == ComposeEngine.Mochi) {
-                    SplicedColumnGroup(title = stringResource(R.string.blur_effects)) {
-                        val isMochi = composeEngine == ComposeEngine.Mochi
-                        val blurSupported = if (isMochi) {
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                        } else {
-                            true
-                        }
-                        val blurEnabled = if (isMochi) theme.mochiScrollEdgeBlurEnabled else theme.enableBlur
-                        SearchableSetting("theme.is_blur_enable") {
-                            SwitchSettingItem(
-                                title = stringResource(R.string.is_blur_enable),
-                                checked = blurSupported && blurEnabled,
-                                enabled = blurSupported,
-                                onCheckedChange = { enabled ->
-                                    if (isMochi) updateTheme { it.copy(mochiScrollEdgeBlurEnabled = enabled) }
-                                    else onIntent(ThemeConfigIntent.SetBlurEnabled(enabled))
-                                }
-                            )
-                        }
-                        AnimatedVisibility(visible = !isMochi && blurSupported && theme.enableBlur) {
-                            SearchableSetting("theme.is_blur_progressive_enable") {
-                                SwitchSettingItem(
-                                    title = stringResource(R.string.is_blur_progressive_enable),
-                                    checked = theme.enableProgressiveBlur,
-                                    onCheckedChange = { value ->
-                                        updateTheme { it.copy(enableProgressiveBlur = value) }
-                                    }
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -1142,38 +1105,6 @@ fun ThemeConfigScreen(
         onRemoveLight = { removeImage(false) },
         onRemoveDark = { removeImage(true) },
     )
-
-    MainNavigationSettingsSheet(
-        show = state.activeSheet == ThemeConfigSheet.MainNavigation,
-        settings = appShell,
-        onDismissRequest = { onIntent(ThemeConfigIntent.DismissSheet) },
-        onSetVisible = { route, visible ->
-            onIntent(ThemeConfigIntent.SetMainDestinationVisible(route, visible))
-        },
-        onSetOrder = { onIntent(ThemeConfigIntent.SetMainNavigationOrder(it)) },
-        onSetDefault = { onIntent(ThemeConfigIntent.SetDefaultHomePage(it)) },
-        onRequestNavigationIcon = { onIntent(ThemeConfigIntent.RequestNavigationIcon(it)) },
-        onClearNavigationIcon = { onIntent(ThemeConfigIntent.SelectNavigationIcon(it, "")) },
-        onSetLabelVisibilityMode = {
-            onIntent(ThemeConfigIntent.SetLabelVisibilityMode(it))
-        },
-        onSetMochiSelectedLabelLayout = {
-            onIntent(ThemeConfigIntent.SetMochiSelectedLabelLayout(it))
-        },
-        onSetMochiNavBarHeight = {
-            onIntent(ThemeConfigIntent.SetMochiNavBarHeight(it))
-        },
-    )
-
-    TopBottomBarSettingsSheet(
-        show = state.activeSheet == ThemeConfigSheet.TopBottomBar,
-        appShell = appShell,
-        theme = theme,
-        isMiuixEngine = ThemeResolver.resolveComposeEngine(appShell.composeEngine) == ComposeEngine.Miuix,
-        onDismissRequest = { onIntent(ThemeConfigIntent.DismissSheet) },
-        onIntent = onIntent,
-    )
-
 
     LauncherIconPickerSheet(
         show = state.activeSheet == ThemeConfigSheet.LauncherIcon,

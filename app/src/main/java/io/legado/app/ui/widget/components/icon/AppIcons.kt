@@ -364,6 +364,7 @@ object AppIcons {
                 MainDestination.My -> MiuixIcons.Regular.Settings
                 MainDestination.Statistics -> MiuixIcons.Regular.Settings
                 MainDestination.Achievement -> MiuixIcons.Regular.Favorites
+                MainDestination.Authors -> MiuixIcons.Regular.ContactsBook
             }
 
             ComposeEngine.Coui -> when (destination) {
@@ -379,6 +380,7 @@ object AppIcons {
                 MainDestination.My -> CouiIcons.Filled.UserCircle
                 MainDestination.Statistics -> CouiIcons.Filled.Grid
                 MainDestination.Achievement -> CouiIcons.Filled.UserCircle
+                MainDestination.Authors -> CouiIcons.Filled.UserCircle
             }
 
             ComposeEngine.Mochi -> {
@@ -394,6 +396,8 @@ object AppIcons {
                     MainDestination.My -> mochi("person", Icons.Default.Person, style)
                     MainDestination.Statistics -> mochi("stats-chart", Icons.Default.Star, style)
                     MainDestination.Achievement -> mochi("medal", Icons.Default.Star, style)
+                    MainDestination.Authors ->
+                        mochi("people", Icons.Default.Person, style)
                 }
             }
 
@@ -411,6 +415,7 @@ object AppIcons {
                 MainDestination.My -> if (selected) Icons.Default.Person else Icons.Outlined.Person
                 MainDestination.Statistics -> Icons.Default.Star
                 MainDestination.Achievement -> Icons.Default.Star
+                MainDestination.Authors -> if (selected) Icons.Default.Person else Icons.Outlined.Person
             }
         }
     }

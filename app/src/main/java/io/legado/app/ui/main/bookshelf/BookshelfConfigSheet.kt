@@ -843,6 +843,16 @@ fun BookshelfConfigSheet(
 
             CompactSwitchSettingItem(
                 cornerRadius = BookshelfSheetCardCorner,
+                title = stringResource(R.string.show_rating_badge),
+                checked = settings.showRatingBadge,
+                color = LegadoTheme.colorScheme.surface,
+                onCheckedChange = { value ->
+                    onUpdate { it.copy(showRatingBadge = value) }
+                }
+            )
+
+            CompactSwitchSettingItem(
+                cornerRadius = BookshelfSheetCardCorner,
                 title = stringResource(R.string.show_wait_up_count),
                 checked = settings.showWaitUpCount,
                 color = LegadoTheme.colorScheme.surface,

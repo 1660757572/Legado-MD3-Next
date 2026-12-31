@@ -316,6 +316,7 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     showNotes = compatDsBoolean(PreferKey.showNotes) ?: true,
     showStatistics = compatDsBoolean(PreferKey.showStatistics) ?: false,
     showAchievement = compatDsBoolean(PreferKey.showAchievement) ?: false,
+    showAuthors = compatDsBoolean(PreferKey.showAuthors) ?: false,
     // 大屏首次启动默认收起系统状态栏和手势条，把整块屏幕留给内容；
     // 手机仍默认显示，用户手动改过之后以偏好值为准。
     showStatusBar = compatDsBoolean(PreferKey.showStatusBar) ?: !appCtx.isPad,
@@ -377,6 +378,7 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.showNotes to showNotes,
     PreferKey.showStatistics to showStatistics,
     PreferKey.showAchievement to showAchievement,
+    PreferKey.showAuthors to showAuthors,
     PreferKey.showStatusBar to showStatusBar,
     PreferKey.showNavigationBar to showNavigationBar,
     PreferKey.swipeAnimation to swipeAnimation,
@@ -465,6 +467,7 @@ internal fun Preferences.toThemeSettings(): ThemeSettings = ThemeSettings(
     topBarButtonStyle = compatDsString(PreferKey.topBarButtonStyle) ?: "tonal",
     mergeTopBarActions = compatDsBoolean(PreferKey.mergeTopBarActions) ?: false,
     mochiTopBarLiquidGlass = compatDsBoolean(PreferKey.mochiTopBarLiquidGlass) ?: true,
+    mochiMergeTopBarActions = compatDsBoolean(PreferKey.mochiMergeTopBarActions) ?: false,
     mochiScrollEdgeBlurEnabled = compatDsBoolean(PreferKey.mochiScrollEdgeBlurEnabled) ?: true,
     miuixTopBarLiquidGlass = compatDsBoolean(PreferKey.miuixTopBarLiquidGlass) ?: false,
     useHyperOs4Components = compatDsBoolean(PreferKey.useHyperOs4Components) ?: false,
@@ -583,6 +586,7 @@ internal fun ThemeSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.topBarButtonStyle to topBarButtonStyle,
     PreferKey.mergeTopBarActions to mergeTopBarActions,
     PreferKey.mochiTopBarLiquidGlass to mochiTopBarLiquidGlass,
+    PreferKey.mochiMergeTopBarActions to mochiMergeTopBarActions,
     PreferKey.mochiScrollEdgeBlurEnabled to mochiScrollEdgeBlurEnabled,
     PreferKey.miuixTopBarLiquidGlass to miuixTopBarLiquidGlass,
     PreferKey.useHyperOs4Components to useHyperOs4Components,

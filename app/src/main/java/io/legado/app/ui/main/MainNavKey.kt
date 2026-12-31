@@ -144,6 +144,12 @@ data object MainRouteSettingsThemeManage : MainRoute
 data object MainRouteSettingsThemeCoverCorner : MainRoute
 
 @Serializable
+data object MainRouteSettingsMainNavigation : MainRoute
+
+@Serializable
+data object MainRouteSettingsTopBottomBar : MainRoute
+
+@Serializable
 data object MainRouteSettingsBubble : MainRoute
 
 @Serializable

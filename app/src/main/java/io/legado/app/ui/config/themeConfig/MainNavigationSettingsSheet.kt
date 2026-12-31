@@ -2,12 +2,15 @@ package io.legado.app.ui.config.themeConfig
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -22,11 +26,16 @@ import io.legado.app.R
 import io.legado.app.domain.model.settings.AppShellSettings
 import io.legado.app.ui.main.MainDestination
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.card.ReorderableSelectionItem
+import io.legado.app.ui.widget.components.coui.appVerticalScroll
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
 import io.legado.app.ui.widget.components.settingItem.SliderSettingItem
+import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
+import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
+import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import io.legado.app.utils.move
 import io.legado.app.utils.toastOnUi
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -34,11 +43,15 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 private const val MAX_PHONE_NAV_ITEMS = 5
 private const val MAX_MOCHI_ICON_ONLY_NAV_ITEMS = 6
 
+/**
+ * 「首页与导航」二级页：默认首页、标签样式、标签栏高度等；
+ * 导航栏按钮的顺序、启用和图标收纳到「导航栏按钮」sheet 中。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainNavigationSettingsSheet(
-    show: Boolean,
+fun MainNavigationSettingsPage(
     settings: AppShellSettings,
-    onDismissRequest: () -> Unit,
+    onBackClick: () -> Unit,
     onSetVisible: (String, Boolean) -> Unit,
     onSetOrder: (String) -> Unit,
     onSetDefault: (String) -> Unit,
@@ -47,6 +60,115 @@ fun MainNavigationSettingsSheet(
     onSetLabelVisibilityMode: (String) -> Unit,
     onSetMochiSelectedLabelLayout: (String) -> Unit,
     onSetMochiNavBarHeight: (Int) -> Unit,
+) {
+    val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
+    var showNavButtons by remember { mutableStateOf(false) }
+
+    fun isRouteVisible(route: String): Boolean = when (route) {
+        MainDestination.Home.route -> settings.showHome
+        MainDestination.Explore.route -> settings.showDiscovery
+        MainDestination.Rss.route -> settings.showRss
+        MainDestination.Notes.route -> settings.showNotes
+        MainDestination.Statistics.route -> settings.showStatistics
+        MainDestination.Achievement.route -> settings.showAchievement
+        MainDestination.Authors.route -> settings.showAuthors
+        else -> true
+    }
+    val ordered = MainDestination.ordered(settings.mainNavigationOrder)
+    val visibleItems = ordered.filter { isRouteVisible(it.route) }
+    val hiddenItems = ordered.filterNot { isRouteVisible(it.route) }
+    val selectedDefault = settings.defaultHomePage.takeIf { route ->
+        visibleItems.any { it.route == route }
+    } ?: MainDestination.Bookshelf.route
+
+    AppScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            GlassMediumFlexibleTopAppBar(
+                title = stringResource(R.string.main_navigation_settings),
+                scrollBehavior = scrollBehavior,
+                navigationIcon = { TopBarNavigationButton(onClick = onBackClick) },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = padding.calculateTopPadding())
+                .appVerticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            CompactDropdownSettingItem(
+                title = stringResource(R.string.default_home_page),
+                selectedValue = selectedDefault,
+                displayEntries = visibleItems.map { stringResource(it.labelId) }.toTypedArray(),
+                entryValues = visibleItems.map { it.route }.toTypedArray(),
+                onValueChange = onSetDefault,
+            )
+            CompactDropdownSettingItem(
+                title = stringResource(R.string.nav_label_mode),
+                selectedValue = settings.labelVisibilityMode,
+                displayEntries = stringArrayResource(R.array.label_vis_mode),
+                entryValues = stringArrayResource(R.array.label_vis_mode_value),
+                onValueChange = onSetLabelVisibilityMode,
+            )
+            if (settings.composeEngine.equals("mochi", ignoreCase = true)) {
+                if (settings.labelVisibilityMode == "selected") {
+                    CompactDropdownSettingItem(
+                        title = stringResource(R.string.mochi_selected_label_layout),
+                        selectedValue = settings.mochiSelectedLabelLayout,
+                        displayEntries = stringArrayResource(R.array.mochi_selected_label_layout_entries),
+                        entryValues = stringArrayResource(R.array.mochi_selected_label_layout_values),
+                        onValueChange = onSetMochiSelectedLabelLayout,
+                    )
+                }
+                SliderSettingItem(
+                    title = stringResource(R.string.mochi_nav_bar_height),
+                    description = stringResource(R.string.mochi_nav_bar_height_summary),
+                    value = settings.mochiNavBarHeight.toFloat(),
+                    defaultValue = 64f,
+                    valueRange = 52f..72f,
+                    steps = 19,
+                    valueLabel = { "${it.toInt()} dp" },
+                    onValueChange = { onSetMochiNavBarHeight(it.toInt()) },
+                )
+            }
+            CompactClickableSettingItem(
+                title = stringResource(R.string.nav_buttons_settings),
+                description = stringResource(
+                    R.string.nav_buttons_settings_summary,
+                    visibleItems.size,
+                    hiddenItems.size,
+                ),
+                onClick = { showNavButtons = true },
+            )
+        }
+    }
+
+    MainNavigationSettingsSheet(
+        show = showNavButtons,
+        settings = settings,
+        onDismissRequest = { showNavButtons = false },
+        onSetVisible = onSetVisible,
+        onSetOrder = onSetOrder,
+        onRequestNavigationIcon = onRequestNavigationIcon,
+        onClearNavigationIcon = onClearNavigationIcon,
+    )
+}
+
+/**
+ * 「导航栏按钮」sheet：调整导航栏按钮顺序、启用/隐藏以及自定义图标。
+ */
+@Composable
+fun MainNavigationSettingsSheet(
+    show: Boolean,
+    settings: AppShellSettings,
+    onDismissRequest: () -> Unit,
+    onSetVisible: (String, Boolean) -> Unit,
+    onSetOrder: (String) -> Unit,
+    onRequestNavigationIcon: (String) -> Unit,
+    onClearNavigationIcon: (String) -> Unit,
 ) {
     var showNavigationIcons by remember(show) { mutableStateOf(false) }
     var navigationItems by remember(show) {
@@ -73,17 +195,15 @@ fun MainNavigationSettingsSheet(
         MainDestination.Notes.route -> settings.showNotes
         MainDestination.Statistics.route -> settings.showStatistics
         MainDestination.Achievement.route -> settings.showAchievement
+        MainDestination.Authors.route -> settings.showAuthors
         else -> true
     }
-
-    fun getVisibilityForRoute(route: String): Boolean = isRouteVisible(route)
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val isLargeScreen = configuration.screenWidthDp >= 600 ||
         configuration.smallestScreenWidthDp >= 600
     val visibleItems = navigationItems.filter { isRouteVisible(it.route) }
-    // Mochi 栏在「仅图标」模式下每项更窄，允许放 6 个；带文字时仍按手机的 5 个上限。
     val mochiIconOnly = settings.composeEngine.equals("mochi", ignoreCase = true) &&
         settings.labelVisibilityMode == "unlabeled"
     val maxVisibleItems = when {
@@ -107,14 +227,11 @@ fun MainNavigationSettingsSheet(
     }
 
     val hiddenItems = navigationItems.filter { !isRouteVisible(it.route) }
-    val selectedDefault = settings.defaultHomePage.takeIf { route ->
-        visibleItems.any { it.route == route }
-    } ?: MainDestination.Bookshelf.route
 
     AppModalBottomSheet(
         show = show,
         onDismissRequest = onDismissRequest,
-        title = stringResource(R.string.main_navigation_settings),
+        title = stringResource(R.string.nav_buttons_settings),
     ) {
         Column(
             modifier = Modifier
@@ -122,42 +239,6 @@ fun MainNavigationSettingsSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            CompactDropdownSettingItem(
-                title = stringResource(R.string.default_home_page),
-                selectedValue = selectedDefault,
-                displayEntries = visibleItems.map { stringResource(it.labelId) }.toTypedArray(),
-                entryValues = visibleItems.map { it.route }.toTypedArray(),
-                onValueChange = onSetDefault,
-            )
-            CompactDropdownSettingItem(
-                title = stringResource(R.string.nav_label_mode),
-                selectedValue = settings.labelVisibilityMode,
-                displayEntries = stringArrayResource(R.array.label_vis_mode),
-                entryValues = stringArrayResource(R.array.label_vis_mode_value),
-                onValueChange = onSetLabelVisibilityMode,
-            )
-            if (settings.composeEngine.equals("mochi", ignoreCase = true)) {
-                if (settings.labelVisibilityMode == "selected") {
-                    CompactDropdownSettingItem(
-                        title = stringResource(R.string.mochi_selected_label_layout),
-                        selectedValue = settings.mochiSelectedLabelLayout,
-                        displayEntries = stringArrayResource(R.array.mochi_selected_label_layout_entries),
-                        entryValues = stringArrayResource(R.array.mochi_selected_label_layout_values),
-                        onValueChange = onSetMochiSelectedLabelLayout,
-                    )
-                }
-                // 标签栏高度：附件条内容也按同一比例缩放，见 MainScreen 的 mochiNavScale。
-                SliderSettingItem(
-                    title = stringResource(R.string.mochi_nav_bar_height),
-                    description = stringResource(R.string.mochi_nav_bar_height_summary),
-                    value = settings.mochiNavBarHeight.toFloat(),
-                    defaultValue = 64f,
-                    valueRange = 52f..72f,
-                    steps = 19,
-                    valueLabel = { "${it.toInt()} dp" },
-                    onValueChange = { onSetMochiNavBarHeight(it.toInt()) },
-                )
-            }
             val customIconCount = listOf(
                 settings.navIconHome,
                 settings.navIconBookshelf,
@@ -206,8 +287,6 @@ fun MainNavigationSettingsSheet(
                         title = stringResource(destination.labelId),
                         isEnabled = true,
                         containerColor = LegadoTheme.colorScheme.onSheetContent,
-                        // 「我的」固定启用，只允许排序；其余项达到上限（默认 5，
-                        // Mochi 仅图标模式下 6）后禁用关闭开关。
                         onEnabledChange = if (destination == MainDestination.My) null else {
                             { setVisibilityForRoute(destination.route, false) }
                         },

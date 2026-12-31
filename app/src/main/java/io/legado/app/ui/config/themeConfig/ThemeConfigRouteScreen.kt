@@ -28,6 +28,8 @@ fun ThemeConfigRouteScreen(
     onNavigateToCustomTheme: () -> Unit,
     onNavigateToThemeManage: () -> Unit,
     onNavigateToCoverCorner: () -> Unit,
+    onNavigateToMainNavigation: () -> Unit = {},
+    onNavigateToTopBottomBar: () -> Unit = {},
     viewModel: ThemeConfigViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
@@ -133,5 +135,7 @@ fun ThemeConfigRouteScreen(
         onNavigateToCustomTheme = onNavigateToCustomTheme,
         onNavigateToThemeManage = onNavigateToThemeManage,
         onNavigateToCoverCorner = onNavigateToCoverCorner,
+        onNavigateToMainNavigation = onNavigateToMainNavigation,
+        onNavigateToTopBottomBar = onNavigateToTopBottomBar,
     )
 }

@@ -138,7 +138,10 @@ fun ThemeManageScreen(
                     )
                 }
 
-                items(filteredSavedThemes, key = { it.name }) { theme ->
+                items(filteredSavedThemes.size, key = { index ->
+                    "${index}:${filteredSavedThemes[index].name}"
+                }) { index ->
+                    val theme = filteredSavedThemes[index]
                     SavedThemeItem(
                         theme = theme,
                         onApply = { onIntent(ThemeManageIntent.OpenApplyDialog(theme)) },

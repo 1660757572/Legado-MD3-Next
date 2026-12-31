@@ -372,6 +372,9 @@ class ThemeConfigViewModel(
             MainDestination.Achievement.route -> { current ->
                 current.copy(showAchievement = intent.visible)
             }
+            MainDestination.Authors.route -> { current ->
+                current.copy(showAuthors = intent.visible)
+            }
             else -> return
         }
         updateAppShell(transform = transform)

@@ -48,9 +48,14 @@ sealed class MainDestination(
         labelId = R.string.achievement
     )
 
+    object Authors : MainDestination(
+        route = "authors",
+        labelId = R.string.author
+    )
+
     companion object {
         val mainDestinations = persistentListOf<MainDestination>(
-            Home, Bookshelf, Explore, Notes, Rss, My, Statistics, Achievement
+            Home, Bookshelf, Explore, Notes, Rss, My, Statistics, Achievement, Authors
         )
 
         fun ordered(order: String): List<MainDestination> {

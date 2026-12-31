@@ -109,6 +109,7 @@ import io.legado.app.feature.explore.ExploreMainRoute
 import io.legado.app.ui.book.readRecord.ReadRecordOverviewRouteScreen
 import io.legado.app.ui.book.bookmark.AllBookmarkRouteScreen
 import io.legado.app.ui.main.achievement.AchievementRouteScreen
+import io.legado.app.ui.main.authors.AuthorListRouteScreen
 import io.legado.app.ui.book.readaloud.ReadAloudBarCapsuleEndPadding
 import io.legado.app.ui.book.readaloud.ReadAloudBarCapsuleSize
 import io.legado.app.ui.book.readaloud.ReadAloudBarCapsuleSlot
@@ -246,6 +247,7 @@ fun MainScreen(
         java.time.LocalDate,
     ) -> Unit = { _, _ -> },
     onOpenAuthors: () -> Unit = {},
+    onOpenAuthorDetail: (String) -> Unit = {},
     onNavigateToHighlightTagRule: () -> Unit,
     onNavigateToTagLibrary: () -> Unit,
     onNavigateToDictRule: () -> Unit,
@@ -1082,6 +1084,11 @@ fun MainScreen(
                                 onBack = {},
                                 showBackButton = false,
                             )
+                            MainDestination.Authors -> AuthorListRouteScreen(
+                                onBackClick = {},
+                                showBackButton = false,
+                                onAuthorClick = onOpenAuthorDetail,
+                            )
                             MainDestination.My -> MyRouteScreen(
                                 onOpenSettings = onOpenSettings,
                                 onNavigateToChat = onNavigateToChat,
@@ -1463,6 +1470,7 @@ private fun NavigationIcon(
             MainDestination.My -> "person"
             MainDestination.Statistics -> "stats-chart"
             MainDestination.Achievement -> "medal"
+            MainDestination.Authors -> "people"
         }
         MochiIonicon(
             name = mochiName,

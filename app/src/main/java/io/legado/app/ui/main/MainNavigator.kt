@@ -475,6 +475,12 @@ object MainNavigator {
                 }
             }
 
+            // 阅读总览「我的最爱」二级页、「我的 → 作者」及其作者详情二级页。
+            // 都是普通压栈页，返回时回到进入前的页面；漏注册会导致点击完全无响应。
+            MainRouteFavoriteBooks,
+            MainRouteAuthors,
+            is MainRouteAuthorDetail -> backStack.add(route)
+
             MainRouteReadRecordOverview -> {
                 if (currentRoute == MainRouteHome || currentRoute == MainRouteReadRecord) {
                     backStack.add(route)

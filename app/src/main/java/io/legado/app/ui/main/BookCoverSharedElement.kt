@@ -24,6 +24,12 @@ fun bookInfoCoverSharedElementKey(bookUrl: String, openRequestId: Long = 0L): St
         if (openRequestId == 0L) key else "$key:request:$openRequestId"
     }
 
+fun homeCarouselCardSharedElementKey(bookUrl: String): String =
+    "home-carousel-card:$bookUrl"
+
+fun isHomeCarouselCardSharedElementKey(key: String?): Boolean =
+    key?.startsWith("home-carousel-card:") == true
+
 /**
  * 详情页 / 首页入口的「开始阅读」按钮 → 阅读页正文的展开锚点；独立于封面键，避免封面隐藏时断链。
  *

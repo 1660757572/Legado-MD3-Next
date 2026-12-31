@@ -129,6 +129,7 @@ data class HomeCarouselBookUi(
     val author: String,
     val origin: String?,
     val coverPath: String?,
+    val tags: List<String> = emptyList(),
 )
 
 @Stable

@@ -183,6 +183,7 @@ import io.legado.app.ui.association.OnLineImportActivity
 import io.legado.app.ui.main.homepage.modules.BannerModule
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.main.readerStartButtonSharedElementKey
+import io.legado.app.ui.main.isHomeCarouselCardSharedElementKey
 import io.legado.app.ui.book.knowledge.BookEventRecordCard
 import io.legado.app.ui.book.read.ReaderAiChatRequest
 import io.legado.app.ui.book.read.ReaderAiChatSheet
@@ -291,6 +292,8 @@ fun BookInfoScreen(
     sharedCoverKey: String? = null,
 ) {
     val waitForSharedTransition = sharedCoverKey != null && animatedVisibilityScope != null
+    val pageSharedKey = sharedCoverKey?.takeIf(::isHomeCarouselCardSharedElementKey)
+    val coverSharedKey = sharedCoverKey?.takeIf { pageSharedKey == null }
     val transition = animatedVisibilityScope?.transition
     val transitionSettled = transition?.let {
         it.currentState == EnterExitState.Visible &&
@@ -347,7 +350,8 @@ fun BookInfoScreen(
             onBack = onBack,
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
-            sharedCoverKey = sharedCoverKey,
+            sharedCoverKey = coverSharedKey,
+            pageSharedKey = pageSharedKey,
             backdropStyle = backdropStyle,
             usesDefaultCover = usesDefaultCover,
             onOpenExplore = onOpenExplore,
@@ -400,6 +404,7 @@ private fun BookInfoScreenContent(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     sharedCoverKey: String?,
+    pageSharedKey: String? = null,
     backdropStyle: BookInfoBackdropStyle?,
     usesDefaultCover: Boolean,
     onNetworkCoverLoadError: (String?) -> Unit,
@@ -522,9 +527,22 @@ private fun BookInfoScreenContent(
     // 详情页固定底色：白天用略低于纯白的纸色，避免大面积纯白刺眼；夜间保持纯黑。
     val fixedPageBackground = if (LegadoTheme.isDark) Color.Black else Color(0xFFF9F9F9)
 
+    val pageSharedModifier = if (pageSharedKey != null && sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) {
+            Modifier.sharedBounds(
+                sharedContentState = rememberSharedContentState(pageSharedKey),
+                animatedVisibilityScope = animatedVisibilityScope,
+                clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(24.dp)),
+            )
+        }
+    } else {
+        Modifier
+    }
+
     AppScaffold(
         modifier = Modifier
             .fillMaxSize()
+            .then(pageSharedModifier)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             BookInfoTransparentTopAppBar(

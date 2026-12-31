@@ -4458,4 +4458,10 @@
     <string name="read_record_edit_card_order">Edit card order</string>
     <string name="read_record_card_order_title">Customize card order</string>
     <string name="author_books_empty">No shelf authors yet</string>
+    <string name="home_carousel_style_large">Large card</string>
+    <string name="show_rating_badge">Show rating badge</string>
+    <string name="merge_top_bar_actions_summary">Combine top bar action buttons into one Mochi bar group</string>
+    <string name="nav_buttons_settings">Navigation buttons</string>
+    <string name="nav_buttons_settings_summary">%1$d shown, %2$d hidden</string>
+    <string name="theme_manage_load_failed">Failed to load saved themes</string>
 </resources>

@@ -47,6 +47,7 @@ data class ThemeSettings(
     val topBarButtonStyle: String = "tonal",
     val mergeTopBarActions: Boolean = false,
     val mochiTopBarLiquidGlass: Boolean = true,
+    val mochiMergeTopBarActions: Boolean = false,
     val mochiScrollEdgeBlurEnabled: Boolean = true,
     /** Legacy value for older builds. Current top bars use [useHyperOs4Components]. */
     val miuixTopBarLiquidGlass: Boolean = false,

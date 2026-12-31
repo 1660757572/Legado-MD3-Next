@@ -75,20 +75,39 @@ class ThemeManageViewModel(
     private fun loadSavedThemes() {
         launchExclusive {
             _uiState.update { it.copy(loading = true) }
-            val themes = themePackageManager.loadSavedThemes()
-            val hasLegacyThemes = themePackageManager.hasLegacySavedThemes()
-            _uiState.update {
-                it.copy(
-                    loading = false,
-                    savedThemes = themes.toImmutableList(),
-                    hasLegacyThemes = hasLegacyThemes,
-                )
+            val result = runCatching {
+                val themes = themePackageManager.loadSavedThemes()
+                val hasLegacyThemes = runCatching {
+                    themePackageManager.hasLegacySavedThemes()
+                }.getOrDefault(false)
+                themes to hasLegacyThemes
             }
+            result.fold(
+                onSuccess = { (themes, hasLegacyThemes) ->
+                    _uiState.update {
+                        it.copy(
+                            loading = false,
+                            savedThemes = themes.toImmutableList(),
+                            hasLegacyThemes = hasLegacyThemes,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(loading = false, savedThemes = persistentListOf<SavedTheme>()) }
+                    _effects.tryEmit(
+                        ThemeManageEffect.ShowResult(
+                            messageRes = R.string.theme_manage_load_failed,
+                            detail = error.localizedMessage,
+                        )
+                    )
+                },
+            )
         }
     }
 
     private suspend fun refreshSavedThemes() {
-        val themes = themePackageManager.loadSavedThemes()
+        val themes = runCatching { themePackageManager.loadSavedThemes() }
+            .getOrDefault(emptyList())
         _uiState.update {
             it.copy(
                 loading = false,

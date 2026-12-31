@@ -870,7 +870,7 @@ fun BookItem(
     val unreadText = if (settings.showUnread && unreadCount > 0) unreadCount.toString() else null
     val showUpdateBadge = settings.showUnread && settings.showUnreadNew && book.isNew
     val ratingsVersion by BookRatings.changes.collectAsStateWithLifecycle()
-    val ratingText = if (locked) {
+    val ratingText = if (locked || !settings.showRatingBadge) {
         null
     } else {
         remember(book.bookUrl, ratingsVersion) {

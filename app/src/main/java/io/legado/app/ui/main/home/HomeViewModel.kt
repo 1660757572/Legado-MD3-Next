@@ -1013,6 +1013,12 @@ class HomeViewModel(
         author = author,
         origin = origin,
         coverPath = if (customCoverUrl.isNullOrEmpty()) coverUrl else customCoverUrl,
+        tags = (listOfNotNull(kind, customTag))
+            .flatMap { it.split(',', '，', '/', '|') }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(4),
     )
 
     private companion object {

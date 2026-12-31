@@ -124,6 +124,7 @@ private fun buildMainUiState(
             MainDestination.Notes -> appShell.showNotes
             MainDestination.Statistics -> appShell.showStatistics
             MainDestination.Achievement -> appShell.showAchievement
+            MainDestination.Authors -> appShell.showAuthors
             else -> true
         }
     }

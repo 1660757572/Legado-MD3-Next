@@ -13,6 +13,7 @@ data class BookshelfSettings(
     val showUnreadNew: Boolean = true,
     /** 书架上是否显示「弃读」角标（书籍详情页更多菜单里标记）。 */
     val showDropBadge: Boolean = true,
+    val showRatingBadge: Boolean = true,
     val showTip: Boolean = false,
     val showBookCount: Boolean = true,
     val showLastUpdateTime: Boolean = false,

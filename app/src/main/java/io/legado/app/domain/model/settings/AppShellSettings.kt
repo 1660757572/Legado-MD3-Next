@@ -12,6 +12,8 @@ data class AppShellSettings(
     /** 阅读统计（总览）与成就作为可选一级页；默认关闭，避免挤占手机底栏。 */
     val showStatistics: Boolean = false,
     val showAchievement: Boolean = false,
+    /** 「作者」一级页；默认关闭，可在「导航栏按钮」中启用。 */
+    val showAuthors: Boolean = false,
     val showStatusBar: Boolean = true,
     val showNavigationBar: Boolean = true,
     val swipeAnimation: Boolean = true,

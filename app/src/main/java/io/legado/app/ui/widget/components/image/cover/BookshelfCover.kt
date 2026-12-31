@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.core.ui.morph.BookCoverMorphAnchors
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.widget.components.book.RatingStarColor
 import io.legado.app.ui.widget.components.card.TextCard
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.progressIndicator.AppLinearProgressIndicator
@@ -163,13 +162,13 @@ fun BookshelfCover(
             }
             TextCard(
                 text = ratingText,
-                trailingIconSlot = { _ ->
+                trailingIconSlot = { tint ->
                     if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
                         MochiIonicon(
                             name = "star",
                             contentDescription = null,
                             style = MochiIconStyle.Filled,
-                            tint = RatingStarColor,
+                            tint = tint,
                             size = 12.dp,
                             optical = false,
                         )
@@ -177,7 +176,7 @@ fun BookshelfCover(
                         AppIcon(
                             imageVector = Icons.Default.Star,
                             contentDescription = null,
-                            tint = RatingStarColor,
+                            tint = tint,
                             modifier = Modifier.size(12.dp),
                         )
                     }

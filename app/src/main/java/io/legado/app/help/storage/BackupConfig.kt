@@ -309,6 +309,7 @@ object BackupConfig {
         PreferKey.topBarButtonStyle,
         PreferKey.mergeTopBarActions,
         PreferKey.mochiTopBarLiquidGlass,
+        PreferKey.mochiMergeTopBarActions,
         PreferKey.mochiScrollEdgeBlurEnabled,
         PreferKey.miuixTopBarLiquidGlass,
         PreferKey.useHyperOs4Components,

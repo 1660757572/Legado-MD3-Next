@@ -176,6 +176,8 @@ import io.legado.app.ui.config.otherConfig.OtherConfigRouteScreen
 import io.legado.app.ui.config.privateConfig.PrivateConfigRouteScreen
 import io.legado.app.ui.config.readConfig.ReadConfigRouteScreen
 import io.legado.app.ui.config.themeConfig.ThemeConfigRouteScreen
+import io.legado.app.ui.config.themeConfig.ThemeMainNavigationRouteScreen
+import io.legado.app.ui.config.themeConfig.ThemeTopBottomBarRouteScreen
 import io.legado.app.ui.config.themeConfig.ThemeCoverCornerRouteScreen
 import io.legado.app.ui.config.themeManage.ThemeManageRouteScreen
 import io.legado.app.ui.config.translation.TranslationConfigRouteScreen
@@ -703,6 +705,9 @@ fun MainActivity.mainEntryProvider(
             onOpenAuthors = {
                 onNavigateToRoute(MainRouteAuthors)
             },
+            onOpenAuthorDetail = { author ->
+                onNavigateToRoute(MainRouteAuthorDetail(author))
+            },
             onNavigateToHighlightTagRule = {
                 onNavigateToRoute(MainRouteHighlightTagRule)
             },
@@ -898,6 +903,14 @@ fun MainActivity.mainEntryProvider(
 
     entry<MainRouteSettingsThemeManage> {
         SettingsDestinationContent(SettingsSearchPage.ThemeManage, onNavigateBack)
+    }
+
+    entry<MainRouteSettingsMainNavigation> {
+        ThemeMainNavigationRouteScreen(onBackClick = onNavigateBack)
+    }
+
+    entry<MainRouteSettingsTopBottomBar> {
+        ThemeTopBottomBarRouteScreen(onBackClick = onNavigateBack)
     }
 
     entry<MainRouteSettingsThemeCoverCorner> {
@@ -2450,7 +2463,9 @@ private fun MainEntryNavigation.SettingsDestinationContent(
                 onBackClick = { onNavigateBack() },
                 onNavigateToCustomTheme = { pushRoute(MainRouteSettingsCustomTheme) },
                 onNavigateToThemeManage = { pushRoute(MainRouteSettingsThemeManage) },
-                onNavigateToCoverCorner = { pushRoute(MainRouteSettingsThemeCoverCorner) }
+                onNavigateToCoverCorner = { pushRoute(MainRouteSettingsThemeCoverCorner) },
+                onNavigateToMainNavigation = { pushRoute(MainRouteSettingsMainNavigation) },
+                onNavigateToTopBottomBar = { pushRoute(MainRouteSettingsTopBottomBar) },
             )
         }
         SettingsSearchPage.Other -> {

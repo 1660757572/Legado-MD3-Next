@@ -44,6 +44,7 @@ import org.koin.androidx.compose.koinViewModel
 fun AuthorListRouteScreen(
     onBackClick: () -> Unit,
     onAuthorClick: (String) -> Unit,
+    showBackButton: Boolean = true,
     viewModel: AuthorListViewModel = koinViewModel(),
 ) {
     val authors by viewModel.authors.collectAsStateWithLifecycle()
@@ -51,6 +52,7 @@ fun AuthorListRouteScreen(
         authors = authors,
         onBackClick = onBackClick,
         onAuthorClick = onAuthorClick,
+        showBackButton = showBackButton,
     )
 }
 
@@ -60,6 +62,7 @@ fun AuthorListScreen(
     authors: List<AuthorShelfUi>,
     onBackClick: () -> Unit,
     onAuthorClick: (String) -> Unit,
+    showBackButton: Boolean = true,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     AppScaffold(
@@ -67,7 +70,11 @@ fun AuthorListScreen(
         topBar = {
             GlassMediumFlexibleTopAppBar(
                 title = stringResource(R.string.author),
-                navigationIcon = { TopBarNavigationButton(onClick = onBackClick) },
+                navigationIcon = if (showBackButton) {
+                    { TopBarNavigationButton(onClick = onBackClick) }
+                } else {
+                    {}
+                },
                 scrollBehavior = scrollBehavior,
             )
         },

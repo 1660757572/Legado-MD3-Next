@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Leaderboard
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -65,6 +67,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -103,6 +108,8 @@ import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.widget.components.button.series.MediumPlainButton
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
+import io.legado.app.ui.widget.components.reorderAccessibility
+import io.legado.app.ui.widget.components.topbar.TopBarTextActionButton
 import io.legado.app.help.config.ReadRecordOverviewCardKey
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout
@@ -131,6 +138,8 @@ import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiSkeleton
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import ui.feice.mochi.shape.MochiRoundedRectangle
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -384,16 +393,10 @@ fun ReadRecordOverviewScreen(
         cards = cards,
         cardOrder = state.cardOrder,
         onDismissRequest = { showCardOrderSheet = false },
-        onMove = { key, moveUp ->
-            val visibleOrder = cards.toMutableList()
-            val index = visibleOrder.indexOf(key)
-            val target = index + if (moveUp) -1 else 1
-            if (index >= 0 && target in visibleOrder.indices) {
-                val tmp = visibleOrder[index]
-                visibleOrder[index] = visibleOrder[target]
-                visibleOrder[target] = tmp
-                val merged = state.cardOrder.toMutableList()
-                val positions = merged.indices.filter { merged[it] in cards }
+        onReorder = { visibleOrder ->
+            val merged = state.cardOrder.toMutableList()
+            val positions = merged.indices.filter { merged[it] in cards }
+            if (positions.size == visibleOrder.size) {
                 positions.forEachIndexed { i, pos -> merged[pos] = visibleOrder[i] }
                 onIntent(ReadRecordOverviewIntent.SetCardOrder(merged))
             }
@@ -401,54 +404,99 @@ fun ReadRecordOverviewScreen(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun OverviewCardOrderSheet(
     show: Boolean,
     cards: List<ReadRecordOverviewCardKey>,
     cardOrder: List<ReadRecordOverviewCardKey>,
     onDismissRequest: () -> Unit,
-    onMove: (ReadRecordOverviewCardKey, Boolean) -> Unit,
+    onReorder: (List<ReadRecordOverviewCardKey>) -> Unit,
 ) {
+    var orderedCards by remember(show, cards) { mutableStateOf(cards) }
+    val listState = rememberLazyListState()
+    val hapticFeedback = LocalHapticFeedback.current
+    val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
+        orderedCards = orderedCards.toMutableList().apply {
+            add(to.index, removeAt(from.index))
+        }
+        onReorder(orderedCards)
+    }
     AppModalBottomSheet(
         show = show,
         onDismissRequest = onDismissRequest,
         title = stringResource(R.string.read_record_card_order_title),
+        endAction = {
+            TopBarTextActionButton(
+                onClick = onDismissRequest,
+                text = stringResource(R.string.confirm),
+                contentDescription = stringResource(R.string.confirm),
+            )
+        },
+        animateContentSize = false,
+        mochiLayout = MochiSheetLayout.FitContent,
+        mochiLargeAllowed = false,
+        mochiHalfScreenOnly = true,
+        mochiFixedBodyHeight = 340.dp,
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
+                .height(340.dp),
             contentPadding = PaddingValues(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(cards.size, key = { cards[it].name }) { index ->
-                val key = cards[index]
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(LegadoTheme.colorScheme.surfaceContainerLow)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    AppText(
-                        text = stringResource(overviewCardTitleRes(key)),
-                        style = LegadoTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SmallPlainButton(
-                        onClick = { onMove(key, true) },
-                        enabled = index > 0,
-                        icon = Icons.Default.KeyboardArrowUp,
-                        contentDescription = stringResource(R.string.a11y_move_up),
-                    )
-                    SmallPlainButton(
-                        onClick = { onMove(key, false) },
-                        enabled = index < cards.lastIndex,
-                        icon = Icons.Default.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.a11y_move_down),
-                    )
+            itemsIndexed(orderedCards, key = { _, key -> key.name }) { index, key ->
+                ReorderableItem(state = reorderableState, key = key.name) { isDragging ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .reorderAccessibility(
+                                index = index,
+                                itemCount = orderedCards.size,
+                                onMove = { from, to ->
+                                    orderedCards = orderedCards.toMutableList().apply {
+                                        add(to, removeAt(from))
+                                    }
+                                    onReorder(orderedCards)
+                                },
+                            )
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .longPressDraggableHandle(
+                                onDragStarted = {
+                                    hapticFeedback.performHapticFeedback(
+                                        HapticFeedbackType.GestureThresholdActivate
+                                    )
+                                },
+                                onDragStopped = {
+                                    hapticFeedback.performHapticFeedback(
+                                        HapticFeedbackType.GestureEnd
+                                    )
+                                },
+                            )
+                            .animateItem()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isDragging) LegadoTheme.colorScheme.secondaryContainer
+                                else LegadoTheme.colorScheme.surfaceContainerLow
+                            )
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AppText(
+                            text = stringResource(overviewCardTitleRes(key)),
+                            style = LegadoTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppIcon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

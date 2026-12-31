@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,6 +99,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -123,6 +127,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -148,6 +153,7 @@ import io.legado.app.ui.book.readRecord.component.ReadingTimeOfDayCard
 import io.legado.app.ui.book.readRecord.component.ShelfProgressCard
 import io.legado.app.domain.model.HomepageModuleType
 import io.legado.app.ui.main.bookCoverSharedElementKey
+import io.legado.app.ui.main.homeCarouselCardSharedElementKey
 import io.legado.app.ui.main.readerStartButtonSharedElementKey
 import io.legado.app.ui.main.homepage.HomepageFeedActions
 import io.legado.app.ui.main.homepage.HomepageManageActions
@@ -1528,7 +1534,14 @@ private fun HomeDashboardSlotContent(
                 style = state.carouselStyle,
                 // 轮播只做发现入口：点书进详情页，不直接跳阅读
                 onBookClick = { book ->
-                    onOpenBookInfo(book, homeCarouselCoverKey(book.bookUrl))
+                    onOpenBookInfo(
+                        book,
+                        if (state.carouselStyle == CAROUSEL_STYLE_LARGE) {
+                            homeCarouselCardSharedElementKey(book.bookUrl)
+                        } else {
+                            homeCarouselCoverKey(book.bookUrl)
+                        },
+                    )
                 },
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
@@ -1862,6 +1875,17 @@ private fun RandomBooksCarousel(
         middle - middle % books.size
     }
     val pagerState = rememberPagerState(initialPage = initialPage) { loopPageCount }
+    if (style == CAROUSEL_STYLE_LARGE) {
+        CarouselLargeCards(
+            books = books,
+            pagerState = pagerState,
+            onBookClick = onBookClick,
+            modifier = modifier,
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+        )
+        return
+    }
     // 经典横排也铺一层封面取色柔光，位置固定左上角不移动。
     val imageLoader = koinInject<ImageLoader>()
     val currentCarouselBook = books.getOrNull(pagerState.currentPage % books.size)
@@ -2129,6 +2153,207 @@ private fun RandomBooksCarousel(
 }
 
 /**
+ * 「大卡片」随机推荐：封面居中、分割线、书名/作者/标签，整卡使用低饱和封面取色，
+ * 进入详情页时由整张卡片做 sharedBounds 形变。
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun CarouselLargeCards(
+    books: ImmutableList<HomeCarouselBookUi>,
+    pagerState: PagerState,
+    onBookClick: (HomeCarouselBookUi) -> Unit,
+    modifier: Modifier = Modifier,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
+    val imageLoader = koinInject<ImageLoader>()
+    val cardShape = RoundedCornerShape(24.dp)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AppIcon(
+                imageVector = Icons.Default.Shuffle,
+                contentDescription = null,
+                tint = LegadoTheme.colorScheme.primary,
+            )
+            AppText(
+                text = stringResource(R.string.home_random_recommend),
+                style = LegadoTheme.typography.titleMediumEmphasized,
+            )
+        }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val cardWidth = (maxWidth - 64.dp).coerceAtLeast(200.dp)
+            HorizontalPager(
+                state = pagerState,
+                overscrollEffect = null,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                pageSpacing = 12.dp,
+                pageSize = PageSize.Fixed(cardWidth),
+            ) { page ->
+                val book = books[page % books.size]
+                val seed = rememberImageSeedColor(
+                    imageLoader = imageLoader,
+                    data = book.coverPath,
+                    requestKey = book.coverPath ?: book.bookUrl,
+                ) ?: LegadoTheme.colorScheme.secondary
+                val hsl = FloatArray(3)
+                ColorUtils.colorToHSL(seed.toArgb(), hsl)
+                val saturation = (hsl[1] * 0.38f).coerceIn(0.05f, 0.24f)
+                val hue = hsl[0] / 360f
+                val cardBackground = if (LegadoTheme.isDark) {
+                    Color.hsl(hue, saturation, 0.21f)
+                } else {
+                    Color.hsl(hue, saturation, 0.90f)
+                }
+                val contentColor = if (LegadoTheme.isDark) {
+                    Color.White.copy(alpha = 0.92f)
+                } else {
+                    Color(0xFF1D1B20)
+                }
+                val sharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                    with(sharedTransitionScope) {
+                        Modifier.sharedBounds(
+                            sharedContentState = rememberSharedContentState(
+                                homeCarouselCardSharedElementKey(book.bookUrl)
+                            ),
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            clipInOverlayDuringTransition = OverlayClip(cardShape),
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(326.dp)
+                        .then(sharedModifier)
+                        .clip(cardShape)
+                        .background(cardBackground)
+                        .clickable(
+                            role = Role.Button,
+                            onClick = { onBookClick(book) },
+                        )
+                        .semantics {
+                            contentDescription = bookAccessibilityLabel(book.name, book.author)
+                            role = Role.Button
+                        }
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(148.dp)
+                                .aspectRatio(5f / 7f)
+                                .shadow(
+                                    elevation = 8.dp,
+                                    shape = RoundedCornerShape(12.dp),
+                                    clip = false,
+                                )
+                                .clip(RoundedCornerShape(12.dp)),
+                        ) {
+                            BookshelfCover(
+                                name = book.name,
+                                author = book.author,
+                                path = book.coverPath,
+                                sourceOrigin = book.origin,
+                                bookUrl = book.bookUrl,
+                                radius = 12.dp,
+                                modifier = Modifier.fillMaxSize(),
+                                coverModifier = Modifier.fillMaxSize(),
+                                crossfadeOnLoad = false,
+                                showSpine = false,
+                            )
+                        }
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                        thickness = 0.5.dp,
+                        color = contentColor.copy(alpha = 0.10f),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    AppText(
+                        text = book.name.wrapBookTitleAfterTenChars(),
+                        style = LegadoTheme.typography.titleMediumEmphasized,
+                        color = contentColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    AppText(
+                        text = book.author,
+                        style = LegadoTheme.typography.bodyMedium,
+                        color = contentColor.copy(alpha = 0.66f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (book.tags.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            book.tags.take(4).forEach { tag ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(contentColor.copy(alpha = 0.07f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                ) {
+                                    AppText(
+                                        text = tag,
+                                        style = LegadoTheme.typography.labelSmall,
+                                        color = contentColor.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (books.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                val currentBookIndex = pagerState.currentPage % books.size
+                books.indices.forEach { index ->
+                    val selected = currentBookIndex == index
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 3.dp)
+                            .size(width = if (selected) 16.dp else 6.dp, height = 6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                if (selected) LegadoTheme.colorScheme.primary
+                                else LegadoTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * 「卡片堆叠」：借阅读记录累计成就右侧的书堆视觉。
  * 刻意用 40dp 步进而不是原版的 12dp，保证每张封面都留出足够大的独立点击区。
  */
@@ -2190,6 +2415,7 @@ private fun CarouselBookStack(
 }
 
 private const val CAROUSEL_STYLE_STACK = 2
+private const val CAROUSEL_STYLE_LARGE = 3
 private const val CAROUSEL_STACK_LIMIT = 6
 private const val CAROUSEL_INTERVAL_MILLIS = 4_000L
 
@@ -3647,11 +3873,13 @@ private fun HomeDashboardSettingsSheet(
                     val classicStyleLabel = stringResource(R.string.home_carousel_style_classic)
                     val mochiStyleLabel = stringResource(R.string.home_carousel_style_mochi)
                     val stackStyleLabel = stringResource(R.string.home_carousel_style_stack)
-                    val styleOptions = remember(classicStyleLabel, mochiStyleLabel, stackStyleLabel) {
+                    val largeStyleLabel = stringResource(R.string.home_carousel_style_large)
+                    val styleOptions = remember(classicStyleLabel, mochiStyleLabel, stackStyleLabel, largeStyleLabel) {
                         persistentListOf(
                             AppChoiceOption("0", classicStyleLabel),
                             AppChoiceOption("1", mochiStyleLabel),
                             AppChoiceOption("2", stackStyleLabel),
+                            AppChoiceOption("3", largeStyleLabel),
                         )
                     }
                     AppChoiceDropdown(
@@ -3677,6 +3905,7 @@ private fun HomeDashboardSettingsSheet(
                                 text = when (carouselStyle) {
                                     1 -> mochiStyleLabel
                                     2 -> stackStyleLabel
+                                    3 -> largeStyleLabel
                                     else -> classicStyleLabel
                                 },
                                 style = LegadoTheme.typography.bodyMedium,
