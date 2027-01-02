@@ -176,6 +176,8 @@ sealed interface HomeIntent {
     ) : HomeIntent
     data class SelectSourceSet(val sourceUrl: String) : HomeIntent
     data object DashboardSettingsClick : HomeIntent
+    data object DashboardStyleClick : HomeIntent
+    data class SetSectionOrder(val sections: List<HomeDashboardSection>) : HomeIntent
     data class SetSectionVisible(
         val section: HomeDashboardSection,
         val visible: Boolean,
@@ -257,6 +259,7 @@ sealed interface HomeDialog {
 @Stable
 sealed interface HomeSheet {
     data object DashboardSettings : HomeSheet
+    data object DashboardStyle : HomeSheet
     data object RevisitRatingRange : HomeSheet
     data object BackupOptions : HomeSheet
     data object RestoreOptions : HomeSheet

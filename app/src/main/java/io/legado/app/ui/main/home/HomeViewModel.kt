@@ -635,6 +635,18 @@ class HomeViewModel(
             HomeIntent.DashboardSettingsClick -> {
                 _activeSheet.value = HomeSheet.DashboardSettings
             }
+            HomeIntent.DashboardStyleClick -> {
+                _activeSheet.value = HomeSheet.DashboardStyle
+            }
+            is HomeIntent.SetSectionOrder -> {
+                val visible = uiState.value.visibleSections.toSet()
+                val ordered = intent.sections.filter { it in visible }
+                if (ordered.isNotEmpty()) {
+                    viewModelScope.launch {
+                        homeDashboardUseCase.updateVisibleSections(ordered)
+                    }
+                }
+            }
 
             is HomeIntent.SetSectionVisible -> {
                 setSectionVisible(intent.section, intent.visible)

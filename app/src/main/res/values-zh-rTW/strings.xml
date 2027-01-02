@@ -1300,6 +1300,7 @@
     <string name="tip_divider_color">分隔线颜色</string>
     <string name="tip_divider_color_shared_desc">页眉与页脚共用</string>
     <string name="same_title_removed">移除重复标题</string>
+    <string name="no_duplicate_title_to_remove">未找到可移除的重复标题</string>
     <string name="update_book_fail">更新失败</string>
     <string name="notification_permission_rationale">阅读需要发送通知来显示朗读控制和下载进度</string>
     <string name="webdav_after_local_restore_confirm">webDav书源比本地新,是否恢复</string>
@@ -1614,6 +1615,7 @@
     <string name="home_recent_book_position">第 %1$d / %2$d 本</string>
     <string name="home_recent_books">最近閱讀記錄</string>
     <string name="home_dashboard_settings">首頁元件</string>
+    <string name="home_dashboard_custom_style">自訂樣式</string>
     <string name="home_random_recommend">隨機推薦</string>
     <string name="home_no_recent_reading">暫無閱讀記錄</string>
     <string name="home_total_read_books">累計閱讀</string>

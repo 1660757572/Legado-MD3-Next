@@ -1,6 +1,11 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
 package io.legado.app.ui.main.authors
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.ui.main.bookCoverSharedElementKey
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.widget.components.AppScaffold
@@ -293,8 +299,10 @@ private fun AuthorCard(
 fun AuthorDetailRouteScreen(
     author: String,
     onBackClick: () -> Unit,
-    onBookClick: (AuthorBookUi) -> Unit,
+    onBookClick: (AuthorBookUi, sharedCoverKey: String) -> Unit,
     viewModel: AuthorListViewModel = koinViewModel(),
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val authors by viewModel.authors.collectAsStateWithLifecycle()
     val authorViewMode by viewModel.authorViewMode.collectAsStateWithLifecycle()
@@ -306,6 +314,8 @@ fun AuthorDetailRouteScreen(
         onToggleViewMode = viewModel::toggleAuthorViewMode,
         onBackClick = onBackClick,
         onBookClick = onBookClick,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
     )
 }
 
@@ -317,7 +327,9 @@ fun AuthorDetailScreen(
     viewMode: String,
     onToggleViewMode: () -> Unit,
     onBackClick: () -> Unit,
-    onBookClick: (AuthorBookUi) -> Unit,
+    onBookClick: (AuthorBookUi, sharedCoverKey: String) -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val isGridView = viewMode == "grid"
@@ -372,7 +384,14 @@ fun AuthorDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 gridItems(books, key = { it.bookUrl }) { book ->
-                    AuthorBookGridItem(book = book, onClick = { onBookClick(book) })
+                    val sharedCoverKey = bookCoverSharedElementKey(book.bookUrl, AUTHOR_DETAIL_COVER_SOURCE)
+                    AuthorBookGridItem(
+                        book = book,
+                        sharedCoverKey = sharedCoverKey,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        onClick = { onBookClick(book, sharedCoverKey) },
+                    )
                 }
             }
         } else {
@@ -387,7 +406,14 @@ fun AuthorDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(books, key = { it.bookUrl }) { book ->
-                    AuthorBookRow(book = book, onClick = { onBookClick(book) })
+                    val sharedCoverKey = bookCoverSharedElementKey(book.bookUrl, AUTHOR_DETAIL_COVER_SOURCE)
+                    AuthorBookRow(
+                        book = book,
+                        sharedCoverKey = sharedCoverKey,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        onClick = { onBookClick(book, sharedCoverKey) },
+                    )
                 }
             }
         }
@@ -397,6 +423,9 @@ fun AuthorDetailScreen(
 @Composable
 private fun AuthorBookRow(
     book: AuthorBookUi,
+    sharedCoverKey: String,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
     onClick: () -> Unit,
 ) {
     Row(
@@ -424,6 +453,9 @@ private fun AuthorBookRow(
                 bookUrl = book.bookUrl,
                 crossfadeOnLoad = false,
                 showSpine = false,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+                sharedCoverKey = sharedCoverKey,
             )
         }
         AppText(
@@ -440,6 +472,9 @@ private fun AuthorBookRow(
 @Composable
 private fun AuthorBookGridItem(
     book: AuthorBookUi,
+    sharedCoverKey: String,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
     onClick: () -> Unit,
 ) {
     Column(
@@ -466,6 +501,9 @@ private fun AuthorBookGridItem(
                 bookUrl = book.bookUrl,
                 crossfadeOnLoad = false,
                 showSpine = false,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+                sharedCoverKey = sharedCoverKey,
             )
         }
         AppText(
@@ -479,3 +517,4 @@ private fun AuthorBookGridItem(
 }
 
 private const val AUTHOR_PREVIEW_COUNT = 4
+private const val AUTHOR_DETAIL_COVER_SOURCE = "author-detail"

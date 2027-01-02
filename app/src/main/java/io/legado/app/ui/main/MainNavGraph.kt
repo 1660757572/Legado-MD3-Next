@@ -1695,7 +1695,7 @@ fun MainActivity.mainEntryProvider(
         AuthorDetailRouteScreen(
             author = route.author,
             onBackClick = { onNavigateBack() },
-            onBookClick = { book ->
+            onBookClick = { book, sharedCoverKey ->
                 onNavigateToRoute(
                     MainRouteBookInfo(
                         name = book.name,
@@ -1704,9 +1704,12 @@ fun MainActivity.mainEntryProvider(
                         origin = book.origin,
                         coverPath = book.coverPath,
                         openRequestId = System.nanoTime(),
+                        sharedCoverKey = sharedCoverKey,
                     )
                 )
             },
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = LocalNavAnimatedContentScope.current,
         )
     }
 

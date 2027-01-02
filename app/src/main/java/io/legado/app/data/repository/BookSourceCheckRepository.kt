@@ -18,15 +18,16 @@ import io.legado.app.help.source.exploreKinds
 import io.legado.app.model.webBook.WebBook
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.mozilla.javascript.WrappedException
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import kotlin.coroutines.coroutineContext
 
@@ -38,35 +39,44 @@ class BookSourceCheckRepository(
     private val _state = MutableStateFlow(BookSourceCheckState())
     override val state = _state.asStateFlow()
     override suspend fun check(sourceIds: Set<String>, keyword: String) {
-        if (sourceIds.isEmpty() || _state.value.isRunning) return
-        _state.value = BookSourceCheckState(
+        val previous = _state.value
+        if (sourceIds.isEmpty() || previous.isRunning) return
+        val initial = BookSourceCheckState(
             isRunning = true,
             total = sourceIds.size,
             results = sourceIds.associateWith {
                 BookSourceCheckResult(BookSourceCheckStatus.Pending)
             },
         )
-        val dispatcher = Executors.newFixedThreadPool(
-            downloadCacheSettingsGateway.currentSettings.threadCount.coerceAtLeast(1)
-        ).asCoroutineDispatcher()
+        // 同时收到多个请求时只能启动一批，避免相互覆盖进度和结果。
+        if (!_state.compareAndSet(previous, initial)) return
+        val workerCount = downloadCacheSettingsGateway.currentSettings.threadCount
+            .coerceAtLeast(1)
+            .coerceAtMost(initial.total)
+        val dispatcher = Executors.newFixedThreadPool(workerCount).asCoroutineDispatcher()
         var completedNormally = false
         try {
             coroutineScope {
-                sourceIds.map { id ->
-                    async(dispatcher) {
-                        runCatching { checkOne(id, keyword.ifBlank { "我的" }) }
-                            .onFailure { error ->
-                                coroutineContext.ensureActive()
-                                updateResult(
-                                    id = id,
-                                    name = "",
-                                    status = BookSourceCheckStatus.Failed,
-                                    failure = BookSourceCheckFailure.CheckFailed,
-                                    detail = error.displayMessage(),
-                                )
-                            }
+                // 网络和数据库挂起时会让出线程；每个协程完成当前书源后再领取下一个。
+                val pending = ConcurrentLinkedQueue(initial.results.keys)
+                repeat(workerCount) {
+                    launch(dispatcher) {
+                        while (isActive) {
+                            val id = pending.poll() ?: break
+                            runCatching { checkOne(id, keyword.ifBlank { "我的" }) }
+                                .onFailure { error ->
+                                    coroutineContext.ensureActive()
+                                    updateResult(
+                                        id = id,
+                                        name = "",
+                                        status = BookSourceCheckStatus.Failed,
+                                        failure = BookSourceCheckFailure.CheckFailed,
+                                        detail = error.displayMessage(),
+                                    )
+                                }
+                        }
                     }
-                }.awaitAll()
+                }
             }
             completedNormally = true
         } finally {

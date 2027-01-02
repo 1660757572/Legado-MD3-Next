@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +33,8 @@ import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.card.ReorderableSelectionItem
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout
+import io.legado.app.ui.widget.components.menu.AppChoiceOption
+import io.legado.app.ui.widget.components.menu.MochiListChoiceRow
 import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
 import io.legado.app.ui.widget.components.settingItem.SliderSettingItem
@@ -40,7 +43,12 @@ import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import io.legado.app.utils.move
 import io.legado.app.utils.toastOnUi
+import kotlinx.collections.immutable.persistentListOf
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.list.MochiListSliderRow
+import kotlin.math.roundToInt
 
 private const val MAX_PHONE_NAV_ITEMS = 5
 private const val MAX_MOCHI_ICON_ONLY_NAV_ITEMS = 6
@@ -103,51 +111,131 @@ fun MainNavigationSettingsPage(
             ),
         ) {
             item {
-                SplicedColumnGroup {
-                    CompactDropdownSettingItem(
-                        title = stringResource(R.string.default_home_page),
-                        selectedValue = selectedDefault,
-                        displayEntries = visibleItems.map { stringResource(it.labelId) }.toTypedArray(),
-                        entryValues = visibleItems.map { it.route }.toTypedArray(),
-                        onValueChange = onSetDefault,
-                    )
-                    CompactDropdownSettingItem(
-                        title = stringResource(R.string.nav_label_mode),
-                        selectedValue = settings.labelVisibilityMode,
-                        displayEntries = stringArrayResource(R.array.label_vis_mode),
-                        entryValues = stringArrayResource(R.array.label_vis_mode_value),
-                        onValueChange = onSetLabelVisibilityMode,
-                    )
-                    if (settings.composeEngine.equals("mochi", ignoreCase = true)) {
-                        if (settings.labelVisibilityMode == "selected") {
-                            CompactDropdownSettingItem(
-                                title = stringResource(R.string.mochi_selected_label_layout),
-                                selectedValue = settings.mochiSelectedLabelLayout,
-                                displayEntries = stringArrayResource(R.array.mochi_selected_label_layout_entries),
-                                entryValues = stringArrayResource(R.array.mochi_selected_label_layout_values),
-                                onValueChange = onSetMochiSelectedLabelLayout,
-                            )
-                        }
-                        SliderSettingItem(
-                            title = stringResource(R.string.mochi_nav_bar_height),
-                            description = stringResource(R.string.mochi_nav_bar_height_summary),
-                            value = settings.mochiNavBarHeight.toFloat(),
-                            defaultValue = 64f,
-                            valueRange = 52f..72f,
-                            steps = 19,
-                            valueLabel = { "${it.toInt()} dp" },
-                            onValueChange = { onSetMochiNavBarHeight(it.toInt()) },
+                val isMochiEngine = settings.composeEngine.equals("mochi", ignoreCase = true)
+                if (isMochiEngine) {
+                    val visibleLabels = visibleItems.map { stringResource(it.labelId) }
+                    val defaultHomeOptions = remember(visibleItems, visibleLabels) {
+                        persistentListOf(
+                            *visibleItems.mapIndexed { index, destination ->
+                                AppChoiceOption(destination.route, visibleLabels[index])
+                            }.toTypedArray()
                         )
                     }
-                    CompactClickableSettingItem(
-                        title = stringResource(R.string.nav_buttons_settings),
-                        description = stringResource(
-                            R.string.nav_buttons_settings_summary,
-                            visibleItems.size,
-                            hiddenItems.size,
-                        ),
-                        onClick = { showNavButtons = true },
-                    )
+                    val labelModeEntries = stringArrayResource(R.array.label_vis_mode).toList()
+                    val labelModeValues = stringArrayResource(R.array.label_vis_mode_value).toList()
+                    val labelModeOptions = remember(labelModeEntries, labelModeValues) {
+                        persistentListOf(
+                            *labelModeValues.mapIndexed { index, value ->
+                                AppChoiceOption(value, labelModeEntries.getOrElse(index) { value })
+                            }.toTypedArray()
+                        )
+                    }
+                    val selectedLabelEntries = stringArrayResource(R.array.mochi_selected_label_layout_entries).toList()
+                    val selectedLabelValues = stringArrayResource(R.array.mochi_selected_label_layout_values).toList()
+                    val selectedLabelOptions = remember(selectedLabelEntries, selectedLabelValues) {
+                        persistentListOf(
+                            *selectedLabelValues.mapIndexed { index, value ->
+                                AppChoiceOption(value, selectedLabelEntries.getOrElse(index) { value })
+                            }.toTypedArray()
+                        )
+                    }
+                    MochiListSection(
+                        modifier = Modifier.fillMaxWidth(),
+                        animateHeight = false,
+                    ) {
+                        MochiListChoiceRow(
+                            title = stringResource(R.string.default_home_page),
+                            options = defaultHomeOptions,
+                            selectedId = selectedDefault,
+                            onSelect = onSetDefault,
+                        )
+                        MochiListChoiceRow(
+                            title = stringResource(R.string.nav_label_mode),
+                            options = labelModeOptions,
+                            selectedId = settings.labelVisibilityMode,
+                            onSelect = onSetLabelVisibilityMode,
+                        )
+                        if (settings.labelVisibilityMode == "selected") {
+                            MochiListChoiceRow(
+                                title = stringResource(R.string.mochi_selected_label_layout),
+                                options = selectedLabelOptions,
+                                selectedId = settings.mochiSelectedLabelLayout,
+                                onSelect = onSetMochiSelectedLabelLayout,
+                            )
+                        }
+                        var navBarHeight by remember(settings.mochiNavBarHeight) {
+                            mutableFloatStateOf(settings.mochiNavBarHeight.toFloat())
+                        }
+                        MochiListSliderRow(
+                            title = stringResource(R.string.mochi_nav_bar_height),
+                            value = navBarHeight,
+                            onValueChange = { navBarHeight = it },
+                            onValueChangeFinished = {
+                                onSetMochiNavBarHeight(navBarHeight.roundToInt())
+                            },
+                            valueRange = 52f..72f,
+                            steps = 19,
+                            valueText = "${navBarHeight.roundToInt()} dp",
+                            supportingText = stringResource(R.string.mochi_nav_bar_height_summary),
+                        )
+                        MochiListRow(
+                            title = stringResource(R.string.nav_buttons_settings),
+                            subtitle = stringResource(
+                                R.string.nav_buttons_settings_summary,
+                                visibleItems.size,
+                                hiddenItems.size,
+                            ),
+                            chevron = true,
+                            onClick = { showNavButtons = true },
+                        )
+                    }
+                } else {
+                    SplicedColumnGroup {
+                        CompactDropdownSettingItem(
+                            title = stringResource(R.string.default_home_page),
+                            selectedValue = selectedDefault,
+                            displayEntries = visibleItems.map { stringResource(it.labelId) }.toTypedArray(),
+                            entryValues = visibleItems.map { it.route }.toTypedArray(),
+                            onValueChange = onSetDefault,
+                        )
+                        CompactDropdownSettingItem(
+                            title = stringResource(R.string.nav_label_mode),
+                            selectedValue = settings.labelVisibilityMode,
+                            displayEntries = stringArrayResource(R.array.label_vis_mode),
+                            entryValues = stringArrayResource(R.array.label_vis_mode_value),
+                            onValueChange = onSetLabelVisibilityMode,
+                        )
+                        if (isMochiEngine) {
+                            if (settings.labelVisibilityMode == "selected") {
+                                CompactDropdownSettingItem(
+                                    title = stringResource(R.string.mochi_selected_label_layout),
+                                    selectedValue = settings.mochiSelectedLabelLayout,
+                                    displayEntries = stringArrayResource(R.array.mochi_selected_label_layout_entries),
+                                    entryValues = stringArrayResource(R.array.mochi_selected_label_layout_values),
+                                    onValueChange = onSetMochiSelectedLabelLayout,
+                                )
+                            }
+                            SliderSettingItem(
+                                title = stringResource(R.string.mochi_nav_bar_height),
+                                description = stringResource(R.string.mochi_nav_bar_height_summary),
+                                value = settings.mochiNavBarHeight.toFloat(),
+                                defaultValue = 64f,
+                                valueRange = 52f..72f,
+                                steps = 19,
+                                valueLabel = { "${it.toInt()} dp" },
+                                onValueChange = { onSetMochiNavBarHeight(it.toInt()) },
+                            )
+                        }
+                        CompactClickableSettingItem(
+                            title = stringResource(R.string.nav_buttons_settings),
+                            description = stringResource(
+                                R.string.nav_buttons_settings_summary,
+                                visibleItems.size,
+                                hiddenItems.size,
+                            ),
+                            onClick = { showNavButtons = true },
+                        )
+                    }
                 }
             }
         }

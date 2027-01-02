@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
@@ -211,6 +212,7 @@ import io.legado.app.ui.widget.components.menu.AppActionGroup
 import io.legado.app.ui.widget.components.menu.AppActionMenu
 import io.legado.app.ui.widget.components.menu.AppChoiceDropdown
 import io.legado.app.ui.widget.components.menu.AppChoiceOption
+import io.legado.app.ui.widget.components.menu.MochiListChoiceRow
 import io.legado.app.ui.widget.components.progressIndicator.AppContainedLoadingIndicator
 import io.legado.app.ui.widget.components.settingItem.TinySwitchSettingItem
 import io.legado.app.ui.widget.components.text.AppText
@@ -233,6 +235,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.basic.MochiButton
@@ -240,6 +244,11 @@ import ui.feice.mochi.basic.MochiButtonColors
 import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.picker.MochiWheelPicker
 import ui.feice.mochi.theme.MochiGraphics
 import java.text.DateFormat
@@ -617,6 +626,10 @@ fun HomeScreen(
                             "dashboard_settings",
                             stringResource(R.string.home_dashboard_settings),
                         ),
+                        AppAction(
+                            "dashboard_style",
+                            stringResource(R.string.home_dashboard_custom_style),
+                        ),
                     ),
                 ),
                 AppActionGroup(
@@ -635,6 +648,8 @@ fun HomeScreen(
                     id == "refresh_homepage" -> onRefreshHomepage()
                     id == "dashboard_settings" ->
                         onIntent(HomeIntent.DashboardSettingsClick)
+                    id == "dashboard_style" ->
+                        onIntent(HomeIntent.DashboardStyleClick)
                     id.startsWith("page:") -> {
                         val index = id.removePrefix("page:").toIntOrNull()
                         if (index != null && index in selectedSets.indices) {
@@ -3835,199 +3850,439 @@ private fun HomeDashboardSettingsSheet(
     onDismissRequest: () -> Unit,
     sections: List<HomeDashboardSection>,
     homepageModulesEnabled: Boolean,
-    carouselAutoPlay: Boolean,
+    onSectionVisibilityChanged: (HomeDashboardSection, Boolean) -> Unit,
+    onSectionMove: (HomeDashboardSection, Int) -> Unit,
+    onSectionOrderChanged: (List<HomeDashboardSection>) -> Unit,
+    onHomepageModulesEnabledChanged: (Boolean) -> Unit,
+) {
+    if (!show) return
+    val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+    AppModalBottomSheet(
+        show = show,
+        onDismissRequest = onDismissRequest,
+        title = stringResource(R.string.home_dashboard_settings),
+        animateContentSize = !isMochi,
+        mochiLayout = MochiSheetLayout.FitContent,
+        mochiFixedBodyHeight = if (isMochi) 540.dp else null,
+    ) {
+        if (isMochi) {
+            MochiHomeDashboardSettingsContent(
+                sections = sections,
+                homepageModulesEnabled = homepageModulesEnabled,
+                onSectionVisibilityChanged = onSectionVisibilityChanged,
+                onSectionOrderChanged = onSectionOrderChanged,
+                onHomepageModulesEnabledChanged = onHomepageModulesEnabledChanged,
+            )
+        } else {
+            // 非 Mochi 引擎保留旧列表交互。
+            val orderedSections = remember(sections) {
+                sections + HomeDashboardSection.entries.filterNot { it in sections }
+            }
+            Column(
+                modifier = Modifier.padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                orderedSections.forEach { section ->
+                    val visible = section in sections
+                    val index = sections.indexOf(section)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            TinySwitchSettingItem(
+                                title = stringResource(section.labelRes()),
+                                checked = visible,
+                                onCheckedChange = { checked ->
+                                    onSectionVisibilityChanged(section, checked)
+                                },
+                            )
+                        }
+                        if (visible) {
+                            IconButton(
+                                onClick = { onSectionMove(section, -1) },
+                                enabled = index > 0,
+                            ) {
+                                AppIcon(
+                                    imageVector = Icons.Default.KeyboardArrowUp,
+                                    contentDescription = stringResource(R.string.a11y_move_up),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { onSectionMove(section, 1) },
+                                enabled = index in 0 until sections.lastIndex,
+                            ) {
+                                AppIcon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.a11y_move_down),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                TinySwitchSettingItem(
+                    title = stringResource(R.string.home_dashboard_homepage_modules),
+                    checked = homepageModulesEnabled,
+                    onCheckedChange = onHomepageModulesEnabledChanged,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MochiHomeDashboardSettingsContent(
+    sections: List<HomeDashboardSection>,
+    homepageModulesEnabled: Boolean,
+    onSectionVisibilityChanged: (HomeDashboardSection, Boolean) -> Unit,
+    onSectionOrderChanged: (List<HomeDashboardSection>) -> Unit,
+    onHomepageModulesEnabledChanged: (Boolean) -> Unit,
+) {
+    val orderedVisible = remember { mutableStateOf(sections) }
+    LaunchedEffect(sections) {
+        orderedVisible.value = sections
+    }
+    val hiddenSections = remember(sections) {
+        HomeDashboardSection.entries.filterNot { it in sections }
+    }
+    val listState = rememberLazyListState()
+    val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
+        val current = orderedVisible.value
+        if (from.index in current.indices && to.index in current.indices) {
+            orderedVisible.value = current.toMutableList().apply {
+                add(to.index, removeAt(from.index))
+            }
+        }
+    }
+    var dragMoved by remember { mutableStateOf(false) }
+    LaunchedEffect(reorderableState.isAnyItemDragging) {
+        if (!reorderableState.isAnyItemDragging && dragMoved) {
+            dragMoved = false
+            onSectionOrderChanged(orderedVisible.value)
+        }
+    }
+    val haptic = LocalHapticFeedback.current
+    val cardColors = MochiListDefaults.colors()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        MochiListCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(440.dp),
+            showDividers = false,
+            animateHeight = false,
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                itemsIndexed(
+                    items = orderedVisible.value,
+                    key = { _, section -> "section_${section.name}" },
+                ) { index, section ->
+                    val title = stringResource(section.labelRes())
+                    ReorderableItem(
+                        state = reorderableState,
+                        key = "section_${section.name}",
+                    ) { isDragging ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .background(
+                                    if (isDragging) cardColors.container else Color.Transparent
+                                ),
+                        ) {
+                            MochiListRow(
+                                title = title,
+                                trailing = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        MochiSwitch(
+                                            checked = true,
+                                            onCheckedChange = { checked ->
+                                                onSectionVisibilityChanged(section, checked)
+                                            },
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .longPressDraggableHandle(
+                                                    onDragStarted = {
+                                                        dragMoved = true
+                                                        haptic.performHapticFeedback(
+                                                            HapticFeedbackType.GestureThresholdActivate
+                                                        )
+                                                    },
+                                                    onDragStopped = {
+                                                        haptic.performHapticFeedback(
+                                                            HapticFeedbackType.GestureEnd
+                                                        )
+                                                    },
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            MochiIonicon(
+                                                name = "reorder-three",
+                                                contentDescription = stringResource(
+                                                    R.string.a11y_reorder_named,
+                                                    title,
+                                                ),
+                                                style = MochiIconStyle.Filled,
+                                                tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                                                size = 22.dp,
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                            if (index != orderedVisible.value.lastIndex || hiddenSections.isNotEmpty()) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = cardColors.divider,
+                                )
+                            }
+                        }
+                    }
+                }
+                itemsIndexed(
+                    items = hiddenSections,
+                    key = { _, section -> "hidden_${section.name}" },
+                ) { index, section ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        MochiListRow(
+                            title = stringResource(section.labelRes()),
+                            trailing = {
+                                MochiSwitch(
+                                    checked = false,
+                                    onCheckedChange = { checked ->
+                                        if (checked) onSectionVisibilityChanged(section, true)
+                                    },
+                                )
+                            },
+                        )
+                        if (index != hiddenSections.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                thickness = 0.5.dp,
+                                color = cardColors.divider,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // 「首页模块」属于首页组件，固定在列表最后，不参与拖动排序。
+        MochiListSection(animateHeight = false) {
+            MochiListRow(
+                title = stringResource(R.string.home_dashboard_homepage_modules),
+                trailing = {
+                    MochiSwitch(
+                        checked = homepageModulesEnabled,
+                        onCheckedChange = onHomepageModulesEnabledChanged,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeDashboardStyleSheet(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
     carouselStyle: Int,
-    recentProgressStyle: Int,
     recentBooksLayout: Int,
     dashboardLongPressEditEnabled: Boolean,
     homeHeaderVisible: Boolean,
-    onSectionVisibilityChanged: (HomeDashboardSection, Boolean) -> Unit,
-    onSectionMove: (HomeDashboardSection, Int) -> Unit,
-    onHomepageModulesEnabledChanged: (Boolean) -> Unit,
-    onCarouselAutoPlayChanged: (Boolean) -> Unit,
     onCarouselStyleChanged: (Int) -> Unit,
-    onRecentProgressStyleChanged: (Int) -> Unit,
     onRecentBooksLayoutChanged: (Int) -> Unit,
     onDashboardLongPressEditChanged: (Boolean) -> Unit,
     onHomeHeaderVisibleChanged: (Boolean) -> Unit,
 ) {
     if (!show) return
-    // 开启的组件按当前顺序排在前面，关闭的组件按默认顺序排在后面。
-    val orderedSections = remember(sections) {
-        sections + HomeDashboardSection.entries.filterNot { it in sections }
+    val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+    val classicStyleLabel = stringResource(R.string.home_carousel_style_classic)
+    val mochiStyleLabel = stringResource(R.string.home_carousel_style_mochi)
+    val stackStyleLabel = stringResource(R.string.home_carousel_style_stack)
+    val largeStyleLabel = stringResource(R.string.home_carousel_style_large)
+    val styleOptions = remember(classicStyleLabel, mochiStyleLabel, stackStyleLabel, largeStyleLabel) {
+        persistentListOf(
+            AppChoiceOption("0", classicStyleLabel),
+            AppChoiceOption("1", mochiStyleLabel),
+            AppChoiceOption("2", stackStyleLabel),
+            AppChoiceOption("3", largeStyleLabel),
+        )
+    }
+    val cardLayoutLabel = stringResource(R.string.home_recent_books_layout_card)
+    val listLayoutLabel = stringResource(R.string.home_recent_books_layout_list)
+    val layoutOptions = remember(cardLayoutLabel, listLayoutLabel) {
+        persistentListOf(
+            AppChoiceOption("0", cardLayoutLabel),
+            AppChoiceOption("1", listLayoutLabel),
+        )
+    }
+    var diagonalAutoScroll by remember {
+        mutableStateOf(LocalConfig.homeDiagonalCoversAutoScroll)
     }
     AppModalBottomSheet(
         show = show,
         onDismissRequest = onDismissRequest,
-        title = stringResource(R.string.home_dashboard_settings),
+        title = stringResource(R.string.home_dashboard_custom_style),
         mochiLayout = MochiSheetLayout.FitContent,
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            orderedSections.forEach { section ->
-                val visible = section in sections
-                val index = sections.indexOf(section)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        TinySwitchSettingItem(
-                            title = stringResource(section.labelRes()),
-                            checked = visible,
-                            onCheckedChange = { checked ->
-                                onSectionVisibilityChanged(section, checked)
+        if (isMochi) {
+            MochiListSection(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                animateHeight = false,
+            ) {
+                MochiListChoiceRow(
+                    title = stringResource(R.string.home_carousel_style),
+                    options = styleOptions,
+                    selectedId = carouselStyle.toString(),
+                    onSelect = { id -> onCarouselStyleChanged(id.toIntOrNull() ?: 0) },
+                )
+                MochiListChoiceRow(
+                    title = stringResource(R.string.home_recent_books_layout),
+                    options = layoutOptions,
+                    selectedId = recentBooksLayout.toString(),
+                    onSelect = { id -> onRecentBooksLayoutChanged(id.toIntOrNull() ?: 0) },
+                )
+                MochiListRow(
+                    title = stringResource(R.string.home_diagonal_auto_scroll),
+                    subtitle = stringResource(R.string.home_diagonal_auto_scroll_summary),
+                    trailing = {
+                        MochiSwitch(
+                            checked = diagonalAutoScroll,
+                            onCheckedChange = {
+                                diagonalAutoScroll = it
+                                LocalConfig.homeDiagonalCoversAutoScroll = it
                             },
                         )
-                    }
-                    if (visible) {
-                        IconButton(
-                            onClick = { onSectionMove(section, -1) },
-                            enabled = index > 0,
-                        ) {
-                            AppIcon(
-                                imageVector = Icons.Default.KeyboardArrowUp,
-                                contentDescription = stringResource(R.string.a11y_move_up),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = { onSectionMove(section, 1) },
-                            enabled = index in 0 until sections.lastIndex,
-                        ) {
-                            AppIcon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.a11y_move_down),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-                // 随机推荐不再自动轮播，只保留手动横滑。
-                if (visible && section == HomeDashboardSection.BookCarousel) {
-                    val classicStyleLabel = stringResource(R.string.home_carousel_style_classic)
-                    val mochiStyleLabel = stringResource(R.string.home_carousel_style_mochi)
-                    val stackStyleLabel = stringResource(R.string.home_carousel_style_stack)
-                    val largeStyleLabel = stringResource(R.string.home_carousel_style_large)
-                    val styleOptions = remember(classicStyleLabel, mochiStyleLabel, stackStyleLabel, largeStyleLabel) {
-                        persistentListOf(
-                            AppChoiceOption("0", classicStyleLabel),
-                            AppChoiceOption("1", mochiStyleLabel),
-                            AppChoiceOption("2", stackStyleLabel),
-                            AppChoiceOption("3", largeStyleLabel),
+                    },
+                )
+                MochiListRow(
+                    title = stringResource(R.string.home_header_visible),
+                    trailing = {
+                        MochiSwitch(
+                            checked = homeHeaderVisible,
+                            onCheckedChange = onHomeHeaderVisibleChanged,
                         )
-                    }
-                    AppChoiceDropdown(
-                        options = styleOptions,
-                        selectedId = carouselStyle.toString(),
-                        onSelect = { id -> onCarouselStyleChanged(id.toIntOrNull() ?: 0) },
-                        title = stringResource(R.string.home_carousel_style),
-                        modifier = Modifier.fillMaxWidth(),
-                        compact = true,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppText(
-                                text = stringResource(R.string.home_carousel_style),
-                                style = LegadoTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f),
-                            )
-                            AppText(
-                                text = when (carouselStyle) {
-                                    1 -> mochiStyleLabel
-                                    2 -> stackStyleLabel
-                                    3 -> largeStyleLabel
-                                    else -> classicStyleLabel
-                                },
-                                style = LegadoTheme.typography.bodyMedium,
-                                color = LegadoTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-                // 「斜向封面」的自动滚动开关，跟组件开关放在一起。
-                if (visible && section == HomeDashboardSection.DiagonalCovers) {
-                    var autoScroll by remember {
-                        mutableStateOf(LocalConfig.homeDiagonalCoversAutoScroll)
-                    }
-                    TinySwitchSettingItem(
-                        title = stringResource(R.string.home_diagonal_auto_scroll),
-                        description = stringResource(R.string.home_diagonal_auto_scroll_summary),
-                        checked = autoScroll,
-                        onCheckedChange = {
-                            autoScroll = it
-                            LocalConfig.homeDiagonalCoversAutoScroll = it
-                        },
-                    )
-                }
-                // 「最近阅读」布局：横向封面卡片 / 竖向列表（类似待读清单）。
-                if (visible && section == HomeDashboardSection.RecentBooks) {
-                    val cardLayoutLabel = stringResource(R.string.home_recent_books_layout_card)
-                    val listLayoutLabel = stringResource(R.string.home_recent_books_layout_list)
-                    val layoutOptions = remember(cardLayoutLabel, listLayoutLabel) {
-                        persistentListOf(
-                            AppChoiceOption("0", cardLayoutLabel),
-                            AppChoiceOption("1", listLayoutLabel),
+                    },
+                )
+                MochiListRow(
+                    title = stringResource(R.string.home_dashboard_long_press_edit),
+                    trailing = {
+                        MochiSwitch(
+                            checked = dashboardLongPressEditEnabled,
+                            onCheckedChange = onDashboardLongPressEditChanged,
                         )
-                    }
-                    AppChoiceDropdown(
-                        options = layoutOptions,
-                        selectedId = recentBooksLayout.toString(),
-                        onSelect = { id -> onRecentBooksLayoutChanged(id.toIntOrNull() ?: 0) },
-                        title = stringResource(R.string.home_recent_books_layout),
-                        modifier = Modifier.fillMaxWidth(),
-                        compact = true,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppText(
-                                text = stringResource(R.string.home_recent_books_layout),
-                                style = LegadoTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f),
-                            )
-                            AppText(
-                                text = if (recentBooksLayout == 1) listLayoutLabel else cardLayoutLabel,
-                                style = LegadoTheme.typography.bodyMedium,
-                                color = LegadoTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-                // 「最近阅读进度样式」已去掉：正在阅读卡片只保留底部横向进度条，
-                // 右侧那个圆形百分比环不再提供。
+                    },
+                )
+                MochiListRow(
+                    title = stringResource(R.string.home_dashboard_glow_effect),
+                    trailing = {
+                        MochiSwitch(
+                            checked = MochiGlow.enabled,
+                            onCheckedChange = { MochiGlow.setGlowEnabled(it) },
+                        )
+                    },
+                )
             }
-            // 首页模块是独立的整屏区块，固定在组件区之后，所以只有开关、没有排序箭头。
-            TinySwitchSettingItem(
-                title = stringResource(R.string.home_header_visible),
-                checked = homeHeaderVisible,
-                onCheckedChange = onHomeHeaderVisibleChanged,
-            )
-            TinySwitchSettingItem(
-                title = stringResource(R.string.home_dashboard_long_press_edit),
-                checked = dashboardLongPressEditEnabled,
-                onCheckedChange = onDashboardLongPressEditChanged,
-            )
-            TinySwitchSettingItem(
-                title = stringResource(R.string.home_dashboard_homepage_modules),
-                checked = homepageModulesEnabled,
-                onCheckedChange = onHomepageModulesEnabledChanged,
-            )
-            // 全局柔光总开关：关掉后首页各组件、书列二级页、阅读记录等处不再画封面取色光晕。
-            TinySwitchSettingItem(
-                title = stringResource(R.string.home_dashboard_glow_effect),
-                checked = MochiGlow.enabled,
-                onCheckedChange = { MochiGlow.setGlowEnabled(it) },
-            )
+        } else {
+            Column(
+                modifier = Modifier.padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AppChoiceDropdown(
+                    options = styleOptions,
+                    selectedId = carouselStyle.toString(),
+                    onSelect = { id -> onCarouselStyleChanged(id.toIntOrNull() ?: 0) },
+                    title = stringResource(R.string.home_carousel_style),
+                    modifier = Modifier.fillMaxWidth(),
+                    compact = true,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppText(
+                            text = stringResource(R.string.home_carousel_style),
+                            style = LegadoTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppText(
+                            text = styleOptions.firstOrNull { it.id == carouselStyle.toString() }?.label.orEmpty(),
+                            style = LegadoTheme.typography.bodyMedium,
+                            color = LegadoTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                AppChoiceDropdown(
+                    options = layoutOptions,
+                    selectedId = recentBooksLayout.toString(),
+                    onSelect = { id -> onRecentBooksLayoutChanged(id.toIntOrNull() ?: 0) },
+                    title = stringResource(R.string.home_recent_books_layout),
+                    modifier = Modifier.fillMaxWidth(),
+                    compact = true,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppText(
+                            text = stringResource(R.string.home_recent_books_layout),
+                            style = LegadoTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppText(
+                            text = layoutOptions.firstOrNull { it.id == recentBooksLayout.toString() }?.label.orEmpty(),
+                            style = LegadoTheme.typography.bodyMedium,
+                            color = LegadoTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                TinySwitchSettingItem(
+                    title = stringResource(R.string.home_diagonal_auto_scroll),
+                    description = stringResource(R.string.home_diagonal_auto_scroll_summary),
+                    checked = diagonalAutoScroll,
+                    onCheckedChange = {
+                        diagonalAutoScroll = it
+                        LocalConfig.homeDiagonalCoversAutoScroll = it
+                    },
+                )
+                TinySwitchSettingItem(
+                    title = stringResource(R.string.home_header_visible),
+                    checked = homeHeaderVisible,
+                    onCheckedChange = onHomeHeaderVisibleChanged,
+                )
+                TinySwitchSettingItem(
+                    title = stringResource(R.string.home_dashboard_long_press_edit),
+                    checked = dashboardLongPressEditEnabled,
+                    onCheckedChange = onDashboardLongPressEditChanged,
+                )
+                TinySwitchSettingItem(
+                    title = stringResource(R.string.home_dashboard_glow_effect),
+                    checked = MochiGlow.enabled,
+                    onCheckedChange = { MochiGlow.setGlowEnabled(it) },
+                )
+            }
         }
     }
 }
@@ -4214,29 +4469,28 @@ private fun HomeSheets(
         onDismissRequest = { onIntent(HomeIntent.DismissSheet) },
         sections = sections,
         homepageModulesEnabled = homepageModulesEnabled,
-        carouselAutoPlay = carouselAutoPlay,
-        carouselStyle = carouselStyle,
-        recentProgressStyle = recentProgressStyle,
-        recentBooksLayout = recentBooksLayout,
-        dashboardLongPressEditEnabled = dashboardLongPressEditEnabled,
-        homeHeaderVisible = homeHeaderVisible,
         onSectionVisibilityChanged = { section, visible ->
             onIntent(HomeIntent.SetSectionVisible(section, visible))
         },
         onSectionMove = { section, offset ->
             onIntent(HomeIntent.MoveSection(section, offset))
         },
+        onSectionOrderChanged = { ordered ->
+            onIntent(HomeIntent.SetSectionOrder(ordered))
+        },
         onHomepageModulesEnabledChanged = { enabled ->
             onIntent(HomeIntent.SetHomepageModulesEnabled(enabled))
         },
-        onCarouselAutoPlayChanged = { enabled ->
-            onIntent(HomeIntent.SetCarouselAutoPlay(enabled))
-        },
+    )
+    HomeDashboardStyleSheet(
+        show = sheet is HomeSheet.DashboardStyle,
+        onDismissRequest = { onIntent(HomeIntent.DismissSheet) },
+        carouselStyle = carouselStyle,
+        recentBooksLayout = recentBooksLayout,
+        dashboardLongPressEditEnabled = dashboardLongPressEditEnabled,
+        homeHeaderVisible = homeHeaderVisible,
         onCarouselStyleChanged = { style ->
             onIntent(HomeIntent.SetCarouselStyle(style))
-        },
-        onRecentProgressStyleChanged = { style ->
-            onIntent(HomeIntent.SetRecentProgressStyle(style))
         },
         onRecentBooksLayoutChanged = { layout ->
             onIntent(HomeIntent.SetRecentBooksLayout(layout))
@@ -4284,6 +4538,8 @@ private fun AppModalBottomSheet(
         io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout.HalfScreen,
     /** Mochi 下是否允许上拉到全屏；false 时最高停在半屏。 */
     mochiLargeAllowed: Boolean = true,
+    animateContentSize: Boolean = true,
+    mochiFixedBodyHeight: androidx.compose.ui.unit.Dp? = null,
     startAction: (@Composable () -> Unit)? = null,
     endAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -4294,6 +4550,8 @@ private fun AppModalBottomSheet(
         title = title,
         mochiLayout = mochiLayout,
         mochiLargeAllowed = mochiLargeAllowed,
+        animateContentSize = animateContentSize,
+        mochiFixedBodyHeight = mochiFixedBodyHeight,
         startAction = startAction,
         endAction = endAction,
     ) {

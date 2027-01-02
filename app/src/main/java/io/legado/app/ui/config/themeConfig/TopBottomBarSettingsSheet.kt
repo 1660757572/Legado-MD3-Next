@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringArrayResource
@@ -35,6 +39,10 @@ import io.legado.app.ui.widget.components.settingItem.SliderSettingItem
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.list.MochiListSliderRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,13 +74,23 @@ fun TopBottomBarSettingsPage(
             ),
         ) {
             item {
-                TopBottomBarSettingsContent(
-                    appShell = appShell,
-                    theme = theme,
-                    isMiuixEngine = isMiuixEngine,
-                    onIntent = onIntent,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+                    MochiTopBottomBarSettingsContent(
+                        appShell = appShell,
+                        theme = theme,
+                        isMiuixEngine = isMiuixEngine,
+                        onIntent = onIntent,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    TopBottomBarSettingsContent(
+                        appShell = appShell,
+                        theme = theme,
+                        isMiuixEngine = isMiuixEngine,
+                        onIntent = onIntent,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }
@@ -92,18 +110,166 @@ fun TopBottomBarSettingsSheet(
         onDismissRequest = onDismissRequest,
         title = stringResource(R.string.top_bottom_bar_settings),
     ) {
-        TopBottomBarSettingsContent(
-            appShell = appShell,
-            theme = theme,
-            isMiuixEngine = isMiuixEngine,
-            onIntent = onIntent,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 560.dp)
-                .appVerticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
-        )
+        if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+            MochiTopBottomBarSettingsContent(
+                appShell = appShell,
+                theme = theme,
+                isMiuixEngine = isMiuixEngine,
+                onIntent = onIntent,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            TopBottomBarSettingsContent(
+                appShell = appShell,
+                theme = theme,
+                isMiuixEngine = isMiuixEngine,
+                onIntent = onIntent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .appVerticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp),
+            )
+        }
     }
+}
+
+@Composable
+private fun MochiTopBottomBarSettingsContent(
+    appShell: AppShellSettings,
+    theme: ThemeSettings,
+    isMiuixEngine: Boolean,
+    onIntent: (ThemeConfigIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    fun updateTheme(transform: (ThemeSettings) -> ThemeSettings) =
+        onIntent(ThemeConfigIntent.UpdateTheme(transform))
+
+    val engine = LegadoTheme.composeEngine
+    val useFloatingBottomBar = ThemeResolver.useFloatingBottomBar(engine, appShell.useFloatingBottomBar)
+    val nativeEffectsSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val blurSupported = engine == ComposeEngine.Material || nativeEffectsSupported
+    val blurEnabled = theme.mochiScrollEdgeBlurEnabled
+
+    MochiListSection(modifier = modifier, animateHeight = false) {
+        if (!isMiuixEngine) {
+            MochiSwitchRow(
+                title = stringResource(R.string.use_flexible_top_bar),
+                checked = theme.useFlexibleTopAppBar,
+                onCheckedChange = { checked ->
+                    updateTheme { current -> current.copy(useFlexibleTopAppBar = checked) }
+                },
+            )
+        }
+        MochiSwitchRow(
+            title = stringResource(R.string.top_bar_button_liquid_glass),
+            subtitle = stringResource(R.string.top_bar_button_liquid_glass_summary),
+            checked = theme.mochiTopBarLiquidGlass,
+            enabled = nativeEffectsSupported,
+            onCheckedChange = { checked ->
+                updateTheme { it.copy(mochiTopBarLiquidGlass = checked) }
+            },
+        )
+        // 「启用控件模糊」收纳在顶栏与底栏页中，Mochi 走滚动边缘模糊开关。
+        MochiSwitchRow(
+            title = stringResource(R.string.is_blur_enable),
+            checked = blurSupported && blurEnabled,
+            enabled = blurSupported,
+            onCheckedChange = { enabled ->
+                updateTheme { it.copy(mochiScrollEdgeBlurEnabled = enabled) }
+            },
+        )
+        MochiSwitchRow(
+            title = stringResource(R.string.show_bottom_nav),
+            subtitle = stringResource(R.string.be_swiped),
+            checked = appShell.showBottomView,
+            onCheckedChange = { onIntent(ThemeConfigIntent.SetShowBottomView(it)) },
+        )
+        MochiSwitchRow(
+            title = stringResource(R.string.mochi_nav_accessory),
+            subtitle = stringResource(R.string.mochi_nav_accessory_summary),
+            checked = appShell.mochiNavAccessory,
+            onCheckedChange = { onIntent(ThemeConfigIntent.SetMochiNavAccessory(it)) },
+        )
+        MochiSwitchRow(
+            title = stringResource(R.string.pager_swipe_enabled),
+            subtitle = stringResource(R.string.pager_swipe_enabled_summary),
+            checked = appShell.pagerSwipeEnabled,
+            onCheckedChange = { onIntent(ThemeConfigIntent.SetPagerSwipeEnabled(it)) },
+        )
+        MochiSwitchRow(
+            title = stringResource(R.string.floating_bottom_bar),
+            subtitle = stringResource(R.string.floating_bottom_bar_summary),
+            checked = useFloatingBottomBar,
+            onCheckedChange = { onIntent(ThemeConfigIntent.SetUseFloatingBottomBar(it)) },
+        )
+        if (useFloatingBottomBar) {
+            MochiSwitchRow(
+                title = stringResource(R.string.floating_bottom_bar_liquid_glass),
+                subtitle = stringResource(R.string.floating_bottom_bar_liquid_glass_summary),
+                checked = appShell.useFloatingBottomBarLiquidGlass,
+                onCheckedChange = { onIntent(ThemeConfigIntent.SetUseFloatingBottomBarLiquidGlass(it)) },
+            )
+            MochiSwitchRow(
+                title = stringResource(R.string.mochi_nav_collapse_on_scroll),
+                subtitle = stringResource(R.string.mochi_nav_collapse_on_scroll_summary),
+                checked = appShell.mochiNavCollapseOnScroll,
+                onCheckedChange = { onIntent(ThemeConfigIntent.SetMochiNavCollapseOnScroll(it)) },
+            )
+        }
+        if (!blurEnabled || !blurSupported) {
+            var topOpacity by remember(theme.topBarOpacity) {
+                mutableFloatStateOf(theme.topBarOpacity.toFloat())
+            }
+            MochiListSliderRow(
+                title = stringResource(R.string.top_bar_opacity),
+                value = topOpacity,
+                onValueChange = { topOpacity = it },
+                onValueChangeFinished = {
+                    updateTheme { it.copy(topBarOpacity = topOpacity.toInt()) }
+                },
+                valueRange = 0f..100f,
+                valueText = "${topOpacity.toInt()}%",
+                supportingText = stringResource(R.string.top_bar_opacity_summary, topOpacity.toInt()),
+            )
+            var bottomOpacity by remember(theme.bottomBarOpacity) {
+                mutableFloatStateOf(theme.bottomBarOpacity.toFloat())
+            }
+            MochiListSliderRow(
+                title = stringResource(R.string.bottom_bar_opacity),
+                value = bottomOpacity,
+                onValueChange = { bottomOpacity = it },
+                onValueChangeFinished = {
+                    updateTheme { it.copy(bottomBarOpacity = bottomOpacity.toInt()) }
+                },
+                valueRange = 0f..100f,
+                valueText = "${bottomOpacity.toInt()}%",
+                supportingText = stringResource(R.string.bottom_bar_opacity_summary, bottomOpacity.toInt()),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MochiSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+) {
+    MochiListRow(
+        title = title,
+        subtitle = subtitle,
+        enabled = enabled,
+        trailing = {
+            MochiSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled,
+            )
+        },
+    )
 }
 
 @Composable
