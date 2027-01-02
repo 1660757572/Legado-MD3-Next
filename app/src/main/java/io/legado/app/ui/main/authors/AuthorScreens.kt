@@ -1,5 +1,10 @@
 package io.legado.app.ui.main.authors
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,16 +24,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,17 +46,22 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.EmptyMessage
 import io.legado.app.ui.widget.components.SearchBar
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.image.cover.BookshelfCover
+import io.legado.app.ui.widget.components.menu.AppAction
+import io.legado.app.ui.widget.components.menu.AppActionGroup
+import io.legado.app.ui.widget.components.menu.AppActionMenu
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
+import kotlinx.collections.immutable.persistentListOf
 import org.koin.androidx.compose.koinViewModel
 import java.text.Collator
 import java.util.Locale
@@ -91,7 +97,6 @@ fun AuthorListScreen(
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var sortMode by rememberSaveable { mutableStateOf(AuthorSortMode.Count) }
-    var sortMenuExpanded by remember { mutableStateOf(false) }
     val collator = remember { Collator.getInstance(Locale.CHINA) }
     val displayedAuthors = remember(authors, searchQuery, sortMode) {
         val query = searchQuery.trim()
@@ -116,80 +121,73 @@ fun AuthorListScreen(
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            GlassMediumFlexibleTopAppBar(
-                title = stringResource(R.string.author),
-                navigationIcon = if (showBackButton) {
-                    { TopBarNavigationButton(onClick = onBackClick) }
-                } else {
-                    {}
-                },
-                actions = {
-                    TopBarActionButton(
-                        onClick = {
-                            searchExpanded = !searchExpanded
-                            if (!searchExpanded) searchQuery = ""
-                        },
-                        imageVector = Icons.Default.Search,
-                        contentDescription = stringResource(R.string.search),
-                    )
-                    Box {
-                        TopBarActionButton(
-                            onClick = { sortMenuExpanded = true },
-                            imageVector = Icons.Default.Sort,
-                            contentDescription = stringResource(R.string.author_sort),
-                        )
-                        DropdownMenu(
-                            expanded = sortMenuExpanded,
-                            onDismissRequest = { sortMenuExpanded = false },
+            Column {
+                GlassMediumFlexibleTopAppBar(
+                    title = stringResource(R.string.author),
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = if (showBackButton) {
+                        { TopBarNavigationButton(onClick = onBackClick) }
+                    } else {
+                        {}
+                    },
+                    actions = {
+                        // 与笔记页同一套顶栏操作：排序走 AppActionMenu（Mochi 原生下拉），
+                        // 搜索按钮在排序右侧，展开搜索框时由下方 AnimatedVisibility 滑出。
+                        AppActionMenu(
+                            groups = persistentListOf(
+                                AppActionGroup(
+                                    id = "author_sort",
+                                    actions = persistentListOf(
+                                        AppAction(
+                                            id = "author_sort_count",
+                                            label = stringResource(R.string.author_sort_by_count),
+                                            selected = sortMode == AuthorSortMode.Count,
+                                        ),
+                                        AppAction(
+                                            id = "author_sort_alphabet",
+                                            label = stringResource(R.string.author_sort_by_alphabet),
+                                            selected = sortMode == AuthorSortMode.Alphabet,
+                                        ),
+                                    ),
+                                ),
+                            ),
+                            onAction = { id ->
+                                sortMode = if (id == "author_sort_alphabet") {
+                                    AuthorSortMode.Alphabet
+                                } else {
+                                    AuthorSortMode.Count
+                                }
+                            },
                         ) {
-                            AuthorSortMode.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = {
-                                        AppText(
-                                            text = stringResource(
-                                                when (mode) {
-                                                    AuthorSortMode.Count -> R.string.author_sort_by_count
-                                                    AuthorSortMode.Alphabet -> R.string.author_sort_by_alphabet
-                                                }
-                                            ),
-                                            style = LegadoTheme.typography.bodyMedium,
-                                        )
-                                    },
-                                    trailingIcon = if (sortMode == mode) {
-                                        {
-                                            AppIcon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = LegadoTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    onClick = {
-                                        sortMode = mode
-                                        sortMenuExpanded = false
-                                    },
-                                )
-                            }
+                            AppIcon(
+                                imageVector = Icons.Default.Sort,
+                                contentDescription = stringResource(R.string.author_sort),
+                            )
                         }
-                    }
-                },
-                bottomContent = if (searchExpanded) {
-                    {
-                        SearchBar(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            placeholder = stringResource(R.string.author_search_hint),
-                            autoFocus = true,
+                        TopBarActionButton(
+                            onClick = {
+                                searchExpanded = !searchExpanded
+                                if (!searchExpanded) searchQuery = ""
+                            },
+                            imageVector = Icons.Default.Search,
+                            contentDescription = stringResource(R.string.search),
                         )
-                    }
-                } else {
-                    null
-                },
-                scrollBehavior = scrollBehavior,
-            )
+                    },
+                )
+                AnimatedVisibility(
+                    modifier = Modifier.adaptiveHorizontalPadding(),
+                    visible = searchExpanded,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    SearchBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.author_search_hint),
+                        autoFocus = true,
+                    )
+                }
+            }
         },
     ) { padding ->
         if (authors.isEmpty()) {
@@ -299,10 +297,13 @@ fun AuthorDetailRouteScreen(
     viewModel: AuthorListViewModel = koinViewModel(),
 ) {
     val authors by viewModel.authors.collectAsStateWithLifecycle()
+    val authorViewMode by viewModel.authorViewMode.collectAsStateWithLifecycle()
     val books = authors.firstOrNull { it.author == author }?.books.orEmpty()
     AuthorDetailScreen(
         author = author,
         books = books,
+        viewMode = authorViewMode,
+        onToggleViewMode = viewModel::toggleAuthorViewMode,
         onBackClick = onBackClick,
         onBookClick = onBookClick,
     )
@@ -313,11 +314,13 @@ fun AuthorDetailRouteScreen(
 fun AuthorDetailScreen(
     author: String,
     books: List<AuthorBookUi>,
+    viewMode: String,
+    onToggleViewMode: () -> Unit,
     onBackClick: () -> Unit,
     onBookClick: (AuthorBookUi) -> Unit,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
-    var viewMode by rememberSaveable { mutableIntStateOf(AUTHOR_VIEW_LIST) }
+    val isGridView = viewMode == "grid"
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -325,15 +328,17 @@ fun AuthorDetailScreen(
                 title = author,
                 navigationIcon = { TopBarNavigationButton(onClick = onBackClick) },
                 actions = {
+                    // 单个按钮在列表/网格间切换，避免两个独立图标同时出现；选择结果存设置。
                     TopBarActionButton(
-                        onClick = { viewMode = AUTHOR_VIEW_LIST },
-                        imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                        contentDescription = stringResource(R.string.author_view_list),
-                    )
-                    TopBarActionButton(
-                        onClick = { viewMode = AUTHOR_VIEW_GRID },
-                        imageVector = Icons.Default.GridView,
-                        contentDescription = stringResource(R.string.author_view_grid),
+                        onClick = onToggleViewMode,
+                        imageVector = if (isGridView) {
+                            Icons.AutoMirrored.Outlined.FormatListBulleted
+                        } else {
+                            Icons.Default.GridView
+                        },
+                        contentDescription = stringResource(
+                            if (isGridView) R.string.author_view_list else R.string.author_view_grid
+                        ),
                     )
                 },
                 scrollBehavior = scrollBehavior,
@@ -353,7 +358,7 @@ fun AuthorDetailScreen(
                     color = LegadoTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        } else if (viewMode == AUTHOR_VIEW_GRID) {
+        } else if (isGridView) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize(),
@@ -474,5 +479,3 @@ private fun AuthorBookGridItem(
 }
 
 private const val AUTHOR_PREVIEW_COUNT = 4
-private const val AUTHOR_VIEW_LIST = 0
-private const val AUTHOR_VIEW_GRID = 1

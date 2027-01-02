@@ -277,6 +277,31 @@ class ReadRecordOverviewViewModel(
         }
     }
 
+    /**
+     * 总览列表滚动位置：导航到书籍详情等二级页时 Compose 页面会被移出组合，
+     * 只有 ViewModel 还留在返回栈里，所以把位置存在这里，返回时直接按它恢复。
+     */
+    var overviewListIndex: Int = 0
+        private set
+    var overviewListOffset: Int = 0
+        private set
+    var overviewGridIndex: Int = 0
+        private set
+    var overviewGridOffset: Int = 0
+        private set
+
+    fun saveOverviewScroll(
+        listIndex: Int,
+        listOffset: Int,
+        gridIndex: Int,
+        gridOffset: Int,
+    ) {
+        overviewListIndex = listIndex
+        overviewListOffset = listOffset
+        overviewGridIndex = gridIndex
+        overviewGridOffset = gridOffset
+    }
+
     suspend fun getBookCover(name: String, author: String) = bookRepository.getBookCoverByNameAndAuthor(name, author)
 }
 

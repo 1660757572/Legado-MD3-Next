@@ -2190,15 +2190,16 @@ private fun CarouselLargeCards(
             )
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val pageSpacing = 13.8.dp
+            // 外层 HomeDashboardContent 已经统一给了 16dp 水平内边距，这里不能再加 start，
+            // 否则大卡片左缘会比上下组件卡片多缩进 16dp。标题行保持自己的 16dp，
+            // 与其它组件「卡片 16dp 外边距 + 内部标题 16dp」的视觉基线一致。
+            val pageSpacing = 16.dp
             val cardWidth = (maxWidth - 64.dp).coerceAtLeast(200.dp)
             HorizontalPager(
                 state = pagerState,
                 overscrollEffect = null,
                 modifier = Modifier.fillMaxWidth(),
-                // 起始内边距与卡片间距相等：左侧上一张卡片的边缘刚好落在视口外，
-                // 只在右侧露出下一张卡片，形成单侧预览。
-                contentPadding = PaddingValues(start = pageSpacing, end = 50.dp),
+                contentPadding = PaddingValues(start = 0.dp, end = 50.dp),
                 pageSpacing = pageSpacing,
                 pageSize = PageSize.Fixed(cardWidth),
             ) { page ->

@@ -353,6 +353,8 @@ object PreferKey {
     const val mochiNavCollapseOnScroll = "mochiNavCollapseOnScroll"
     const val pagerSwipeEnabled = "pagerSwipeEnabled"
     const val notesSortMode = "notesSortMode"
+    /** 作者详情页书籍布局：list / grid，退出重进保持上次选择。 */
+    const val authorViewMode = "authorViewMode"
     const val autoCleanBookCache = "autoCleanBookCache"
     const val mangaScrollMode = "mangaScrollMode"
     const val webtoonSidePaddingDp = "webtoonSidePaddingDp"

@@ -41,11 +41,13 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
+import io.legado.app.ui.theme.rememberMochiOverlayBackdrop
 import io.legado.app.ui.widget.components.AppGlassOverlayState
 import io.legado.app.ui.widget.components.LocalAppGlassOverlay
 import io.legado.app.ui.widget.components.coui.canUseCouiSettingMenu
 import io.legado.app.ui.widget.components.topbar.LocalMiuixGlassTopBar
 import io.legado.app.ui.widget.components.topbar.TopBarActionSurface
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
 import io.legado.app.ui.widget.components.divider.PillDivider
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.menuItem.MiuixGlassMenuHost
@@ -246,6 +248,9 @@ private fun MochiActions(
         onAction(flat[parent].children[child].id)
     }
     var anchorBounds by remember { mutableStateOf(IntRect.Zero) }
+    // 页面正文里的 Mochi 浮层不能直接取 LocalMochiBackdrop（正文采样源里的玻璃会自引用），
+    // 但弹出菜单画在独立窗口里，仍应取当前页面的已注册来源，保证设置页菜单同样有玻璃效果。
+    val overlayBackdrop = rememberMochiOverlayBackdrop(isOpen && enabled)
     // 菜单展开后顶栏会跟着滚动/重组，锚点若继续刷新，Mochi 浮层会被判定"锚点跑了"而立刻收起；
     // 所以打开期间冻结锚点，收起后再恢复跟随。
     var anchorFrozen by remember { mutableStateOf(false) }
@@ -287,23 +292,25 @@ private fun MochiActions(
                 ) { scope.trigger() }
             }
         }
-        MochiDropdownMenu(
-            anchorBounds = anchorBounds,
-            expanded = isOpen && enabled,
-            onExpandedChange = { open ->
-                if (embeddedExpanded == null) expanded = open
-                if (!open) onDismissRequest()
-            },
-            items = items,
-            onItemClick = onItemClick,
-            onChildClick = onChildClick,
-            selectedIndex = selectedIndex,
-            menuWidth = if (anchor == AppMenuAnchor.Icon) {
-                MochiDropdownDefaults.IconMenuWidth
-            } else {
-                MochiDropdownDefaults.MenuWidth
-            },
-        )
+        CompositionLocalProvider(LocalMochiBackdrop provides overlayBackdrop) {
+            MochiDropdownMenu(
+                anchorBounds = anchorBounds,
+                expanded = isOpen && enabled,
+                onExpandedChange = { open ->
+                    if (embeddedExpanded == null) expanded = open
+                    if (!open) onDismissRequest()
+                },
+                items = items,
+                onItemClick = onItemClick,
+                onChildClick = onChildClick,
+                selectedIndex = selectedIndex,
+                menuWidth = if (anchor == AppMenuAnchor.Icon) {
+                    MochiDropdownDefaults.IconMenuWidth
+                } else {
+                    MochiDropdownDefaults.MenuWidth
+                },
+            )
+        }
     }
 }
 

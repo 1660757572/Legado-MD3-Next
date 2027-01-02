@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -162,6 +163,11 @@ fun ReadRecordOverviewRouteScreen(
         onBookClick = onBookClick,
         onFavoriteBookClick = onFavoriteBookClick,
         onOpenFavoriteBooks = onOpenFavoriteBooks,
+        initialListIndex = viewModel.overviewListIndex,
+        initialListOffset = viewModel.overviewListOffset,
+        initialGridIndex = viewModel.overviewGridIndex,
+        initialGridOffset = viewModel.overviewGridOffset,
+        onScrollPositionChanged = viewModel::saveOverviewScroll,
     )
 }
 
@@ -176,21 +182,63 @@ fun ReadRecordOverviewScreen(
     onBookClick: (String, String) -> Unit,
     onFavoriteBookClick: (ReadFavoriteBookUi) -> Unit = {},
     onOpenFavoriteBooks: (ReadPeriod, LocalDate) -> Unit = { _, _ -> },
+    initialListIndex: Int = 0,
+    initialListOffset: Int = 0,
+    initialGridIndex: Int = 0,
+    initialGridOffset: Int = 0,
+    onScrollPositionChanged: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
-    val listState = rememberLazyListState()
-    val gridState = rememberLazyStaggeredGridState()
+    val listState = rememberLazyListState(initialListIndex, initialListOffset)
+    val gridState = rememberLazyStaggeredGridState(initialGridIndex, initialGridOffset)
     var showFavoriteRatingSheet by remember { mutableStateOf(false) }
     var showCardOrderSheet by remember { mutableStateOf(false) }
-    // 不在这里强制重置滚动位置：从书籍详情等二级页返回时保留用户原来的位置，
-    // 只有切换日/周/月/年周期导致卡片结构变化时才回到顶部。
-    // 切换日/周/月/年周期时卡片结构会变，回到顶部；同一周期内前后翻日期保留当前位置，
-    // 方便在榜单/日历同一屏位置对照前后两天的数据。
+    DisposableEffect(listState, gridState) {
+        onDispose {
+            onScrollPositionChanged(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
+    // 不在这里无条件重置滚动位置：从书籍详情等二级页返回时保留用户原来的位置。
+    // 不要用 rememberSaveable 记已处理周期：从详情页返回时导航会恢复首次进入页面时的
+    // 旧周期值，导致首次组合误判为“切换了周期”而把刚恢复的滚动位置重置回顶部。
+    // 这里以当前 state.period 作为初始值，只有同一页面存活期间用户真的切换周期才回顶。
+    var lastScrolledPeriod by remember { mutableStateOf(state.period) }
     LaunchedEffect(state.period) {
-        listState.scrollToItem(0)
-        gridState.scrollToItem(0)
+        if (lastScrolledPeriod != state.period) {
+            listState.scrollToItem(0)
+            gridState.scrollToItem(0)
+            onScrollPositionChanged(0, 0, 0, 0)
+            lastScrolledPeriod = state.period
+        }
+    }
+    LaunchedEffect(listState, gridState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                onScrollPositionChanged(
+                    index,
+                    offset,
+                    gridState.firstVisibleItemIndex,
+                    gridState.firstVisibleItemScrollOffset,
+                )
+            }
+    }
+    LaunchedEffect(listState, gridState) {
+        snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                onScrollPositionChanged(
+                    listState.firstVisibleItemIndex,
+                    listState.firstVisibleItemScrollOffset,
+                    index,
+                    offset,
+                )
+            }
     }
     val navigationBottom = WindowInsets.navigationBars
         .asPaddingValues()

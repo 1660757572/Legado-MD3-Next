@@ -4,12 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,12 +23,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.domain.model.settings.AppShellSettings
+import io.legado.app.feature.settings.search.SearchableSettingsList
 import io.legado.app.ui.main.MainDestination
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.card.ReorderableSelectionItem
-import io.legado.app.ui.widget.components.coui.appVerticalScroll
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.MochiSheetLayout
 import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingItem
@@ -93,57 +93,63 @@ fun MainNavigationSettingsPage(
             )
         },
     ) { padding ->
-        SplicedColumnGroup(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = padding.calculateTopPadding())
-                .appVerticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+        // 与其他外观设置二级页一致：用可滚动列表承载分组卡片，内容从顶栏后方经过，
+        // Mochi 顶栏的渐进式模糊与分组容器背景才会生效。
+        SearchableSettingsList(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = adaptiveContentPadding(
+                top = padding.calculateTopPadding(),
+                bottom = 120.dp,
+            ),
         ) {
-            CompactDropdownSettingItem(
-                title = stringResource(R.string.default_home_page),
-                selectedValue = selectedDefault,
-                displayEntries = visibleItems.map { stringResource(it.labelId) }.toTypedArray(),
-                entryValues = visibleItems.map { it.route }.toTypedArray(),
-                onValueChange = onSetDefault,
-            )
-            CompactDropdownSettingItem(
-                title = stringResource(R.string.nav_label_mode),
-                selectedValue = settings.labelVisibilityMode,
-                displayEntries = stringArrayResource(R.array.label_vis_mode),
-                entryValues = stringArrayResource(R.array.label_vis_mode_value),
-                onValueChange = onSetLabelVisibilityMode,
-            )
-            if (settings.composeEngine.equals("mochi", ignoreCase = true)) {
-                if (settings.labelVisibilityMode == "selected") {
+            item {
+                SplicedColumnGroup {
                     CompactDropdownSettingItem(
-                        title = stringResource(R.string.mochi_selected_label_layout),
-                        selectedValue = settings.mochiSelectedLabelLayout,
-                        displayEntries = stringArrayResource(R.array.mochi_selected_label_layout_entries),
-                        entryValues = stringArrayResource(R.array.mochi_selected_label_layout_values),
-                        onValueChange = onSetMochiSelectedLabelLayout,
+                        title = stringResource(R.string.default_home_page),
+                        selectedValue = selectedDefault,
+                        displayEntries = visibleItems.map { stringResource(it.labelId) }.toTypedArray(),
+                        entryValues = visibleItems.map { it.route }.toTypedArray(),
+                        onValueChange = onSetDefault,
+                    )
+                    CompactDropdownSettingItem(
+                        title = stringResource(R.string.nav_label_mode),
+                        selectedValue = settings.labelVisibilityMode,
+                        displayEntries = stringArrayResource(R.array.label_vis_mode),
+                        entryValues = stringArrayResource(R.array.label_vis_mode_value),
+                        onValueChange = onSetLabelVisibilityMode,
+                    )
+                    if (settings.composeEngine.equals("mochi", ignoreCase = true)) {
+                        if (settings.labelVisibilityMode == "selected") {
+                            CompactDropdownSettingItem(
+                                title = stringResource(R.string.mochi_selected_label_layout),
+                                selectedValue = settings.mochiSelectedLabelLayout,
+                                displayEntries = stringArrayResource(R.array.mochi_selected_label_layout_entries),
+                                entryValues = stringArrayResource(R.array.mochi_selected_label_layout_values),
+                                onValueChange = onSetMochiSelectedLabelLayout,
+                            )
+                        }
+                        SliderSettingItem(
+                            title = stringResource(R.string.mochi_nav_bar_height),
+                            description = stringResource(R.string.mochi_nav_bar_height_summary),
+                            value = settings.mochiNavBarHeight.toFloat(),
+                            defaultValue = 64f,
+                            valueRange = 52f..72f,
+                            steps = 19,
+                            valueLabel = { "${it.toInt()} dp" },
+                            onValueChange = { onSetMochiNavBarHeight(it.toInt()) },
+                        )
+                    }
+                    CompactClickableSettingItem(
+                        title = stringResource(R.string.nav_buttons_settings),
+                        description = stringResource(
+                            R.string.nav_buttons_settings_summary,
+                            visibleItems.size,
+                            hiddenItems.size,
+                        ),
+                        onClick = { showNavButtons = true },
                     )
                 }
-                SliderSettingItem(
-                    title = stringResource(R.string.mochi_nav_bar_height),
-                    description = stringResource(R.string.mochi_nav_bar_height_summary),
-                    value = settings.mochiNavBarHeight.toFloat(),
-                    defaultValue = 64f,
-                    valueRange = 52f..72f,
-                    steps = 19,
-                    valueLabel = { "${it.toInt()} dp" },
-                    onValueChange = { onSetMochiNavBarHeight(it.toInt()) },
-                )
             }
-            CompactClickableSettingItem(
-                title = stringResource(R.string.nav_buttons_settings),
-                description = stringResource(
-                    R.string.nav_buttons_settings_summary,
-                    visibleItems.size,
-                    hiddenItems.size,
-                ),
-                onClick = { showNavButtons = true },
-            )
         }
     }
 
@@ -266,11 +272,13 @@ fun MainNavigationSettingsSheet(
                 },
                 onClick = { showNavigationIcons = true },
             )
+            // Mochi FitContent 会把内容放进 verticalScroll，Column 的 weight 在无界高度里
+            // 会塌成 0；给列表明确高度后页面排序/启用列表才能在固定高度的 sheet 里显示并滚动。
             LazyColumn(
                 state = navigationListState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .height(300.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(

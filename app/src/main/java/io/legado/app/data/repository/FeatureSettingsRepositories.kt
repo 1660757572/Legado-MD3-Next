@@ -346,6 +346,8 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
         compatDsBoolean(PreferKey.mochiNavCollapseOnScroll) ?: false,
     pagerSwipeEnabled = compatDsBoolean(PreferKey.pagerSwipeEnabled) ?: true,
     notesSortMode = compatDsString(PreferKey.notesSortMode) ?: "title",
+    authorViewMode = compatDsString(PreferKey.authorViewMode)
+        ?.takeIf { it == "grid" || it == "list" } ?: "list",
     tabletInterface = compatDsString(PreferKey.tabletInterface) ?: "auto",
     multiPaneMode = compatDsString(PreferKey.multiPaneMode) ?: "auto",
     labelVisibilityMode = compatDsString(PreferKey.labelVisibilityMode) ?: "auto",
@@ -397,6 +399,7 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.mochiNavCollapseOnScroll to mochiNavCollapseOnScroll,
     PreferKey.pagerSwipeEnabled to pagerSwipeEnabled,
     PreferKey.notesSortMode to notesSortMode,
+    PreferKey.authorViewMode to authorViewMode,
     PreferKey.tabletInterface to tabletInterface,
     PreferKey.multiPaneMode to multiPaneMode,
     PreferKey.labelVisibilityMode to labelVisibilityMode,

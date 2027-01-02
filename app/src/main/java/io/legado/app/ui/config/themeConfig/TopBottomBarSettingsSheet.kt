@@ -20,9 +20,11 @@ import io.legado.app.R
 import io.legado.app.domain.model.settings.AppShellSettings
 import io.legado.app.domain.model.settings.ThemeSettings
 import io.legado.app.feature.settings.search.SearchableSetting
+import io.legado.app.feature.settings.search.SearchableSettingsList
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.coui.appVerticalScroll
@@ -54,18 +56,25 @@ fun TopBottomBarSettingsPage(
             )
         },
     ) { padding ->
-        TopBottomBarSettingsContent(
-            appShell = appShell,
-            theme = theme,
-            isMiuixEngine = isMiuixEngine,
-            onIntent = onIntent,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = padding.calculateTopPadding())
-                .appVerticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .padding(bottom = 24.dp),
-        )
+        // 与其它外观设置二级页一致：用可滚动列表承载分组卡片，内容从顶栏后方经过，
+        // Mochi 顶栏的渐进式模糊与分组容器背景才会生效。
+        SearchableSettingsList(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = adaptiveContentPadding(
+                top = padding.calculateTopPadding(),
+                bottom = 120.dp,
+            ),
+        ) {
+            item {
+                TopBottomBarSettingsContent(
+                    appShell = appShell,
+                    theme = theme,
+                    isMiuixEngine = isMiuixEngine,
+                    onIntent = onIntent,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 

@@ -30,6 +30,8 @@ data class AppShellSettings(
     val pagerSwipeEnabled: Boolean = true,
     /** 笔记页排序方式（bookmark 模块的本机用户偏好），空串按书名排序。 */
     val notesSortMode: String = "title",
+    /** 作者详情页书籍布局：list / grid，退出重进保持上次选择。 */
+    val authorViewMode: String = "list",
     val tabletInterface: String = "auto",
     val multiPaneMode: String = "auto",
     val labelVisibilityMode: String = "auto",

@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalScreenMotionScale
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.rememberMochiOverlayBackdrop
 import io.legado.app.ui.widget.components.coui.LocalAppCouiNativeToolbar
 import io.legado.app.ui.widget.components.coui.canUseCouiSettingMenu
 import io.legado.app.ui.widget.components.coui.rememberCouiCapsuleRenderer
@@ -57,6 +59,7 @@ import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiDropdownDefaults
 import ui.feice.mochi.basic.MochiDropdownMenu
 import ui.feice.mochi.basic.MochiItem
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
 import ui.feice.mochi.theme.MochiTheme
 
 /**
@@ -409,6 +412,7 @@ private fun MochiChoice(
         }.toImmutableList()
     }
     var anchorBounds by remember { mutableStateOf(IntRect.Zero) }
+    val overlayBackdrop = rememberMochiOverlayBackdrop(isOpen && enabled)
     val scope = remember { AppMenuTriggerScopeImpl(Modifier) { expanded = true } }
     // 与 CouiChoice 同构：入口包唯一可点节点，Mochi 只把菜单浮层挂在锚点矩形上（不再套库按钮）。
     // 开合变成「点击松手后」，按下不预展开，也没有按住滑选。
@@ -448,27 +452,31 @@ private fun MochiChoice(
                 ) { scope.trigger() }
             }
         }
-        MochiDropdownMenu(
-            anchorBounds = anchorBounds,
-            expanded = isOpen && enabled,
-            onExpandedChange = { open ->
-                if (embeddedExpanded == null) expanded = open
-                if (!open) onDismissRequest()
-            },
-            items = items,
-            onItemClick = { index ->
-                val id = options[index].id
-                if (id in unavailableIds) onUnavailableSelected?.invoke(id) else onSelect(id)
-            },
-            selectedIndex = options.indexOfFirst { it.id == selectedId },
-            menuWidth = if (anchor == AppMenuAnchor.Icon) {
-                MochiDropdownDefaults.IconMenuWidth
-            } else {
-                MochiDropdownDefaults.MenuWidth
-            },
-            motion = menuMotion,
-            commitAfterDismiss = commitAfterDismiss,
-        )
+        // 正文里 LocalMochiBackdrop 被置空防止玻璃控件自引用；下拉浮层在独立窗口，
+        // 通过已注册的页面来源恢复玻璃，否则设置页所有下拉菜单会退化成实色面板。
+        CompositionLocalProvider(LocalMochiBackdrop provides overlayBackdrop) {
+            MochiDropdownMenu(
+                anchorBounds = anchorBounds,
+                expanded = isOpen && enabled,
+                onExpandedChange = { open ->
+                    if (embeddedExpanded == null) expanded = open
+                    if (!open) onDismissRequest()
+                },
+                items = items,
+                onItemClick = { index ->
+                    val id = options[index].id
+                    if (id in unavailableIds) onUnavailableSelected?.invoke(id) else onSelect(id)
+                },
+                selectedIndex = options.indexOfFirst { it.id == selectedId },
+                menuWidth = if (anchor == AppMenuAnchor.Icon) {
+                    MochiDropdownDefaults.IconMenuWidth
+                } else {
+                    MochiDropdownDefaults.MenuWidth
+                },
+                motion = menuMotion,
+                commitAfterDismiss = commitAfterDismiss,
+            )
+        }
     }
 }
 
